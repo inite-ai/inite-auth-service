@@ -15,6 +15,38 @@ docker exec -e ADMIN_PASSWORD -e ADMIN_EMAIL=your@email.com -e ADMIN_NAME="Your 
 
 Change the password after the first sign-in.
 
+The account is created with the `superadmin` role.
+
+## Superadmins
+
+`superadmin` is a role on the account (`users.metadata.roles`). Give it in
+**Admin → Users → Edit → Roles**. The users list shows what each admin is:
+a superadmin, the admin of one company, or an admin with no access (`admin`
+with no `companyId`).
+
+The last account that holds the role and can use it (verified e-mail, not
+disabled) cannot be demoted, marked unverified, disabled or deleted through
+the admin API: the answer is 409 until another such account holds the role.
+
+When nobody can reach the console, use the CLI in the image:
+
+```bash
+docker exec inite-auth-service node dist/cli/scripts/superadmin.js list
+# the id and the email must name the same verified account; dry run without --apply
+docker exec inite-auth-service node dist/cli/scripts/superadmin.js grant --id <uuid> --email <address> --apply
+docker exec inite-auth-service node dist/cli/scripts/superadmin.js check   # exit 1 while nobody can use the role
+```
+
+`list` and `check` only read. `grant` writes the `roles` key of one account
+and a `user.superadmin_granted` row in the audit log; it never creates an
+account.
+
+`users.metadata.isSuperadmin: true` also makes a superadmin, for now. It is
+not shown or edited in the console, and it outlives a change of roles, so it
+is being retired: migration `0046` gave the role to every account that had
+only the flag, `list` names any that appeared since ("superadmin by the
+isSuperadmin flag only"), and a later release stops reading the flag.
+
 ---
 
 ## Admin API Endpoints

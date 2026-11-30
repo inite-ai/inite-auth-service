@@ -172,11 +172,11 @@ export class TelegramLinkService {
     for (const row of rows.slice(0, IMPORT_MAX_ROWS)) {
       results.push({ ...row, outcome: await this.importOne(row) });
     }
-    const counts = results.reduce<Record<string, number>>((acc, r) => {
-      acc[r.outcome] = (acc[r.outcome] ?? 0) + 1;
-      return acc;
-    }, {});
-    this.logger.auth('Telegram links imported', { clientId, ...counts });
+    // A Map, not an object keyed by the outcome: nothing a caller sends can
+    // name a property on a plain object.
+    const counts = new Map<ImportOutcome, number>();
+    for (const r of results) counts.set(r.outcome, (counts.get(r.outcome) ?? 0) + 1);
+    this.logger.auth('Telegram links imported', { clientId, ...Object.fromEntries(counts) });
     return { results };
   }
 

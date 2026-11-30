@@ -1,0 +1,15 @@
+{
+  "clientId": "content-generator-billing",
+  "name": "INITE Digital content generator (billing service client)",
+  "kind": "machine",
+  "repo": "inite-ai/content-generator",
+  "scopes": [
+    "billing:checkout"
+  ],
+  "audiences": [
+    "https://billing.inite.ai/v1/services"
+  ],
+  "secret": {
+    "name": "BILLING_SERVICE_CLIENT_SECRET"
+  }
+}

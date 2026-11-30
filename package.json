@@ -1,11 +1,12 @@
 {
   "name": "inite-auth-service",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "INITE Identity Provider - Unified authentication service for all INITE ecosystem modules",
   "author": "INITE",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "build": "nest build && npm run build:scripts",
     "build:scripts": "tsc -p tsconfig.scripts.json && node -e \"require('node:fs').cpSync('clients', 'dist/cli/clients', { recursive: true })\"",
     "postinstall": "prisma generate",
@@ -113,6 +114,7 @@
     "eslint-plugin-sonarjs": "^4.1.0",
     "globals": "^17.11.0",
     "jest": "^30.5.0",
+    "knip": "6.45.0",
     "prettier": "^3.9.1",
     "source-map-support": "^0.5.21",
     "supertest": "^7.2.2",

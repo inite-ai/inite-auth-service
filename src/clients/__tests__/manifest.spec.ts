@@ -38,6 +38,7 @@ describe('the family conventions', () => {
       companyId: null,
       active: true,
       customerLane: false,
+      customerLanePrefix: null,
     });
   });
 
@@ -152,6 +153,8 @@ const PROD: Record<ProdId, ClientRow> = {
     companyId: null,
     active: true,
     customerLane: false,
+    // Issue #304's column: null on every row that existed before it.
+    customerLanePrefix: null,
   },
   'inite-education-billing': {
     clientId: 'inite-education-billing',
@@ -167,6 +170,8 @@ const PROD: Record<ProdId, ClientRow> = {
     companyId: null,
     active: true,
     customerLane: false,
+    // Issue #304's column: null on every row that existed before it.
+    customerLanePrefix: null,
   },
   floripa: {
     clientId: 'floripa',
@@ -182,8 +187,20 @@ const PROD: Record<ProdId, ClientRow> = {
     companyId: null,
     active: true,
     customerLane: false,
+    // Issue #304's column: null on every row that existed before it.
+    customerLanePrefix: null,
   },
 };
+
+/**
+ * Changes made on purpose since the snapshot above, one per line: the manifest
+ * may differ from the pre-manifest prod row by exactly these fields.
+ */
+const SINCE_PROD: Partial<Record<ProdId, Partial<ClientRow>>> = {
+  // Issue #299: floripa asks for the first-party `telegram` scope (telegram_id claim).
+  floripa: { allowedScopes: ['openid', 'profile', 'email', 'telegram'] },
+};
+const expectedRow = (id: ProdId): ClientRow => ({ ...PROD[id], ...SINCE_PROD[id] });
 
 describe('the clients that were in prod before any manifest', () => {
   const byId = new Map(loadManifests().map((m) => [m.clientId, m]));
@@ -192,15 +209,20 @@ describe('the clients that were in prod before any manifest', () => {
     const m = byId.get(id);
     expect(m).toBeDefined();
     const d = deriveClient(m!);
-    for (const f of Object.keys(PROD[id]) as (keyof ClientRow)[]) expect([f, d[f]]).toEqual([f, PROD[id][f]]);
-    expect(d).toEqual(PROD[id]);
+    const want = expectedRow(id);
+    for (const f of Object.keys(want) as (keyof ClientRow)[]) expect([f, d[f]]).toEqual([f, want[f]]);
+    expect(d).toEqual(want);
   });
 
-  it('so applying them is no change, and they leave "unmanaged"', () => {
+  it('so applying them changes only what changed on purpose, and they leave "unmanaged"', () => {
     const rows = Object.values(PROD);
     const leftover = { ...PROD.floripa, clientId: 'test-flow-1779413916', active: false };
     const plan = planApply([...byId.keys()].filter((id) => id in PROD).map((id) => deriveClient(byId.get(id)!)), [...rows, leftover]);
-    expect(plan).toEqual({ create: [], update: [], unmanaged: ['test-flow-1779413916'] });
+    expect(plan.create).toEqual([]);
+    expect(plan.unmanaged).toEqual(['test-flow-1779413916']);
+    expect(plan.update.map((u) => [u.clientId, Object.keys(u.changes)])).toEqual(
+      Object.entries(SINCE_PROD).map(([id, row]) => [id, Object.keys(row ?? {})]),
+    );
   });
 
   it('the machine clients take a secret, the public one never does', () => {
@@ -296,5 +318,48 @@ describe('the scope and key rules', () => {
     expect(problems({ kindd: 'machine' } as Partial<ClientManifest>).join()).toMatch(/unknown key "kindd"/);
     expect(problems({ overrides: { reason: 'a typo in here', publik: true } as unknown as ClientManifest['overrides'] }).join()).toMatch(/unknown key "overrides.publik"/);
     expect(problems({ secret: { name: 'OAUTH_CLIENT_SECRET', env: 'prod' } as unknown as ClientManifest['secret'] }).join()).toMatch(/unknown key "secret.env"/);
+  });
+});
+
+describe('storefront orgs: customerLanePrefix (issue #304)', () => {
+  const problems = (m: Partial<ClientManifest>) => manifestProblems({ ...rent, ...m } as ClientManifest, 'inite-rent.json', FAMILY_DOMAINS);
+
+  it('a lane client with a prefix also calls auth as itself, for its orgs only', () => {
+    const row = deriveClient({ ...rent, customerLane: true, customerLanePrefix: 'rent-' });
+    expect(row.customerLanePrefix).toBe('rent-');
+    expect(row.allowedGrants).toEqual(['authorization_code', 'refresh_token', 'client_credentials']);
+    expect(row.allowedScopes).toContain('customer-lane:orgs');
+  });
+
+  it('without the prefix, or without the lane, the row is as before', () => {
+    for (const m of [{ ...rent, customerLane: true }, { ...rent }]) {
+      const row = deriveClient(m);
+      expect(row.customerLanePrefix).toBeNull();
+      expect(row.allowedGrants).not.toContain('client_credentials');
+      expect(row.allowedScopes).not.toContain('customer-lane:orgs');
+    }
+  });
+
+  it('the prefix needs the lane and a form like "shop-"; the scope is never listed by hand', () => {
+    expect(problems({ customerLanePrefix: 'rent-' }).join()).toMatch(/only for a customerLane client/);
+    for (const bad of ['rent', 'Rent-', '-', 'r-', 'rent_-', 'a'.repeat(17) + '-']) {
+      expect(problems({ customerLane: true, customerLanePrefix: bad }).join()).toMatch(/customerLanePrefix is lower-case/);
+    }
+    expect(problems({ customerLane: true, customerLanePrefix: 'rent-' })).toEqual([]);
+    expect(problems({ scopes: ['customer-lane:orgs'] }).join()).toMatch(/comes from customerLanePrefix/);
+  });
+
+  it('a machine client has no prefix', () => {
+    const machine = { clientId: 'svc-x', name: 'svc', kind: 'machine', scopes: ['a:b'], audiences: ['https://inite.ai'] } as ClientManifest;
+    expect(manifestProblems({ ...machine, customerLanePrefix: 'svc-' }, 'svc-x.json', FAMILY_DOMAINS).join()).toMatch(/no customerLanePrefix/);
+  });
+
+  it('the three storefronts keep their orgs under their own prefixes', () => {
+    const byId = new Map(loadManifests().map((m) => [m.clientId, deriveClient(m)]));
+    expect([...byId.values()].filter((r) => r.customerLanePrefix).map((r) => [r.clientId, r.customerLanePrefix]).sort()).toEqual([
+      ['inite-food', 'food-'],
+      ['inite-shop', 'shop-'],
+      ['inite-training', 'club-'],
+    ]);
   });
 });

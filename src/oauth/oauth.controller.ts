@@ -1,4 +1,12 @@
-import { Controller, Get, Query, Res, Req, BadRequestException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  Res,
+  Req,
+  BadRequestException,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response, Request } from 'express';
@@ -12,10 +20,11 @@ import { StepUpService } from './step-up.service';
 import { ConsentService } from './consent.service';
 import { rawHasWalletGrant, withWalletAcr, withWalletScopeGrant } from './wallet-grant';
 import { AccountChoice, accountChoiceFor } from './account-choice';
-import { buildClientRedirect } from './authorize-redirect';
-import { assertResourceAllowed } from './resource-registry';
+import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
+import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { type LaneOrg } from './customer-lane';
 import { mergePushed, queryToParams } from './authorize-params';
+import { authorizeErrors } from './oauth-error.interceptor';
 
 @ApiTags('oauth')
 @Controller({ path: 'oauth', version: '1' })
@@ -45,6 +54,7 @@ export class OAuthController {
    */
   @Get('authorize')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @UseInterceptors(authorizeErrors)
   async authorize(@Query() query: AuthorizeQuery, @Req() req: Request, @Res() res: Response) {
     const { p, grantedScope, laneOrg } = await this.validateAuthorize(query);
 
@@ -108,6 +118,7 @@ export class OAuthController {
     // RFC 8707: refuse a resource this client may not bind to before the
     // person signs in, not after (resource-registry.ts; the token endpoint
     // checks again in resolveCodeAudience).
+    assertResourceNamed(client, p.resource);
     assertResourceAllowed(client, p.resource);
     // Customer lane (customer-lane.ts): a bad org hint is refused here, before
     // the person signs in, like a bad resource.
@@ -305,6 +316,7 @@ export class OAuthController {
     errorUrl.searchParams.set('error', error);
     errorUrl.searchParams.set('error_description', description);
     if (p.state) errorUrl.searchParams.set('state', p.state);
+    errorUrl.searchParams.set('iss', authorizationIssuer());
     return res.redirect(errorUrl.toString());
   }
 
@@ -335,6 +347,8 @@ export class OAuthController {
     const successUrl = new URL(p.redirectUri);
     successUrl.searchParams.set('code', code);
     if (p.state) successUrl.searchParams.set('state', p.state);
+    // RFC 9207: names who answered, so a client talking to several servers cannot be mixed up.
+    successUrl.searchParams.set('iss', authorizationIssuer());
     return res.redirect(successUrl.toString());
   }
 

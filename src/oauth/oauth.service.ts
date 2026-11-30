@@ -5,6 +5,7 @@ import * as crypto from 'crypto';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PkceService } from './pkce.service';
+import { assertS256Method } from './pkce-method';
 import { IdentityService } from '../identity/identity.service';
 import { EmailService } from '../email/email.service';
 import { CreateAuthorizationCodeInput } from './dto/create-authorization-code.input';
@@ -15,9 +16,10 @@ import { AuthorizationDetail } from './contracts/authorization-detail';
 import { grantableScope, type ScopeBoundClient } from './oauth-scopes.registry';
 import { StepUpService } from './step-up.service';
 import { WALLET_ACR, hasWalletGrant } from './wallet-grant';
-import { assertResourceAllowed } from './resource-registry';
+import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
+import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -110,6 +112,9 @@ export class OAuthService {
     // RFC 9396: validate the raw authorization_details here (the single valve
     // covering both the direct-authorize and consent code-issuance paths).
     // Throws invalid_authorization_details on any violation.
+    // PKCE is S256 only, on every code-issuing path (the create-code one
+    // stored `plain` before): the single valve again.
+    assertS256Method(input.codeChallengeMethod);
     const details = this.authorizationDetails.parse(input.authorizationDetails);
     // Money: an agent gets the person's wallet only on a passkey-approved
     // consent. The single valve again — both code-issuance paths pass here.
@@ -296,12 +301,15 @@ export class OAuthService {
    * `allowedAudiences`, the requested resource MUST be in that list or the
    * request is rejected — a restricted client can never mint a token for an
    * arbitrary audience. Returns `undefined` when the code carried no
-   * resource, so the token issuer keeps its default (clientId) audience.
+   * resource, so the token issuer keeps its default (clientId) audience;
+   * a dcr_* or metadata-document client gets `invalid_target` instead
+   * (resource-registry.ts mustNameResource).
    */
   private async resolveCodeAudience(
     clientId: string,
     resource: string | null,
   ): Promise<string | undefined> {
+    assertResourceNamed({ clientId }, resource);
     if (!resource) return undefined;
 
     const client = await this.prisma.oAuthClient.findUnique({
@@ -373,7 +381,10 @@ export class OAuthService {
   /**
    * Get user info (OIDC endpoint)
    */
-  async getUserInfo(userId: string): Promise<Record<string, unknown>> {
+  async getUserInfo(
+    userId: string,
+    grant?: Pick<TelegramClaimQuery, 'clientId' | 'scope'>,
+  ): Promise<Record<string, unknown>> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException('User not found');
@@ -392,6 +403,7 @@ export class OAuthService {
         address: w.address,
         chain: w.chain,
       })),
+      ...(grant ? await telegramIdClaim(this.prisma, { userId, ...grant }) : {}),
     };
   }
 

@@ -136,3 +136,70 @@ ssh <prod> docker exec inite-auth-service rm /app/client-secrets.local.env
 Or run the new-client/rotation step from a machine that has `gh` and reaches
 the database (`npm run clients:apply -- --apply`), where the secret goes
 straight to the client's repository.
+
+## Telegram sign-in for a product
+
+A product whose people sign in with Telegram has a bot bound to its client in
+`TELEGRAM_BOTS` (`deploy/docker-compose.prod.yml`), with the token in its own
+org secret `<NAME>_TELEGRAM_BOT_TOKEN` read into `TELEGRAM_BOT_TOKEN_<NAME>`.
+Two ways in, both ending in an ordinary INITE session and token:
+
+- **Mini App** (`POST /v1/auth/telegram/webapp`): the product's own page
+  inside Telegram sends `initData`. Nothing to set in BotFather beyond the
+  Mini App itself.
+- **Login Widget on auth.inite.ai/login**: shown when the `/authorize` in
+  flight is for a client with a bound bot (`GET /v1/auth/telegram/bots`). The
+  page and the widget's callback are both on auth.inite.ai, so in BotFather:
+
+  ```
+  /setdomain  → choose the bot → auth.inite.ai
+  ```
+
+  A bot has one domain. A bot set to auth.inite.ai can no longer show a
+  Login Widget on the product's own site; the product sends people to
+  INITE sign-in instead (its `/authorize`), where the widget is.
+
+## Storefront orgs (`customerLanePrefix`)
+
+A product whose tenants' customers sign in on a storefront (`customerLane:
+true`) keeps those tenants' orgs itself once its manifest names a prefix:
+
+```json
+{ "customerLane": true, "customerLanePrefix": "shop-" }
+```
+
+The derived row then also gets the `client_credentials` grant and the
+`customer-lane:orgs` scope (never list that scope by hand; prefixes are unique
+across the manifests). With a machine token for that scope the product calls:
+
+- `PUT /v1/customer-lane/orgs/<prefix><storefront slug>` with
+  `{ "name", "tenantId", "active" }`: creates the tenant's org or brings it to
+  this slug, name and state. Idempotent; `companyId` is `<clientId>:<tenantId>`;
+  `active: false` closes the org to customer sign-in. A slug held by any org
+  that is not this client's (or by another of its tenants) is `409 slug_taken`.
+- `GET /v1/customer-lane/orgs`: the client's own orgs, for a backfill diff.
+
+Only `organizations` rows are written; memberships, roles and API keys never.
+Products call it through `@inite/auth/storefrontOrgs` (inite-shared). Rules:
+`src/customer-lane/storefront-orgs.ts`; design: issue #304.
+
+## Partner roles from a product (`roles:partner`)
+
+A product that approves partners (inite.ai) puts two roles on the person's
+account without the superadmin roles API: `partner` and `partner:<code>`.
+Its manifest lists the scope (`"scopes": ["roles:partner", ...]`); it is
+never granted to a dynamically registered client and cannot be put on an org
+API key. With a machine token for that scope the product calls:
+
+- `POST /v1/service/users/partner-role` with
+  `{ "email", "code", "action": "grant" | "revoke" }`. The account is found
+  by a verified email, case-insensitive; none is `404 no-account` (no user is
+  created), two that differ only by case are `409 ambiguous-account`. `grant`
+  adds the two roles; `revoke` removes `partner:<code>`, and `partner` only
+  when no other `partner:*` is left. Every other role, `isAdmin` and every
+  other metadata key stay as they are. Idempotent (`changed: false`), audited
+  as `service.user.partner_role`, 60 calls a minute.
+  Answer: `{ "userId", "roles": <the account's partner roles>, "changed" }`.
+
+The roles are in `metadata.roles`, read at every issue, so the person's next
+sign-in or refresh carries them. Rules: `src/service-roles/partner-role.ts`.

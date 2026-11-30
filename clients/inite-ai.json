@@ -7,6 +7,8 @@
   ],
   "scopes": [
     "audit:handoff",
+    "roles:partner",
+    "telegram",
     "telegram:link"
   ],
   "secret": {

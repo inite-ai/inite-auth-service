@@ -25,6 +25,15 @@ export const BRAIN_SCOPES = [
   'brain:write',
   'brain:admin',
   'brain:read_pii',
+  // Erases one person (forget, affect erase, consent withdrawal) and nothing
+  // else: a product backend's GDPR path without brain:admin (brain #948).
+  'brain:erase',
+  // Acts for the client's CHILD tenants in Brain: with X-Brain-Child-Tenant a
+  // request runs in `<companyId>__<child>`, and the client may drop a child
+  // whole. Brain derives the parent from the token's own tenant, so it
+  // reaches only that client's children (brain #970, ADR 0001). For the
+  // machine clients of B2B products (one Brain tenant per client company).
+  'brain:tenants',
   'registry:publish',
   'indexer:write',
 ] as const;
@@ -32,10 +41,39 @@ export const BRAIN_SCOPES = [
 /**
  * www.mikefluff.com's MCP server (resource `https://www.mikefluff.com/mcp`).
  * An agent acting for a person: `mikefluff:purchase` opens a book checkout
- * in that person's account (they still confirm the payment), and
- * `mikefluff:booking` books a call in their name. Enforced by the MCP server.
+ * in that person's account (they still confirm the payment),
+ * `mikefluff:booking` books a call in their name, `mikefluff:discuss`
+ * comments in a chapter's discussion or emails the author a note in their
+ * name, and `mikefluff:author` opens the author's inbox (the MCP server
+ * also checks the account is the author's). Enforced by the MCP server.
  */
-export const MIKEFLUFF_SCOPES = ['mikefluff:purchase', 'mikefluff:booking'] as const;
+export const MIKEFLUFF_SCOPES = [
+  'mikefluff:purchase',
+  'mikefluff:booking',
+  'mikefluff:discuss',
+  'mikefluff:author',
+] as const;
+
+/**
+ * The Press's other book sites, on the shared reader (@inite/reader):
+ * `…:discuss` comments in a chapter's discussion or emails the author a note
+ * in the signed-in reader's name; `…:author` opens the author's inbox (the
+ * site also checks the account is the author's). Enforced by each site's MCP door
+ * (https://neuralcosmology.com/mcp/account, https://nobody-quits.com/mcp).
+ */
+export const NEURALCOSMOLOGY_SCOPES = [
+  'neuralcosmology:discuss',
+  'neuralcosmology:author',
+] as const;
+export const NOBODYQUITS_SCOPES = ['nobodyquits:discuss', 'nobodyquits:author'] as const;
+
+/**
+ * Break3's MCP server (resource `https://break3.app/mcp`). `break3:read`
+ * lets an assistant see the person's habits, check-ins and progress;
+ * `break3:write` lets it check in, start a habit and ask the coach for them.
+ * A person can give an assistant read-only access. Enforced by Break3's MCP door.
+ */
+export const BREAK3_SCOPES = ['break3:read', 'break3:write'] as const;
 
 /**
  * The person's INITE wallet (billing, resource `https://billing.inite.ai/mcp/wallet`).
@@ -64,6 +102,62 @@ export const BILLING_SCOPES = ['billing:account'] as const;
 export const FUND_SCOPES = ['fund:read', 'fund:write'] as const;
 
 /**
+ * The company products' tenant doors (`https://<product site>/mcp/{companySlug}`),
+ * from inite-shared's family door registry (packages/mcp/src/registry/doors.ts,
+ * owner decision 9, 09.11.2026): `<product>:read` for the read-only tools,
+ * `<product>:write` for the rest. Since @inite/mcp's tenant door of 09.11.2026
+ * (owner decision 1) a token that names neither is 403, so a door that moves
+ * to it needs its scopes here first: inite.services was the first (14.11.2026).
+ * The product key is the registry's: `sport` is inite.training. Purchase
+ * scopes are not here yet: no door enforces one.
+ */
+export const TENANT_PRODUCTS = [
+  'rent',
+  'shop',
+  'food',
+  'sport',
+  'travel',
+  'events',
+  'services',
+  'estate',
+  'health',
+  'digital',
+  'bloom',
+  'education',
+] as const;
+export const TENANT_SCOPES: readonly string[] = TENANT_PRODUCTS.flatMap((p) => [
+  `${p}:read`,
+  `${p}:write`,
+]);
+
+/**
+ * Identity scopes only a first-party family product may hold. `telegram` adds
+ * the `telegram_id` claim (telegram-claim.ts): the person's Telegram id is the
+ * same in every product, so a third-party client must never see it. Never in
+ * {@link DCR_VERTICAL_SCOPES}; {@link permittedScopes} drops it for any client
+ * that is not first-party, whatever its allow-list says (issue #299).
+ */
+export const FIRST_PARTY_SCOPES = ['telegram'] as const;
+
+/**
+ * Machine scope of a customer-lane client that keeps its own storefront orgs
+ * (PUT /v1/customer-lane/orgs/:slug, issue #304). Granted only through a
+ * manifest's customerLanePrefix (src/clients/manifest.ts), never to a
+ * dynamically registered client (it is not in DCR_VERTICAL_SCOPES).
+ */
+export const CUSTOMER_LANE_SCOPES = ['customer-lane:orgs'] as const;
+
+/**
+ * Machine scope of a product backend that puts the partner roles on a
+ * person's account (POST /v1/service/users/partner-role,
+ * src/service-roles/partner-role.ts): `partner` and `partner:<code>`, never
+ * any other role. Operator-provisioned through a manifest's `scopes`; never
+ * to a dynamically registered client (not in DCR_VERTICAL_SCOPES), and not
+ * in {@link supportedScopes}, so an org API key cannot be minted with it.
+ */
+export const SERVICE_ROLE_SCOPES = ['roles:partner'] as const;
+
+/**
  * Vertical scopes an anonymous RFC 7591 registration may request. The
  * sensitive tail of BRAIN_SCOPES (admin / PII / registry publishing) stays
  * operator-provisioned: a self-registered MCP client can ask a user for
@@ -73,10 +167,14 @@ export const DCR_VERTICAL_SCOPES = [
   'brain:read',
   'brain:write',
   ...MIKEFLUFF_SCOPES,
+  ...NEURALCOSMOLOGY_SCOPES,
+  ...NOBODYQUITS_SCOPES,
   ...WALLET_SCOPES,
   ...BILLING_SCOPES,
   ...FUND_SCOPES,
-] as const;
+  ...BREAK3_SCOPES,
+  ...TENANT_SCOPES,
+];
 
 /** Everything the AS can put in a token — discovery `scopes_supported`. */
 export function supportedScopes(): string[] {
@@ -84,9 +182,15 @@ export function supportedScopes(): string[] {
     ...STANDARD_SCOPES,
     ...BRAIN_SCOPES,
     ...MIKEFLUFF_SCOPES,
+    ...NEURALCOSMOLOGY_SCOPES,
+    ...NOBODYQUITS_SCOPES,
     ...WALLET_SCOPES,
     ...BILLING_SCOPES,
     ...FUND_SCOPES,
+    ...BREAK3_SCOPES,
+    ...TENANT_SCOPES,
+    ...FIRST_PARTY_SCOPES,
+    ...CUSTOMER_LANE_SCOPES,
   ];
 }
 
@@ -108,6 +212,8 @@ export interface ScopeBoundClient {
   clientId: string;
   allowedScopes?: readonly string[] | null;
   isPublic?: boolean | null;
+  /** Without it (a caller that selected less) {@link FIRST_PARTY_SCOPES} are dropped. */
+  firstParty?: boolean | null;
 }
 
 /**
@@ -150,6 +256,9 @@ export function permittedScopes(
     ...(client.allowedScopes ?? []),
     ...(client.isPublic === true ? DCR_VERTICAL_SCOPES : []),
   ]);
+  if (client.firstParty !== true) {
+    for (const s of FIRST_PARTY_SCOPES) allowed.delete(s);
+  }
   return scopes.filter((s) => allowed.has(s));
 }
 

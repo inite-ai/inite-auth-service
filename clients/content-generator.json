@@ -6,6 +6,7 @@
     "https://inite.digital"
   ],
   "scopes": [
+    "telegram",
     "telegram:link"
   ],
   "secret": {

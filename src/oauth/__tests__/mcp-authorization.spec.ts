@@ -6,6 +6,8 @@ import {
   grantableScope,
   isDynamicClientId,
   MIKEFLUFF_SCOPES,
+  NEURALCOSMOLOGY_SCOPES,
+  NOBODYQUITS_SCOPES,
   supportedScopes,
 } from '../oauth-scopes.registry';
 import { DeviceFlowService } from '../device-flow.service';
@@ -32,17 +34,31 @@ import { PrismaService } from '../../prisma/prisma.service';
 const MCP_RESOURCE = 'https://www.mikefluff.com/mcp';
 
 describe('mikefluff scopes in the registry', () => {
-  it('advertises both scopes in discovery and lets DCR clients ask for them', () => {
+  it('advertises its scopes in discovery and lets DCR clients ask for them', () => {
     for (const s of MIKEFLUFF_SCOPES) {
       expect(supportedScopes()).toContain(s);
       expect(dcrSupportedScopes()).toContain(s);
     }
-    expect(MIKEFLUFF_SCOPES).toEqual(['mikefluff:purchase', 'mikefluff:booking']);
+    expect(MIKEFLUFF_SCOPES).toEqual([
+      'mikefluff:purchase',
+      'mikefluff:booking',
+      'mikefluff:discuss',
+      'mikefluff:author',
+    ]);
+  });
+
+  it('advertises the other book sites\' reader scopes and lets DCR clients ask for them', () => {
+    for (const s of [...NEURALCOSMOLOGY_SCOPES, ...NOBODYQUITS_SCOPES]) {
+      expect(supportedScopes()).toContain(s);
+      expect(dcrSupportedScopes()).toContain(s);
+    }
   });
 
   it('keeps the sensitive brain scopes out of open registration', () => {
     expect(dcrSupportedScopes()).not.toContain('brain:admin');
     expect(dcrSupportedScopes()).not.toContain('brain:read_pii');
+    expect(dcrSupportedScopes()).not.toContain('brain:erase');
+    expect(dcrSupportedScopes()).not.toContain('brain:tenants');
   });
 });
 
@@ -75,6 +91,37 @@ describe('fund scopes in the registry', () => {
     expect(grantableScope('dcr_abc', 'openid fund:read fund:write')).toBe(
       'openid fund:read fund:write',
     );
+  });
+});
+
+describe('break3 scopes in the registry', () => {
+  // Break3's MCP door (https://break3.app/mcp) asks for read or write, so a
+  // person can give an assistant read-only access to their habits.
+  it('advertises break3:read and break3:write and lets DCR and metadata-document clients ask for them', () => {
+    for (const s of ['break3:read', 'break3:write']) {
+      expect(supportedScopes()).toContain(s);
+      expect(dcrSupportedScopes()).toContain(s);
+    }
+  });
+
+  it('grants read-only when only read was asked for', () => {
+    expect(grantableScope('dcr_abc', 'openid break3:read')).toBe('openid break3:read');
+  });
+});
+
+describe('tenant door scopes', () => {
+  // inite.services' door (https://inite.services/mcp/{companySlug}) refuses a
+  // token with neither services:read nor services:write (@inite/mcp, 09.11.2026).
+  it('advertises read and write for every company product and lets DCR clients ask for them', () => {
+    for (const s of ['services:read', 'services:write', 'rent:read', 'sport:write']) {
+      expect(supportedScopes()).toContain(s);
+      expect(dcrSupportedScopes()).toContain(s);
+    }
+  });
+
+  it('grants read-only when only read was asked for, and no purchase scope', () => {
+    expect(grantableScope('dcr_abc', 'openid services:read')).toBe('openid services:read');
+    expect(supportedScopes()).not.toContain('rent:purchase');
   });
 });
 

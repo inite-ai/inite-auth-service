@@ -149,9 +149,14 @@ describe('authorization_code: resolveCodeAudience', () => {
     await expect(resolve('inite-cli', INITE_MCP)).resolves.toBe(INITE_MCP);
   });
 
-  it('keeps the client-id audience when no resource is asked for', async () => {
+  it('keeps the client-id audience when a first-party client asks for no resource', async () => {
     const resolve = svcFor({ allowedAudiences: [], isPublic: true });
-    await expect(resolve(DCR, null)).resolves.toBeUndefined();
+    await expect(resolve('inite-cli', null)).resolves.toBeUndefined();
+  });
+
+  it('refuses a dcr client that asks for no resource (resource-required.spec.ts)', async () => {
+    const resolve = svcFor({ allowedAudiences: [], isPublic: true });
+    await expect(resolve(DCR, null)).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('refuses a product client asking for brain at the token step', async () => {
@@ -222,5 +227,30 @@ describe('client_credentials and token exchange: resolveExchangeAudience', () =>
     const restricted = client({ clientId: 'chat-api', isPublic: false, allowedAudiences: ['brain'] });
     expect(resolve(restricted, 'brain')).toBe('brain');
     expect(() => resolve(restricted, 'billing')).toThrow(/not allowed/);
+  });
+});
+
+/**
+ * Family doors outside the inite.* names. Both PRMs name auth-api.inite.ai as
+ * their authorization server, so a connector that self-registers here and
+ * asks for their door must get a token bound to it, not invalid_target.
+ */
+describe('family doors on their own domains', () => {
+  it.each([
+    'https://break3.app/mcp',
+    'https://break3.app/mcp/open',
+    'https://api.break3.app/mcp',
+    'https://floripa.info/mcp',
+    'https://floripa.info/mcp/operator',
+  ])('a dcr_ client may bind to %s', (resource) => {
+    expect(isRegisteredResource(resource)).toBe(true);
+    expect(() => assertResourceAllowed(client(), resource)).not.toThrow();
+  });
+
+  it('look-alikes of the new domains stay refused', () => {
+    expect(isRegisteredResource('https://break3.app.evil.com/mcp')).toBe(false);
+    expect(isRegisteredResource('https://evilbreak3.app/mcp')).toBe(false);
+    expect(isRegisteredResource('http://break3.app/mcp')).toBe(false);
+    expect(isRegisteredResource('https://floripa.info.evil.com/mcp')).toBe(false);
   });
 });

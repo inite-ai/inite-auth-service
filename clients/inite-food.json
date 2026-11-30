@@ -5,7 +5,12 @@
   "origins": [
     "https://inite.food"
   ],
+  "scopes": [
+    "telegram"
+  ],
   "secret": {
     "name": "OAUTH_CLIENT_SECRET"
-  }
+  },
+  "customerLane": true,
+  "customerLanePrefix": "food-"
 }

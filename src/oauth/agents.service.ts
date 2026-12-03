@@ -178,7 +178,14 @@ export class AgentsService {
     if (isSelfAgentId(agentId)) {
       const client = await this.prisma.oAuthClient.findUnique({ where: { clientId: agentId } });
       if (!client || !isSelfAgent(client)) return null;
-      return { deactivated: !client.active, document: selfAgentDocument(this.issuer(), client) };
+      return {
+        deactivated: !client.active,
+        document: selfAgentDocument(
+          this.issuer(),
+          client,
+          this.config.get<string>('AGENT_PAYMENT_ADDRESSES_URL'),
+        ),
+      };
     }
     if (!/^[0-9a-f-]{36}$/i.test(agentId)) return null;
     const agent = await this.prisma.agent.findUnique({

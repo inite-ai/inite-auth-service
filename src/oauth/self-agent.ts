@@ -55,12 +55,39 @@ export function isSelfAgent(
   return ['client_secret_post', 'client_secret_basic'].includes(client.tokenEndpointAuthMethod);
 }
 
-/** The DID document of a self-registered agent: its keys, and the client it is. */
+/**
+ * Where an agent's payment addresses are read, or null when none is set or
+ * the setting is not an https URL. INITE Auth holds no wallets: the entry in
+ * the DID document is a pointer to the service that does (INITE Billing), and
+ * that service answers only for an agent that chose to publish its address.
+ */
+export function paymentAddressesUrl(base: string | undefined, did: string): string | null {
+  if (!base) return null;
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  url.searchParams.set('did', did);
+  return url.toString();
+}
+
+/**
+ * The DID document of a self-registered agent: its keys, the client it is,
+ * and, when `paymentAddressesBase` is set, where its payment addresses are
+ * published. That last entry is what lets someone about to pay the agent
+ * check that an address really is the agent's: the document is the one thing
+ * only the holder of the agent's key controls.
+ */
 export function selfAgentDocument(
   issuer: string,
   client: Pick<OAuthClient, 'clientId' | 'name' | 'jwks'>,
+  paymentAddressesBase?: string,
 ): Record<string, unknown> {
   const id = agentDid(issuer, client.clientId);
+  const payments = paymentAddressesUrl(paymentAddressesBase, id);
   const methods = selfAgentKeys(client).map((jwk, i) => {
     const { d: _private, ...publicJwk } = jwk;
     return {
@@ -83,6 +110,9 @@ export function selfAgentDocument(
         type: 'OAuthClient',
         serviceEndpoint: { client_id: client.clientId, name: client.name },
       },
+      ...(payments
+        ? [{ id: `${id}#payments`, type: 'PaymentAddresses', serviceEndpoint: payments }]
+        : []),
     ],
   };
 }

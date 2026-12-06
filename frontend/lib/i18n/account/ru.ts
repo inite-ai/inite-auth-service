@@ -141,6 +141,8 @@ export const ruAccount: Partial<Dict> = {
   'account.wallets.subtitle': 'Web3-адреса, которыми можно войти в аккаунт',
   'account.wallets.addEvm': 'Привязать EVM',
   'account.wallets.addTon': 'Привязать TON',
+  'account.wallets.choose': 'Какой кошелёк?',
+  'account.wallets.none': 'В этом браузере нет расширения-кошелька.',
   'account.wallets.connecting': 'Ждём ответа кошелька…',
   'account.wallets.empty': 'Кошельки не привязаны',
   'account.wallets.empty.hint':

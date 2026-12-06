@@ -1,9 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Wallet } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
-import { ethers } from 'ethers';
 import { RedisService } from '../common/redis.service';
+import { EvmSignatureService } from '../common/evm-signature.service';
 import { IdentityService } from './identity.service';
 
 const CHALLENGE_TTL_SECONDS = 300;
@@ -37,8 +36,8 @@ export interface LinkEvmWalletInput {
 export class EvmWalletLinkService {
   constructor(
     private readonly redis: RedisService,
-    private readonly config: ConfigService,
     private readonly identityService: IdentityService,
+    private readonly signatures: EvmSignatureService,
   ) {}
 
   /** The text to sign. The nonce is ours: one a client sends is not used. */
@@ -84,13 +83,14 @@ export class EvmWalletLinkService {
       );
     }
 
-    let signer: string;
-    try {
-      signer = ethers.verifyMessage(input.message, input.signature);
-    } catch {
-      throw new BadRequestException('Invalid wallet signature');
-    }
-    if (signer.toLowerCase() !== input.address.toLowerCase()) {
+    // An ordinary key, or a contract wallet asked on its chain.
+    if (
+      !(await this.signatures.signedBy(
+        input.address,
+        input.message,
+        input.signature,
+      ))
+    ) {
       throw new BadRequestException('Invalid wallet signature');
     }
 

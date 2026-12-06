@@ -6,10 +6,8 @@ import toast from 'react-hot-toast'
 import { useTonConnectUI } from '@tonconnect/ui-react'
 import { EthereumProvider } from '@walletconnect/ethereum-provider'
 import api from '@/lib/api'
+import { WALLETCONNECT_PROJECT_ID, discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { useT } from '@/lib/i18n'
-
-const WALLETCONNECT_PROJECT_ID =
-  process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || 'demo-project-id'
 
 /** EVM chain ids we can name; anything else links as generic ethereum. */
 const CHAIN_BY_ID: Record<number, string> = { 137: 'polygon', 56: 'bsc' }
@@ -30,16 +28,30 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
   const t = useT()
   const [pending, setPending] = useState<LinkKind | null>(null)
   const [tonConnectUI] = useTonConnectUI()
+  const [evmChoices, setEvmChoices] = useState<EvmWallet[] | null>(null)
 
   const auth = { headers: { Authorization: `Bearer ${accessToken}` } }
 
+  /** Finds the browser's wallets: one is used at once, several are offered, none falls back to WalletConnect. */
   const linkEvm = useCallback(async () => {
+    const found = await discoverEvmWallets()
+    if (found.length > 1) return setEvmChoices(found)
+    if (found.length === 0 && !WALLETCONNECT_PROJECT_ID) {
+      toast.error(t('account.wallets.none'))
+      return
+    }
+    await linkEvmWith(found[0])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, onUpdate, t])
+
+  const linkEvmWith = useCallback(async (wallet?: EvmWallet) => {
+    setEvmChoices(null)
     setPending('evm')
     try {
       let provider: ethers.BrowserProvider
 
-      if (window.ethereum) {
-        provider = new ethers.BrowserProvider(window.ethereum)
+      if (wallet) {
+        provider = new ethers.BrowserProvider(wallet.provider)
       } else {
         const wcProvider = await EthereumProvider.init({
           projectId: WALLETCONNECT_PROJECT_ID,
@@ -145,5 +157,5 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
     [accessToken, onUpdate, t],
   )
 
-  return { pending, linkEvm, linkTon, unlink }
+  return { pending, linkEvm, linkEvmWith, evmChoices, linkTon, unlink }
 }

@@ -15,6 +15,7 @@ const fieldCryptoProvider = {
     FieldCrypto.fromEnv(config.get<string>('FIELD_ENCRYPTION_KEY')),
   inject: [ConfigService],
 };
+import { EvmSignatureService } from './evm-signature.service';
 
 @Global()
 @Module({
@@ -27,6 +28,7 @@ const fieldCryptoProvider = {
     fieldCryptoProvider,
     AppSettingsStore,
     SettingsService,
+    EvmSignatureService,
   ],
   exports: [
     LoggerService,
@@ -37,6 +39,7 @@ const fieldCryptoProvider = {
     FieldCrypto,
     AppSettingsStore,
     SettingsService,
+    EvmSignatureService,
   ],
 })
 export class CommonModule {}

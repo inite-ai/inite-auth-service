@@ -9,6 +9,7 @@ import { WalletAuthService } from '../wallet-auth.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { IdentityService } from '../../../identity/identity.service';
+import { EvmSignatureService } from '../../../common/evm-signature.service';
 
 describe('WalletAuthService', () => {
   let service: WalletAuthService;
@@ -51,6 +52,7 @@ describe('WalletAuthService', () => {
         { provide: RedisService, useValue: redis },
         { provide: IdentityService, useValue: identity },
         { provide: ConfigService, useValue: config },
+        EvmSignatureService,
       ],
     }).compile();
 
@@ -150,5 +152,58 @@ describe('WalletAuthService', () => {
     await expect(
       service.verifySiweLogin('localhost ...\nNonce: abc', '0xdeadbeef'),
     ).rejects.toThrow(UnauthorizedException);
+  });
+});
+
+describe('WalletAuthService with a contract wallet', () => {
+  it('signs in the address the challenge was issued for when its contract confirms', async () => {
+    const store = new Map<string, string>();
+    const redis = {
+      set: async (k: string, v: string) => void store.set(k, v),
+      getDel: async (k: string) => {
+        const v = store.get(k) ?? null;
+        store.delete(k);
+        return v;
+      },
+    };
+    const config = { get: (_k: string, def?: string) => def ?? 'localhost' };
+    const created: Array<{ address: string }> = [];
+    const prisma = {
+      wallet: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn(async ({ data }: { data: { address: string } }) =>
+          created.push(data),
+        ),
+      },
+    };
+    const asked: string[] = [];
+    const signatures = {
+      signedBy: jest.fn(async (address: string) => {
+        asked.push(address);
+        return true;
+      }),
+    };
+    const service = new WalletAuthService(
+      prisma as never,
+      config as never,
+      redis as never,
+      { createIdentity: async () => ({ id: 'u1' }) } as never,
+      signatures as never,
+    );
+    const contract = '0x' + 'C0'.repeat(20);
+
+    const { message } = await service.createSiweChallenge(contract);
+    const out = await service.verifySiweLogin(message, '0x1234');
+
+    expect(out.isNewUser).toBe(true);
+    expect(asked).toEqual([contract.toLowerCase()]);
+    expect(created[0]?.address).toBe(contract.toLowerCase());
+
+    // A text for another address cannot ride on this address's nonce.
+    const again = await service.createSiweChallenge(contract);
+    const swapped = again.message.replace(contract, '0x' + 'aa'.repeat(20));
+    await expect(service.verifySiweLogin(swapped, '0x1234')).rejects.toThrow(
+      'Address mismatch',
+    );
   });
 });

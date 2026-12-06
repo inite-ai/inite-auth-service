@@ -5,6 +5,9 @@ WORKDIR /app
 # Build args
 ARG NEXT_PUBLIC_API_URL=http://localhost:3002
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# WalletConnect (mobile wallets by QR) is offered only when this is set.
+ARG NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=
+ENV NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=$NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID
 
 # Install dependencies
 COPY package*.json ./

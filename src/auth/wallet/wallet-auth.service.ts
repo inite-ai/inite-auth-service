@@ -5,12 +5,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { User } from '@prisma/client';
-import { ethers } from 'ethers';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
+import { EvmSignatureService } from '../../common/evm-signature.service';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const NONCE_PREFIX = 'siwe:login:';
@@ -19,10 +19,11 @@ const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 /**
  * Sign-In With Ethereum (EIP-4361) LOGIN factor — unauthenticated.
  *
- * SECURITY: this is an auth boundary. The recovered signer address is the ONLY
- * trusted identity; a client-supplied address is never authoritative. The
- * challenge nonce is single-use (atomic getDel) and TTL-bound, so a captured
- * signature cannot be replayed.
+ * SECURITY: this is an auth boundary. The identity is the address the
+ * challenge was issued for, and only once the signature is proven to be that
+ * address's: recovered from an ordinary key, or confirmed by the contract when
+ * the wallet is one (EvmSignatureService). The challenge nonce is single-use
+ * (atomic getDel) and TTL-bound, so a captured signature cannot be replayed.
  */
 @Injectable()
 export class WalletAuthService {
@@ -34,6 +35,7 @@ export class WalletAuthService {
     private readonly config: ConfigService,
     private readonly redis: RedisService,
     private readonly identityService: IdentityService,
+    private readonly signatures: EvmSignatureService,
   ) {
     this.logger.setContext('WalletAuthService');
   }
@@ -60,13 +62,6 @@ export class WalletAuthService {
     message: string,
     signature: string,
   ): Promise<{ user: User; isNewUser: boolean }> {
-    let recovered: string;
-    try {
-      recovered = ethers.verifyMessage(message, signature);
-    } catch {
-      throw new UnauthorizedException('Invalid signature');
-    }
-
     const nonce = message.match(/Nonce: (\S+)/)?.[1];
     if (!nonce) throw new BadRequestException('Missing nonce');
 
@@ -75,12 +70,17 @@ export class WalletAuthService {
     if (!boundAddr) {
       throw new UnauthorizedException('Challenge expired or already used');
     }
-    if (boundAddr !== recovered.toLowerCase()) {
+    this.assertDomain(message);
+    // The text names the address it was issued for; a text for another
+    // address under this nonce is not ours.
+    if (!message.toLowerCase().includes(`\n${boundAddr}\n`)) {
       throw new UnauthorizedException('Address mismatch');
     }
-    this.assertDomain(message);
+    if (!(await this.signatures.signedBy(boundAddr, message, signature))) {
+      throw new UnauthorizedException('Invalid signature');
+    }
 
-    return this.resolveOrCreateWalletUser(recovered, message, signature);
+    return this.resolveOrCreateWalletUser(boundAddr, message, signature);
   }
 
   /** Build the EIP-4361 sign-IN message (distinct from wallet linking). */
@@ -110,8 +110,7 @@ Issued At: ${issuedAt}`;
 
   /**
    * Find the user owning this wallet, or JIT-create a wallet-only identity.
-   * Addresses are stored/looked-up by the checksummed form ethers recovers,
-   * keeping create + lookup on a single consistent normalization.
+   * Addresses are stored and looked up lowercased.
    */
   private async resolveOrCreateWalletUser(
     recovered: string,

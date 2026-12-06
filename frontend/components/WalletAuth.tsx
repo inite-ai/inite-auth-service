@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Wallet } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useRouter } from 'next/navigation'
@@ -8,34 +8,43 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
 import { Button, Card, CardHeader } from '@/components/ui'
+import { discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
+import { EvmWalletChooser } from '@/components/EvmWalletChooser'
 
 interface WalletAuthProps {
   oauthParams: OAuthParams
 }
 
-/** Minimal EIP-1193 surface — we only need request(). */
-interface EthereumProvider {
-  request(args: { method: string; params?: unknown[] }): Promise<any>
-}
-
-function getProvider(): EthereumProvider | undefined {
-  if (typeof window === 'undefined') return undefined
-  return (window as any).ethereum as EthereumProvider | undefined
-}
-
 /**
- * Sign-In With Ethereum (EIP-4361) login. One tap: connect the wallet, fetch a
- * server-issued challenge, personal_sign it, then verify. On success the server
+ * Sign-In With Ethereum (EIP-4361) login. One tap: connect the wallet (the
+ * person picks when the browser has several), fetch a server-issued
+ * challenge, personal_sign it, then verify. On success the server
  * establishes the first-party session and returns an access token (same shape
  * as the other methods), so we save it and continue the OAuth flow / account.
  */
 export default function WalletAuth({ oauthParams }: WalletAuthProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  // null until the browser has been asked which wallets it has.
+  const [wallets, setWallets] = useState<EvmWallet[] | null>(null)
+  const [choosing, setChoosing] = useState(false)
 
-  const signIn = async () => {
-    const provider = getProvider()
-    if (!provider) return
+  useEffect(() => {
+    let live = true
+    void discoverEvmWallets().then((found) => live && setWallets(found))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const start = () => {
+    if (!wallets?.length) return
+    if (wallets.length === 1) void signIn(wallets[0])
+    else setChoosing(true)
+  }
+
+  const signIn = async ({ provider }: EvmWallet) => {
+    setChoosing(false)
     setLoading(true)
     try {
       const accounts: string[] = await provider.request({
@@ -74,7 +83,7 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
     }
   }
 
-  if (!getProvider()) {
+  if (wallets !== null && wallets.length === 0) {
     return (
       <Card>
         <CardHeader
@@ -97,12 +106,17 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
       />
       <Button
         type="button"
-        loading={loading}
-        onClick={signIn}
+        loading={loading || wallets === null}
+        onClick={start}
         icon={<Wallet className="w-5 h-5" />}
       >
         {loading ? 'Waiting for wallet…' : 'Connect wallet & sign'}
       </Button>
+      {choosing && wallets && (
+        <div className="mt-3">
+          <EvmWalletChooser wallets={wallets} label="Which wallet?" onChoose={signIn} />
+        </div>
+      )}
     </Card>
   )
 }

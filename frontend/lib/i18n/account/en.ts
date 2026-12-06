@@ -151,6 +151,8 @@ export const enAccount = {
   'account.wallets.subtitle': 'Web3 addresses that can sign in to this account',
   'account.wallets.addEvm': 'Link EVM',
   'account.wallets.addTon': 'Link TON',
+  'account.wallets.choose': 'Which wallet?',
+  'account.wallets.none': 'No wallet extension found in this browser.',
   'account.wallets.connecting': 'Waiting for your wallet…',
   'account.wallets.empty': 'No wallets linked',
   'account.wallets.empty.hint':

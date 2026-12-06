@@ -150,6 +150,8 @@ export const esAccount: Partial<Dict> = {
   'account.wallets.subtitle': 'Direcciones Web3 con las que puedes iniciar sesión en esta cuenta',
   'account.wallets.addEvm': 'Vincular EVM',
   'account.wallets.addTon': 'Vincular TON',
+  'account.wallets.choose': '¿Qué wallet?',
+  'account.wallets.none': 'No se encontró ninguna extensión de wallet en este navegador.',
   'account.wallets.connecting': 'Esperando tu billetera…',
   'account.wallets.empty': 'No hay billeteras vinculadas',
   'account.wallets.empty.hint':

@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -15,6 +16,7 @@ import { IdentityMfaService } from './identity-mfa.service';
 import { IdentityAccountService } from './identity-account.service';
 import { IdentityEmailService } from './identity-email.service';
 import { TonWalletService } from './ton-wallet.service';
+import { EvmWalletLinkService } from './evm-wallet-link.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUserId } from '../auth/decorators/current-user.decorator';
 import { LinkWalletDto } from './dto/link-wallet.dto';
@@ -41,6 +43,7 @@ export class IdentityController {
     private readonly accountService: IdentityAccountService,
     private readonly emailService: IdentityEmailService,
     private readonly tonWalletService: TonWalletService,
+    private readonly evmWalletLink: EvmWalletLinkService,
   ) {}
 
   @Get('me')
@@ -87,17 +90,23 @@ export class IdentityController {
 
   @Post('wallet/link')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async linkWallet(
     @CurrentUserId() userId: string,
     @Body() body: LinkWalletDto,
   ) {
-    return await this.identityService.linkWallet({
+    // TON goes through TonWalletService, which checks a real TON Connect
+    // ton_proof. Accepting it here would mean verifying a signature over
+    // prose the wallet never signs.
+    if (body.chain === 'ton') {
+      throw new BadRequestException('Link TON wallets via /wallet/ton/link');
+    }
+    return await this.evmWalletLink.link({
       userId,
       address: body.address,
       chain: body.chain,
       message: body.message,
       signature: body.signature,
-      publicKey: body.publicKey,
     });
   }
 
@@ -124,19 +133,15 @@ export class IdentityController {
     );
   }
 
+  /** The message a wallet must sign to be linked: single use, five minutes. */
   @Post('wallet/siwe-message')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async generateSiweMessage(
     @CurrentUserId() userId: string,
     @Body() body: WalletMessageDto,
   ) {
-    const user = await this.identityService.getIdentityById(userId);
-    const message = this.identityService.generateSiweMessage(
-      body.address,
-      user.did,
-      body.nonce,
-    );
-    return { message };
+    return await this.evmWalletLink.issueMessage(userId, body.address);
   }
 
   /** Mint the single-use payload a wallet must sign for ton_proof. */

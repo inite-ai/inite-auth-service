@@ -4,6 +4,7 @@ import { IdentityMfaService } from './identity-mfa.service';
 import { IdentityAccountService } from './identity-account.service';
 import { IdentityEmailService } from './identity-email.service';
 import { TonWalletService } from './ton-wallet.service';
+import { EvmWalletLinkService } from './evm-wallet-link.service';
 import { DidService } from './did.service';
 import { IdentityController } from './identity.controller';
 import { EmailModule } from '../email/email.module';
@@ -16,6 +17,7 @@ import { EmailModule } from '../email/email.module';
     IdentityAccountService,
     IdentityEmailService,
     TonWalletService,
+    EvmWalletLinkService,
     DidService,
   ],
   controllers: [IdentityController],

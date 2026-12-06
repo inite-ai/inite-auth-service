@@ -3,18 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { User, Wallet, Passkey } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DidService, DidDocument, VerifiableCredential } from './did.service';
-import { ethers } from 'ethers';
-
-/** Input contract for IdentityService.linkWallet. */
-export interface LinkWalletInput {
-  userId: string;
-  address: string;
-  chain: string;
-  message: string;
-  signature: string;
-  /** Required for TON wallet verification. */
-  publicKey?: string;
-}
 
 @Injectable()
 export class IdentityService {
@@ -84,36 +72,9 @@ export class IdentityService {
   }
 
   /**
-   * Link wallet to identity
-   */
-  async linkWallet(input: LinkWalletInput): Promise<Wallet> {
-    const { userId, address, chain, message, signature } = input;
-    await this.getIdentityById(userId);
-
-    // TON goes through TonWalletService, which checks a real TON Connect
-    // ton_proof. Accepting it here would mean verifying a signature over
-    // prose the wallet never signs.
-    if (chain === 'ton') {
-      throw new BadRequestException('Link TON wallets via /wallet/ton/link');
-    }
-
-    if (!(await this.verifySiweSignature(message, signature, address))) {
-      throw new BadRequestException('Invalid wallet signature');
-    }
-
-    return await this.persistWallet({
-      userId,
-      address: address.toLowerCase(),
-      chain,
-      message,
-      signature,
-    });
-  }
-
-  /**
    * Store a wallet whose ownership has already been proven.
    *
-   * Shared by the SIWE path above and TonWalletService, so the
+   * Shared by EvmWalletLinkService and TonWalletService, so the
    * one-address-one-identity rule is enforced in a single place.
    */
   async persistWallet(input: {
@@ -187,22 +148,6 @@ export class IdentityService {
       claims,
       credentialType,
     });
-  }
-
-  /**
-   * Verify SIWE (Sign-In With Ethereum) signature
-   */
-  private async verifySiweSignature(
-    message: string,
-    signature: string,
-    expectedAddress: string,
-  ): Promise<boolean> {
-    try {
-      const recoveredAddress = ethers.verifyMessage(message, signature);
-      return recoveredAddress.toLowerCase() === expectedAddress.toLowerCase();
-    } catch {
-      return false;
-    }
   }
 
   /**

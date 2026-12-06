@@ -62,7 +62,7 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
 
       const { data } = await api.post(
         '/auth/identity/wallet/siwe-message',
-        { address, nonce: crypto.randomUUID() },
+        { address },
         auth,
       )
       const signature = await signer.signMessage(data.message)

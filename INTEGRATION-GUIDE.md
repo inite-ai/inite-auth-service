@@ -525,14 +525,16 @@ async function linkWallet(accessToken: string) {
   const signer = await provider.getSigner();
   const address = await signer.getAddress();
 
-  // Получаем SIWE message
-  const nonceResponse = await fetch('https://auth.inite.ai/identity/wallet/siwe-message', {
+  // Получаем сообщение для подписи. Одноразовый код в нём выдаёт сервер;
+  // сообщение действует 5 минут и годится на одну попытку привязки,
+  // только для этого аккаунта и этого адреса.
+  const nonceResponse = await fetch('https://auth-api.inite.ai/v1/auth/identity/wallet/siwe-message', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ address, nonce: crypto.randomUUID() }),
+    body: JSON.stringify({ address }),
   });
 
   const { message } = await nonceResponse.json();
@@ -541,7 +543,7 @@ async function linkWallet(accessToken: string) {
   const signature = await signer.signMessage(message);
 
   // Отправляем
-  await fetch('https://auth.inite.ai/identity/wallet/link', {
+  await fetch('https://auth-api.inite.ai/v1/auth/identity/wallet/link', {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${accessToken}`,

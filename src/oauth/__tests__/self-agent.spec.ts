@@ -84,6 +84,23 @@ describe('Self-registered agents', () => {
     expect(JSON.stringify(doc)).not.toContain('secret');
   });
 
+  it('points to its payment addresses only when the service is told where they are', () => {
+    const id = agentDid(ISSUER, agent.clientId);
+    const services = (base?: string) =>
+      selfAgentDocument(ISSUER, agent, base).service as Array<Record<string, unknown>>;
+
+    expect(services().map((s) => s.type)).toEqual(['OAuthClient']);
+    expect(services('https://billing.inite.ai/v1/agent-payment-addresses')[1]).toEqual({
+      id: `${id}#payments`,
+      type: 'PaymentAddresses',
+      serviceEndpoint: `https://billing.inite.ai/v1/agent-payment-addresses?did=${encodeURIComponent(id)}`,
+    });
+    // A setting that is not a plain https URL publishes nothing.
+    for (const bad of ['http://billing.inite.ai/x', 'not a url', 'https://user:pw@billing.inite.ai/x', '']) {
+      expect(services(bad).map((s) => s.type)).toEqual(['OAuthClient']);
+    }
+  });
+
   it('is never reaped as an unused registration', async () => {
     const old = new Date(Date.now() - 90 * 24 * 3600 * 1000);
     const prisma = {

@@ -59,6 +59,8 @@ describe('mikefluff scopes in the registry', () => {
     expect(dcrSupportedScopes()).not.toContain('brain:read_pii');
     expect(dcrSupportedScopes()).not.toContain('brain:erase');
     expect(dcrSupportedScopes()).not.toContain('brain:tenants');
+    expect(dcrSupportedScopes()).not.toContain('brain:retention');
+    expect(dcrSupportedScopes()).not.toContain('brain:forget');
   });
 });
 

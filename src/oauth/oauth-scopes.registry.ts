@@ -28,6 +28,13 @@ export const BRAIN_SCOPES = [
   // Erases one person (forget, affect erase, consent withdrawal) and nothing
   // else: a product backend's GDPR path without brain:admin (brain #948).
   'brain:erase',
+  // Reads and sets the retention window of the token's own tenant
+  // (GET/PUT /v1/admin/retention) and nothing else (Brain 2.16.0).
+  'brain:retention',
+  // Forgets one entity or one person in the token's own tenant
+  // (POST /v1/entities/:id/forget, /v1/users/:userId/forget) and nothing
+  // else: the operator's erasure without brain:admin (Brain 2.16.0).
+  'brain:forget',
   // Acts for the client's CHILD tenants in Brain: with X-Brain-Child-Tenant a
   // request runs in `<companyId>__<child>`, and the client may drop a child
   // whole. Brain derives the parent from the token's own tenant, so it

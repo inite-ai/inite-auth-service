@@ -8,7 +8,8 @@
     "brain:read",
     "brain:write",
     "brain:read_pii",
-    "brain:erase"
+    "brain:erase",
+    "brain:retention"
   ],
   "audiences": [
     "https://brain.inite.ai"

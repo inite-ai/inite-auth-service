@@ -1,0 +1,17 @@
+{
+  "clientId": "inite-operator-brain",
+  "name": "INITE operator (Brain retention and erasure)",
+  "kind": "machine",
+  "repo": "inite-ai/initeai-landing",
+  "companyId": "co_admin",
+  "scopes": [
+    "brain:retention",
+    "brain:forget"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_OPERATOR_AUTH_CLIENT_SECRET"
+  }
+}

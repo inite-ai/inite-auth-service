@@ -43,6 +43,25 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
       'Accept TON Connect ton_proof at /wallet/ton/link. Off until the proof has been exercised against live wallets across TON wallet versions.',
   },
   {
+    key: 'EVM_SIGNATURE_RPC_URL',
+    type: 'text',
+    group: 'Wallets',
+    label: 'RPC for contract-wallet signatures',
+    description:
+      'A wallet that is a contract (Coinbase Smart Wallet, Safe) has no key to recover a signature from: ' +
+      'the contract is asked on the one chain this RPC serves (EIP-1271, ERC-6492), read-only. ' +
+      'For example https://mainnet.base.org. Not set = only ordinary keys can sign in or be linked.',
+  },
+  {
+    key: 'WALLETCONNECT_PROJECT_ID',
+    type: 'text',
+    group: 'Wallets',
+    label: 'WalletConnect project id',
+    description:
+      'The project id from Reown (WalletConnect) for linking a mobile wallet by QR code. ' +
+      'It is public: the browser reads it. Not set = WalletConnect is not offered.',
+  },
+  {
     key: 'MTLS_ENABLED',
     type: 'flag',
     group: 'Security features',

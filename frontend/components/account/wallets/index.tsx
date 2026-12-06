@@ -8,6 +8,7 @@ import { Button, Card, CardHeader, Badge, ConfirmDialog, CopyButton } from '@/co
 import { Row, EmptyState, formatRelativeDays } from '../shared'
 import { getChainIcon, formatAddress, getExplorerUrl } from './chains'
 import { useWalletLinking } from './use-wallet-linking'
+import { EvmWalletChooser } from '@/components/EvmWalletChooser'
 import type { LinkedWallet } from '../types'
 
 export default function WalletsSection({
@@ -20,7 +21,10 @@ export default function WalletsSection({
   onUpdate: () => void
 }) {
   const t = useT()
-  const { pending, linkEvm, linkTon, unlink } = useWalletLinking(accessToken, onUpdate)
+  const { pending, linkEvm, linkEvmWith, evmChoices, linkTon, unlink } = useWalletLinking(
+    accessToken,
+    onUpdate,
+  )
   const [pendingUnlink, setPendingUnlink] = useState<LinkedWallet | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -73,6 +77,16 @@ export default function WalletsSection({
           description={t('account.wallets.subtitle')}
           action={wallets.length > 0 ? linkButtons : undefined}
         />
+
+        {evmChoices && (
+          <div className="mb-3">
+            <EvmWalletChooser
+              wallets={evmChoices}
+              label={t('account.wallets.choose')}
+              onChoose={linkEvmWith}
+            />
+          </div>
+        )}
 
         {wallets.length === 0 ? (
           <EmptyState

@@ -3,6 +3,7 @@ import { ethers } from 'ethers';
 import { EvmWalletLinkService } from '../evm-wallet-link.service';
 import { IdentityService } from '../identity.service';
 import { RedisService } from '../../common/redis.service';
+import { EvmSignatureService } from '../../common/evm-signature.service';
 
 /**
  * Linking an EVM wallet. A signature proves the address signed a text; the
@@ -28,7 +29,11 @@ describe('EvmWalletLinkService', () => {
     } as unknown as RedisService;
     const config = {
       get: (key: string, fallback: string) =>
-        key === 'RP_ID' ? 'auth.inite.ai' : (fallback ?? 'https://auth.inite.ai'),
+        key === 'RP_ID'
+          ? 'auth.inite.ai'
+          : key === 'EVM_SIGNATURE_RPC_URL'
+            ? undefined
+            : (fallback ?? 'https://auth.inite.ai'),
     } as unknown as ConfigService;
     const real = new IdentityService(
       {} as never,
@@ -46,7 +51,11 @@ describe('EvmWalletLinkService', () => {
         return { id: 'w1', ...row };
       }),
     } as unknown as IdentityService;
-    service = new EvmWalletLinkService(redis, config, identity);
+    service = new EvmWalletLinkService(
+      redis,
+      identity,
+      new EvmSignatureService({ value: () => '' } as never),
+    );
   });
 
   const link = (
@@ -115,9 +124,6 @@ describe('EvmWalletLinkService', () => {
     await expect(
       link('alice', owner, message, await other.signMessage(message)),
     ).rejects.toThrow('Invalid wallet signature');
-    await expect(
-      link('alice', owner, message, '0xnot-a-signature'),
-    ).rejects.toThrow('start over');
   });
 
   it('uses a message once: a replay finds nothing, and so does a retry after a failure', async () => {

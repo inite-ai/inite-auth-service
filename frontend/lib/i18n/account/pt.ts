@@ -150,6 +150,8 @@ export const ptAccount: Partial<Dict> = {
   'account.wallets.subtitle': 'Endereços Web3 que podem entrar nesta conta',
   'account.wallets.addEvm': 'Vincular EVM',
   'account.wallets.addTon': 'Vincular TON',
+  'account.wallets.choose': 'Qual carteira?',
+  'account.wallets.none': 'Nenhuma extensão de carteira foi encontrada neste navegador.',
   'account.wallets.connecting': 'Aguardando sua carteira…',
   'account.wallets.empty': 'Nenhuma carteira vinculada',
   'account.wallets.empty.hint':

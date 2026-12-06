@@ -54,7 +54,7 @@ describe('EvmWalletLinkService', () => {
     service = new EvmWalletLinkService(
       redis,
       identity,
-      new EvmSignatureService(config),
+      new EvmSignatureService({ value: () => '' } as never),
     );
   });
 

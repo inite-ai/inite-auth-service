@@ -1,4 +1,12 @@
-import { Controller, Post, Body, Req, Res, HttpCode } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Req,
+  Res,
+  HttpCode,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
@@ -32,6 +40,13 @@ export class WalletAuthController {
       this.config.get<string>('SESSION_SECRET') ||
       this.config.get<string>('JWT_SECRET') ||
       '';
+  }
+
+  /** Runtime settings the wallet screens read: set in the admin, not at build. */
+  @Get('config')
+  @ApiOperation({ summary: 'Public wallet settings for the browser' })
+  browserConfig() {
+    return this.wallet.browserConfig();
   }
 
   @Post('siwe/challenge')

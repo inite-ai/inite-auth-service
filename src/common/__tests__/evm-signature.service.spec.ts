@@ -1,4 +1,4 @@
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from '../settings/settings.service';
 import { ethers } from 'ethers';
 import { EvmSignatureService } from '../evm-signature.service';
 
@@ -19,7 +19,7 @@ class OnFakeChain extends EvmSignatureService {
     rpc: string | undefined,
     private readonly chain: (to: string, data: string) => string,
   ) {
-    super({ get: () => rpc } as unknown as ConfigService);
+    super({ value: () => rpc ?? '' } as unknown as SettingsService);
   }
   protected override async call(to: string, data: string): Promise<string> {
     this.calls.push({ to, data });

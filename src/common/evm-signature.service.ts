@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from './settings/settings.service';
 import { ethers } from 'ethers';
 
 /** `isValidSignature(bytes32,bytes)` answers this when the signature is good (EIP-1271). */
@@ -25,8 +25,9 @@ const MULTICALL = new ethers.Interface([
  *
  * An ordinary key is checked here, with no network. A wallet that is a
  * contract (Coinbase Smart Wallet, Safe) has no key to recover: the contract
- * itself is asked, on the one chain named by `EVM_SIGNATURE_RPC_URL`. Without
- * that setting only ordinary keys pass, as before.
+ * itself is asked, on the one chain named by the runtime setting
+ * `EVM_SIGNATURE_RPC_URL` (admin → settings). Without it only ordinary keys
+ * pass, as before.
  *
  * One chain, on purpose. The same address can be a different contract with
  * different owners on another chain, so "valid somewhere" is not ownership.
@@ -37,7 +38,7 @@ const MULTICALL = new ethers.Interface([
  */
 @Injectable()
 export class EvmSignatureService {
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly settings: SettingsService) {}
 
   async signedBy(
     address: string,
@@ -53,7 +54,7 @@ export class EvmSignatureService {
     } catch {
       // Not a 65-byte key signature: it may be a contract's.
     }
-    if (!this.config.get<string>('EVM_SIGNATURE_RPC_URL')) return false;
+    if (!this.rpcUrl()) return false;
     try {
       return await this.contractSays(address, ethers.hashMessage(message), signature);
     } catch {
@@ -103,11 +104,14 @@ export class EvmSignatureService {
     );
   }
 
+  /** Read on every check, so a change in the admin applies at once. */
+  private rpcUrl(): string {
+    return this.settings.value('EVM_SIGNATURE_RPC_URL');
+  }
+
   /** One read-only `eth_call`. Its own method so that tests can stand in for the chain. */
   protected async call(to: string, data: string): Promise<string> {
-    const response = await fetch(
-      this.config.get<string>('EVM_SIGNATURE_RPC_URL') as string,
-      {
+    const response = await fetch(this.rpcUrl(), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -118,8 +122,7 @@ export class EvmSignatureService {
         }),
         // A sign-in must not wait on a slow node.
         signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
-      },
-    );
+    });
     const body = (await response.json()) as { result?: unknown };
     if (typeof body.result !== 'string') throw new Error('eth_call failed');
     return body.result;

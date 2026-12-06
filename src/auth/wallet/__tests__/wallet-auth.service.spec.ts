@@ -10,12 +10,14 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { IdentityService } from '../../../identity/identity.service';
 import { EvmSignatureService } from '../../../common/evm-signature.service';
+import { SettingsService } from '../../../common/settings/settings.service';
 
 describe('WalletAuthService', () => {
   let service: WalletAuthService;
   let store: Map<string, string>;
   let prisma: { wallet: { findUnique: jest.Mock; create: jest.Mock } };
   let identity: { createIdentity: jest.Mock };
+  const settings: Record<string, string> = {};
 
   const config = {
     get: (key: string, def?: string) =>
@@ -53,6 +55,10 @@ describe('WalletAuthService', () => {
         { provide: IdentityService, useValue: identity },
         { provide: ConfigService, useValue: config },
         EvmSignatureService,
+        {
+          provide: SettingsService,
+          useValue: { value: (key: string) => settings[key] ?? '' },
+        },
       ],
     }).compile();
 
@@ -67,6 +73,13 @@ describe('WalletAuthService', () => {
     expect(message).toContain('sign in');
     expect(message).toContain(`Nonce: ${nonce}`);
     expect(store.get('siwe:login:' + nonce)).toBe(addr.toLowerCase());
+  });
+
+  it('tells the browser the WalletConnect project id set in the admin, or that there is none', () => {
+    expect(service.browserConfig()).toEqual({ walletConnectProjectId: null });
+    settings.WALLETCONNECT_PROJECT_ID = 'abc123';
+    expect(service.browserConfig()).toEqual({ walletConnectProjectId: 'abc123' });
+    delete settings.WALLETCONNECT_PROJECT_ID;
   });
 
   it('rejects an invalid EVM address', async () => {
@@ -189,6 +202,7 @@ describe('WalletAuthService with a contract wallet', () => {
       redis as never,
       { createIdentity: async () => ({ id: 'u1' }) } as never,
       signatures as never,
+      { value: () => '' } as never,
     );
     const contract = '0x' + 'C0'.repeat(20);
 

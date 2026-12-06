@@ -7,6 +7,8 @@
  * person picks. A browser where nothing announces (an old extension, a
  * wallet's in-app browser) still has `window.ethereum`, offered as one choice.
  */
+import api from '@/lib/api'
+
 export interface Eip1193 {
   request(args: { method: string; params?: any[] }): Promise<any>
 }
@@ -19,9 +21,22 @@ export interface EvmWallet {
   provider: Eip1193
 }
 
-/** WalletConnect needs a project of ours at its relay; without one it is not offered. */
-export const WALLETCONNECT_PROJECT_ID =
-  process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || ''
+let projectId: Promise<string> | undefined
+
+/**
+ * The WalletConnect project id, set in the admin and read from the API when
+ * first needed. Empty when there is none: WalletConnect is then not offered.
+ */
+export function walletConnectProjectId(): Promise<string> {
+  projectId ??= api
+    .get('/auth/wallet/config')
+    .then((res) => (typeof res.data?.walletConnectProjectId === 'string' ? res.data.walletConnectProjectId : ''))
+    .catch(() => {
+      projectId = undefined
+      return ''
+    })
+  return projectId
+}
 
 export function discoverEvmWallets(waitMs = 300): Promise<EvmWallet[]> {
   if (typeof window === 'undefined') return Promise.resolve([])

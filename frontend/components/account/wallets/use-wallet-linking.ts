@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { useTonConnectUI } from '@tonconnect/ui-react'
 import { EthereumProvider } from '@walletconnect/ethereum-provider'
 import api from '@/lib/api'
-import { WALLETCONNECT_PROJECT_ID, discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
+import { walletConnectProjectId, discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { useT } from '@/lib/i18n'
 
 /** EVM chain ids we can name; anything else links as generic ethereum. */
@@ -36,7 +36,7 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
   const linkEvm = useCallback(async () => {
     const found = await discoverEvmWallets()
     if (found.length > 1) return setEvmChoices(found)
-    if (found.length === 0 && !WALLETCONNECT_PROJECT_ID) {
+    if (found.length === 0 && !(await walletConnectProjectId())) {
       toast.error(t('account.wallets.none'))
       return
     }
@@ -54,7 +54,7 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
         provider = new ethers.BrowserProvider(wallet.provider)
       } else {
         const wcProvider = await EthereumProvider.init({
-          projectId: WALLETCONNECT_PROJECT_ID,
+          projectId: await walletConnectProjectId(),
           chains: [1],
           optionalChains: [137, 56, 42161],
           showQrModal: true,

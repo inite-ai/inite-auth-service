@@ -195,7 +195,7 @@ details: [INTEGRATION-GUIDE.md](INTEGRATION-GUIDE.md#ai-agents-who-is-acting-and
 | Passkeys / WebAuthn (+ backup codes) | W3C WebAuthn L2 | ✅ |
 | TOTP 2FA | RFC 6238 | ✅ |
 | Sign-In With Ethereum | EIP-4361 | ✅ |
-| Contract-wallet signatures (Coinbase Smart Wallet, Safe) | EIP-1271, ERC-6492 | ✅ with `EVM_SIGNATURE_RPC_URL`, one chain |
+| Contract-wallet signatures (Coinbase Smart Wallet, Safe) | EIP-1271, ERC-6492 | ✅ once an RPC is set in admin → settings; one chain |
 | Wallet discovery in the browser | EIP-6963 | ✅ |
 | DIDs + Verifiable Credentials | W3C DID / VC | ✅ |
 | Step-up authentication enforcement | OIDC / RFC 9470 | ✅ |

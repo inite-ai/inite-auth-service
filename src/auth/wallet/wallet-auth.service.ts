@@ -11,6 +11,7 @@ import { RedisService } from '../../common/redis.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { EvmSignatureService } from '../../common/evm-signature.service';
+import { SettingsService } from '../../common/settings/settings.service';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const NONCE_PREFIX = 'siwe:login:';
@@ -36,8 +37,17 @@ export class WalletAuthService {
     private readonly redis: RedisService,
     private readonly identityService: IdentityService,
     private readonly signatures: EvmSignatureService,
+    private readonly settings: SettingsService,
   ) {
     this.logger.setContext('WalletAuthService');
+  }
+
+  /** What the browser needs to offer wallets. Nothing here is secret. */
+  browserConfig(): { walletConnectProjectId: string | null } {
+    return {
+      walletConnectProjectId:
+        this.settings.value('WALLETCONNECT_PROJECT_ID') || null,
+    };
   }
 
   /** Issue a single-use EIP-4361 sign-in challenge for an EVM address. */

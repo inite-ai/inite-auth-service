@@ -39,6 +39,7 @@ describe('the family conventions', () => {
       active: true,
       customerLane: false,
       customerLanePrefix: null,
+      orgsPrefix: null,
     });
   });
 
@@ -155,6 +156,7 @@ const PROD: Record<ProdId, ClientRow> = {
     customerLane: false,
     // Issue #304's column: null on every row that existed before it.
     customerLanePrefix: null,
+    orgsPrefix: null,
   },
   'inite-education-billing': {
     clientId: 'inite-education-billing',
@@ -172,6 +174,7 @@ const PROD: Record<ProdId, ClientRow> = {
     customerLane: false,
     // Issue #304's column: null on every row that existed before it.
     customerLanePrefix: null,
+    orgsPrefix: null,
   },
   floripa: {
     clientId: 'floripa',
@@ -189,6 +192,7 @@ const PROD: Record<ProdId, ClientRow> = {
     customerLane: false,
     // Issue #304's column: null on every row that existed before it.
     customerLanePrefix: null,
+    orgsPrefix: null,
   },
 };
 

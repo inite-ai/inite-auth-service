@@ -21,6 +21,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { SsfModule } from './ssf/ssf.module';
 import { ScimModule } from './scim/scim.module';
 import { StorefrontOrgsModule } from './customer-lane/storefront-orgs.module';
+import { AppOrgsModule } from './app-orgs/app-orgs.module';
 import { PartnerRoleModule } from './service-roles/partner-role.module';
 import { SamlModule } from './auth/saml/saml.module';
 import { AuditModule } from './audit/audit.module';
@@ -118,6 +119,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     SsfModule,
     ScimModule,
     StorefrontOrgsModule,
+    AppOrgsModule,
     PartnerRoleModule,
     SamlModule,
   ],

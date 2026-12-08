@@ -165,6 +165,16 @@ export const CUSTOMER_LANE_SCOPES = ['customer-lane:orgs'] as const;
 export const SERVICE_ROLE_SCOPES = ['roles:partner'] as const;
 
 /**
+ * Machine scope of a product that keeps its tenants' teams in INITE ID
+ * (/v1/app-orgs, issue #350): its own orgs, members, custom roles and
+ * invites. Granted only through a manifest's orgsPrefix
+ * (src/clients/manifest.ts); never to a dynamically registered client (not
+ * in DCR_VERTICAL_SCOPES), and not in {@link supportedScopes}, so an org API
+ * key cannot be minted with it.
+ */
+export const APP_ORGS_SCOPES = ['orgs:manage'] as const;
+
+/**
  * Vertical scopes an anonymous RFC 7591 registration may request. The
  * sensitive tail of BRAIN_SCOPES (admin / PII / registry publishing) stays
  * operator-provisioned: a self-registered MCP client can ask a user for

@@ -40,7 +40,8 @@ It derives no redirect URIs, no back-channel, grants exactly
 `client_credentials`, scopes exactly as listed (no OIDC baseline; an OIDC
 scope is refused), audiences as listed, confidential with `client_secret_post`.
 `scopes` and `audiences` (https, on a family domain) are required; `origins`,
-`overrides`, `outsideFamily` and `customerLane` are refused.
+`overrides`, `outsideFamily`, `customerLane`, `customerLanePrefix` and
+`orgsPrefix` are refused.
 
 **A public client** (`overrides.public: true`): a sign-in with PKCE and no
 secret, auth method `none`. It is written as a product manifest whose
@@ -182,6 +183,69 @@ across the manifests). With a machine token for that scope the product calls:
 Only `organizations` rows are written; memberships, roles and API keys never.
 Products call it through `@inite/auth/storefrontOrgs` (inite-shared). Rules:
 `src/customer-lane/storefront-orgs.ts`; design: issue #304.
+
+## App orgs (`orgsPrefix`)
+
+A product whose tenants are teams (a training centre with its admins,
+trainers and learners) keeps that team in INITE ID instead of a members
+table of its own, once its manifest names a prefix:
+
+```json
+{ "orgsPrefix": "edu-" }
+```
+
+Any product manifest may carry it, lane or not; a machine manifest may not.
+The derived row then also gets the `client_credentials` grant and the
+`orgs:manage` scope (never list that scope by hand; it cannot be
+self-registered nor put on an org API key). Every `orgsPrefix` and
+`customerLanePrefix` across the manifests is unique, and none overlaps
+another (`club-` and `club-x-` would share slugs).
+
+With a machine token for that scope, from an active client that still has a
+prefix (looked up on every call), the product calls `/v1/app-orgs`. An org is
+the caller's when `metadata.app.owner` is its client id and `companyId` is
+`<clientId>:<tenantId>`; any other org, and its members, roles and invites,
+is `404 org_not_found`. People are addressed by their DID (`sub`), never by
+auth's user id.
+
+| Route | Body | Answer |
+|---|---|---|
+| `PUT /:slug` | `{ name, tenantId, active? }` | `{ id, slug, name, tenantId, active }`; idempotent create, rename or move |
+| `GET /` | | `[{ id, slug, name, tenantId, active }]`, the caller's orgs |
+| `GET /:slug` | | `{ id, slug, name, tenantId, active }` |
+| `GET /:slug/members` | | `[{ sub, role, status }]` |
+| `PUT /:slug/members/:sub` | `{ role }` | `{ sub, role, status }`; add or change the role |
+| `DELETE /:slug/members/:sub` | | `204` (also when not a member) |
+| `GET /members/:sub` | | `[{ id, slug, tenantId, role }]`: the caller's orgs the person is an active member of |
+| `GET /:slug/roles` | | `[{ slug, name, permissions, system }]`, system roles first |
+| `PUT /:slug/roles/:role` | `{ name, permissions[] }` | `{ slug, name, permissions, system: false }` |
+| `POST /:slug/invites` | `{ email, role, invitedBy?, ttlDays? }` | `{ id, token, expiresAt }` |
+| `GET /:slug/invites` | | `[{ id, email, role, expiresAt, invitedBy }]`, pending only |
+| `DELETE /:slug/invites/:id` | | `204`; revoke |
+| `POST /invites/accept` | `{ token, sub }` | `{ id, slug, tenantId, role }` |
+
+- A role is a system role (`owner`, `admin`, `member`, `viewer`, `customer`)
+  or one of the org's custom roles; a custom role never takes a system slug
+  (`400 reserved_role`), and a permission is never the bare `*`.
+- The last active `owner` can be neither removed nor demoted, by a PUT, a
+  DELETE or an accepted invite: `409 last_owner`.
+- An invite's token is in the create answer only; auth stores its SHA-256.
+  It lives 14 days by default, `ttlDays` at most 30. Accepting needs the
+  person with DID `sub` to have a verified email equal (case-insensitive) to
+  the invite's; the membership is written with the invite's role and the
+  invite marked accepted in one transaction. The product mails the invite
+  itself: auth sends nothing.
+- Refusals answer `{ error, error_description, code }`: `invalid_request`,
+  `invalid_slug`, `invalid_role`, `reserved_role` (400); `email_unverified`,
+  `email_mismatch` (403); `org_not_found`, `unknown_user`, `invite_not_found`
+  (404, also for a revoked invite); `slug_taken`, `last_owner`,
+  `invite_used`, `conflict` (409); `invite_expired` (410).
+- Every write and every refusal of one is audited as `app_orgs.*`
+  (`org_upsert`, `member_upsert`, `member_remove`, `role_upsert`,
+  `invite_create`, `invite_revoke`, `invite_accept`), with no email or token.
+
+Products call it through `@inite/auth/appOrgs` (inite-shared). Rules:
+`src/app-orgs/app-orgs.ts`; design: issue #350.
 
 ## Partner roles from a product (`roles:partner`)
 

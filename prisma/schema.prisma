@@ -68,6 +68,7 @@ model Organization {
   memberships Membership[]
   roles       OrgRole[]
   apiKeys     ApiKey[]
+  invites     OrgInvite[]
 
   @@map("organizations")
 }
@@ -148,6 +149,32 @@ model OrgRole {
 
   @@unique([organizationId, slug])
   @@map("org_roles")
+}
+
+/// An invitation into an app org (issue #350). The product mails the link
+/// itself; auth keeps only the SHA-256 of the token, shown once at issue.
+/// Single use: accepted (acceptedBy = the person's DID, acceptedAt) or
+/// revoked (revokedAt), and dead after expiresAt either way.
+model OrgInvite {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organizationId") @db.Uuid
+  /// Lower-cased; matched case-insensitively against a verified email.
+  email          String
+  role           String
+  /// SHA-256 hex of the raw token: unique O(1) lookup, raw value never stored.
+  tokenHash      String    @unique @map("tokenHash")
+  /// The product's own note of who invited (e.g. a DID); free-form.
+  invitedBy      String?   @map("invitedBy")
+  expiresAt      DateTime  @map("expiresAt")
+  acceptedBy     String?   @map("acceptedBy")
+  acceptedAt     DateTime? @map("acceptedAt")
+  revokedAt      DateTime? @map("revokedAt")
+  createdAt      DateTime  @default(now()) @map("createdAt")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, acceptedAt, revokedAt])
+  @@map("org_invites")
 }
 
 /// External IdP federation link (social login). One row per
@@ -328,6 +355,11 @@ model OAuthClient {
   /// those orgs itself (PUT /v1/customer-lane/orgs/:slug, scope
   /// customer-lane:orgs, issue #304); null = it creates none.
   customerLanePrefix      String?   @map("customerLanePrefix")
+  /// The slug prefix of this client's own app orgs (e.g. "edu-"), from
+  /// clients/<id>.json orgsPrefix. With it the client keeps its tenants'
+  /// teams itself: orgs, members, custom roles and invites under
+  /// /v1/app-orgs (scope orgs:manage, issue #350); null = it keeps none.
+  orgsPrefix              String?   @map("orgsPrefix")
   logoUrl                 String?   @map("logoUrl")
   privacyPolicyUrl        String?   @map("privacyPolicyUrl")
   termsOfServiceUrl       String?   @map("termsOfServiceUrl")

@@ -27,6 +27,7 @@
  * URIs, no back-channel, grants exactly [client_credentials], scopes and
  * audiences exactly as listed (no OIDC baseline), confidential.
  */
+import { appOrgsOf, appOrgsProblems, laneProblems, storefrontOrgsOf } from './org-prefixes';
 
 export const CALLBACK_PATH = '/callback';
 export const BACKCHANNEL_LOGOUT_PATH = '/api/auth/backchannel-logout';
@@ -77,6 +78,15 @@ export interface ClientManifest {
    * Only beside customerLane: true; unique across the manifests.
    */
   customerLanePrefix?: string;
+  /**
+   * The slug prefix of this product's own app orgs (e.g. "edu-"): with it the
+   * product keeps its tenants' teams in INITE ID (orgs, members, custom roles,
+   * invites) through /v1/app-orgs (issue #350), so the derived row also gets
+   * the client_credentials grant and the orgs:manage scope. Any product
+   * client, lane or not; never a machine client. Unique across the manifests,
+   * customerLanePrefix included.
+   */
+  orgsPrefix?: string;
   /** Only where the product does not follow the convention. Each with its reason. */
   overrides?: {
     reason: string;
@@ -115,10 +125,10 @@ export interface ClientRow {
   active: boolean;
   customerLane: boolean;
   customerLanePrefix: string | null;
+  orgsPrefix: string | null;
 }
 
-/** The scope a lane client's machine token needs to keep its storefront orgs (issue #304). */
-export const CUSTOMER_LANE_ORGS_SCOPE = 'customer-lane:orgs';
+export { APP_ORGS_SCOPE, CUSTOMER_LANE_ORGS_SCOPE, overlaps } from './org-prefixes';
 
 export const MANAGED_FIELDS: readonly (keyof ClientRow)[] = [
   'name',
@@ -134,6 +144,7 @@ export const MANAGED_FIELDS: readonly (keyof ClientRow)[] = [
   'active',
   'customerLane',
   'customerLanePrefix',
+  'orgsPrefix',
 ];
 
 const uniq = (xs: string[]) => [...new Set(xs)];
@@ -161,20 +172,12 @@ function deriveMachine(m: ClientManifest): ClientRow {
     active: m.active ?? true,
     customerLane: false,
     customerLanePrefix: null,
+    orgsPrefix: null,
   };
 }
 
 /** isPublic and the token-endpoint auth method, which go together. */
 const authOf = (isPublic: boolean) => ({ isPublic, tokenEndpointAuthMethod: isPublic ? 'none' : 'client_secret_post' });
-
-/**
- * A lane client with a prefix keeps its own storefront orgs (issue #304): it
- * also calls auth as itself, with the one scope that allows. Else nothing.
- */
-function storefrontOrgsOf(m: ClientManifest): { prefix: string | null; grants: readonly string[]; scopes: string[] } {
-  const prefix = m.customerLane === true && m.customerLanePrefix ? m.customerLanePrefix : null;
-  return prefix ? { prefix, grants: MACHINE_GRANTS, scopes: [CUSTOMER_LANE_ORGS_SCOPE] } : { prefix: null, grants: [], scopes: [] };
-}
 
 /** The row a manifest means. */
 export function deriveClient(m: ClientManifest): ClientRow {
@@ -183,12 +186,13 @@ export function deriveClient(m: ClientManifest): ClientRow {
   const origins = (m.origins ?? []).map(origin);
   const callback = o.callbackPath ?? CALLBACK_PATH;
   const orgs = storefrontOrgsOf(m);
+  const app = appOrgsOf(m);
   return {
     clientId: m.clientId,
     name: m.name,
     redirectUris: uniq([...origins.map((x) => x + callback), ...(o.extraRedirectUris ?? [])]),
-    allowedScopes: uniq([...(o.scopes ?? [...BASELINE_SCOPES, ...(m.scopes ?? [])]), ...orgs.scopes]),
-    allowedGrants: uniq([...(o.grants ?? DEFAULT_GRANTS), ...orgs.grants]),
+    allowedScopes: uniq([...(o.scopes ?? [...BASELINE_SCOPES, ...(m.scopes ?? [])]), ...orgs.scopes, ...app.scopes]),
+    allowedGrants: uniq([...(o.grants ?? DEFAULT_GRANTS), ...orgs.grants, ...app.grants]),
     allowedAudiences: uniq(m.audiences ?? []),
     backchannelLogoutUri: backchannelOf(m, origins),
     firstParty: true,
@@ -197,6 +201,7 @@ export function deriveClient(m: ClientManifest): ClientRow {
     active: m.active ?? true,
     customerLane: m.customerLane === true,
     customerLanePrefix: orgs.prefix,
+    orgsPrefix: app.prefix,
   };
 }
 
@@ -237,16 +242,14 @@ export function backchannelUriFor(c: {
 const ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const MANIFEST_KEYS = new Set([
   'clientId', 'name', 'repo', 'kind', 'origins', 'scopes', 'audiences', 'companyId',
-  'secret', 'outsideFamily', 'active', 'customerLane', 'customerLanePrefix', 'overrides',
+  'secret', 'outsideFamily', 'active', 'customerLane', 'customerLanePrefix', 'orgsPrefix', 'overrides',
 ]);
 const OVERRIDE_KEYS = new Set(['reason', 'public', 'callbackPath', 'extraRedirectUris', 'backchannelLogoutUri', 'grants', 'scopes']);
 const SECRET_KEYS = new Set(['name', 'environment']);
 /** Keys a machine manifest may not carry: it has no origins and signs no one in. */
-const NOT_ON_MACHINE = ['origins', 'overrides', 'outsideFamily', 'customerLane', 'customerLanePrefix'] as const;
+const NOT_ON_MACHINE = ['origins', 'overrides', 'outsideFamily', 'customerLane', 'customerLanePrefix', 'orgsPrefix'] as const;
 const REPO = /^inite-ai\/[A-Za-z0-9._-]+$/;
 const SCOPE = /^[a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)?$/;
-/** A storefront-org prefix: lower-case letters and digits, ending in a dash ("shop-"). */
-const LANE_PREFIX = /^[a-z][a-z0-9]{1,15}-$/;
 
 function idProblems(m: ClientManifest, file: string): string[] {
   const out: string[] = [];
@@ -330,18 +333,6 @@ function publicProblems(m: ClientManifest, row: ClientRow): string[] {
   return out;
 }
 
-/** customerLanePrefix: only on a lane client, well-formed; the orgs scope only derived, never listed. */
-function laneProblems(m: ClientManifest): string[] {
-  const out: string[] = [];
-  if (m.customerLanePrefix !== undefined) {
-    if (m.customerLane !== true) out.push('customerLanePrefix is only for a customerLane client');
-    if (!LANE_PREFIX.test(m.customerLanePrefix)) out.push('customerLanePrefix is lower-case letters and digits ending in "-" (e.g. "shop-")');
-  }
-  const listed = [...(m.scopes ?? []), ...(m.overrides?.scopes ?? [])];
-  if (listed.includes(CUSTOMER_LANE_ORGS_SCOPE)) out.push(`${CUSTOMER_LANE_ORGS_SCOPE} comes from customerLanePrefix; do not list it`);
-  return out;
-}
-
 function overrideFieldProblems(m: ClientManifest): string[] {
   const o = m.overrides;
   if (!o) return [];
@@ -369,7 +360,7 @@ function derivedProblems(m: ClientManifest): string[] {
 function overrideProblems(m: ClientManifest): string[] {
   const out = [...(m.scopes ?? []), ...(m.overrides?.scopes ?? [])].filter((s) => !SCOPE.test(s)).map((s) => `scope "${s}" is not a scope name`);
   if (m.kind === 'machine') return out;
-  return [...out, ...laneProblems(m), ...overrideFieldProblems(m), ...derivedProblems(m)];
+  return [...out, ...laneProblems(m), ...appOrgsProblems(m), ...overrideFieldProblems(m), ...derivedProblems(m)];
 }
 
 /** What is wrong with a manifest, as messages ([] when it is fine). */

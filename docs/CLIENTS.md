@@ -223,6 +223,7 @@ auth's user id.
 | `GET /:slug/invites` | | `[{ id, email, role, expiresAt, invitedBy }]`, pending only |
 | `DELETE /:slug/invites/:id` | | `204`; revoke |
 | `POST /invites/accept` | `{ token, sub }` | `{ id, slug, tenantId, role }` |
+| `POST /:slug/transfer` | `{ to }` | `[{ sub, role, status }]`: `to` becomes an owner, the acting owner an admin; `Inite-Actor` required |
 
 - A role is a system role (`owner`, `admin`, `member`, `viewer`, `customer`)
   or one of the org's custom roles; a custom role never takes a system slug
@@ -235,14 +236,28 @@ auth's user id.
   the invite's; the membership is written with the invite's role and the
   invite marked accepted in one transaction. The product mails the invite
   itself: auth sends nothing.
+- **Who may change whom is auth's to decide**, the same for every product.
+  A write made on a person's behalf (a member PUT or DELETE, an invite or
+  its revoke, a custom role, a transfer) names that person in the
+  `Inite-Actor: <DID>` header, and auth refuses it when:
+  the person is not an active member whose role grants
+  `org:members:manage` (`org:roles:manage` for custom roles), or would give
+  an `org:` permission they lack (`403 forbidden_actor`); they change or
+  remove themselves (`403 self_change`; an owner uses `/transfer`); the
+  role given, changed or taken away manages the org (it grants
+  `org:members:manage` or `org:roles:manage`, as `owner` and `admin` do)
+  and they are not an owner (`403 owner_only`). Without the header the
+  product acts by itself (a seed, the owner it sets when a tenant opens, an
+  operator's script) and these rules do not apply. The audit carries
+  `metadata.actor`: the DID, or null.
 - Refusals answer `{ error, error_description, code }`: `invalid_request`,
   `invalid_slug`, `invalid_role`, `reserved_role` (400); `email_unverified`,
-  `email_mismatch` (403); `org_not_found`, `unknown_user`, `invite_not_found`
-  (404, also for a revoked invite); `slug_taken`, `last_owner`,
+  `email_mismatch`, `forbidden_actor`, `owner_only`, `self_change` (403); `org_not_found`, `unknown_user`, `invite_not_found`,
+  `not_member` (404, also for a revoked invite); `slug_taken`, `last_owner`,
   `invite_used`, `conflict` (409); `invite_expired` (410).
 - Every write and every refusal of one is audited as `app_orgs.*`
   (`org_upsert`, `member_upsert`, `member_remove`, `role_upsert`,
-  `invite_create`, `invite_revoke`, `invite_accept`), with no email or token.
+  `invite_create`, `invite_revoke`, `invite_accept`, `owner_transfer`), with no email or token.
 
 Products call it through `@inite/auth/appOrgs` (inite-shared). Rules:
 `src/app-orgs/app-orgs.ts`; design: issue #350.

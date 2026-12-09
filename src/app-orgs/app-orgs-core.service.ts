@@ -11,6 +11,8 @@ import {
   notFound,
   ownedBy,
 } from './app-orgs';
+import { type Actor, type RoleGrant, forbidden } from './app-orgs-actor';
+import { SYSTEM_ROLE_PERMISSIONS } from '../rbac/permissions';
 
 export const ORG_SELECT = {
   id: true,
@@ -67,6 +69,33 @@ export class AppOrgsCore {
     if (!custom) {
       throw new AppOrgRefusal(400, 'invalid_role', "Neither a system role nor one of the org's");
     }
+  }
+
+  /** A role of this org with its permissions: a system role, else the org's own (none: no permissions). */
+  async grantOf(orgId: string, role: string, db: Db = this.prisma): Promise<RoleGrant> {
+    if (isSystemRole(role)) return { role, permissions: SYSTEM_ROLE_PERMISSIONS[role] ?? [] };
+    const custom = await db.orgRole.findUnique({
+      where: { organizationId_slug: { organizationId: orgId, slug: role } },
+      select: { permissions: true },
+    });
+    return { role, permissions: custom?.permissions ?? [] };
+  }
+
+  /** The person's active role in the org, or null when they are not an active member. */
+  async roleIn(orgId: string, userId: string, db: Db = this.prisma): Promise<RoleGrant | null> {
+    const row = await db.membership.findUnique({
+      where: { userId_organizationId: { userId, organizationId: orgId } },
+      select: { role: true, status: true },
+    });
+    return row && row.status === 'active' ? this.grantOf(orgId, row.role, db) : null;
+  }
+
+  /** Rule 10a: the acting person, an active member of the org, else forbidden_actor. */
+  async actorIn(orgId: string, did: string, db: Db = this.prisma): Promise<Actor> {
+    const user = await db.user.findUnique({ where: { did }, select: { id: true } });
+    const grant = user ? await this.roleIn(orgId, user.id, db) : null;
+    if (!grant) throw forbidden('The acting person is not an active member of this organization');
+    return { did, ...grant };
   }
 
   /**
@@ -141,6 +170,8 @@ export class AppOrgsCore {
     a: { event: string; sub?: string | null; metadata: Record<string, unknown> },
     fn: () => Promise<T>,
   ): Promise<T> {
+    // Rule 10: the person on whose behalf the product wrote, or null for the product itself.
+    a.metadata.actor = caller.actor ?? null;
     try {
       const out = await fn();
       await this.record(caller, a);

@@ -9,6 +9,7 @@ import {
   ownedBy,
 } from './app-orgs';
 import type { AcceptInput, InviteInput } from './app-orgs.input';
+import { MEMBERS_MANAGE, assertMay, assertMayHandle } from './app-orgs-actor';
 import type { MembershipView } from './app-org-members.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -45,10 +46,12 @@ export class AppOrgInvitesService {
 
   /** POST /:slug/invites: the token is in this answer and nowhere else. */
   create(caller: AppOrgsCaller, slug: string, input: InviteInput): Promise<IssuedInvite> {
+    const actor = caller.actor ?? null;
     const metadata: Record<string, unknown> = { slug, role: input.role, ttlDays: input.ttlDays };
     return this.core.audited(caller, { event: 'invite_create', metadata }, async () => {
       const org = await this.core.ownedOrg(caller, slug);
       await this.core.assertRole(org.id, input.role);
+      if (actor) await this.assertActor(org.id, actor, input.role);
       const { token, tokenHash } = newInviteToken();
       const row = await this.core.prisma.orgInvite.create({
         data: {
@@ -90,6 +93,7 @@ export class AppOrgInvitesService {
 
   /** DELETE /:slug/invites/:id: revoke. Already revoked: nothing to do; accepted: invite_used. */
   async revoke(caller: AppOrgsCaller, slug: string, id: string): Promise<void> {
+    const actor = caller.actor ?? null;
     const metadata = { slug, inviteId: id };
     await this.core.audited(caller, { event: 'invite_revoke', metadata }, async () => {
       const org = await this.core.ownedOrg(caller, slug);
@@ -98,6 +102,7 @@ export class AppOrgInvitesService {
         select: INVITE_SELECT,
       });
       if (!invite) throw noInvite();
+      if (actor) await this.assertActor(org.id, actor, invite.role);
       if (invite.acceptedAt) throw new AppOrgRefusal(409, 'invite_used', 'Already accepted');
       if (invite.revokedAt) return;
       const done = await this.core.prisma.orgInvite.updateMany({
@@ -148,6 +153,17 @@ export class AppOrgInvitesService {
         return { id: view.id, slug: view.slug, tenantId: view.tenantId, role: row.role };
       },
     );
+  }
+
+  /**
+   * Rule 10 for an invite: inviting someone, or taking the invite back, is a
+   * change to who is in the org with that role. The accepting person needs no
+   * right of their own: the invite carries the inviter's.
+   */
+  private async assertActor(orgId: string, did: string, role: string): Promise<void> {
+    const actor = await this.core.actorIn(orgId, did);
+    assertMay(actor, MEMBERS_MANAGE);
+    assertMayHandle(actor, await this.core.grantOf(orgId, role));
   }
 
   /** The caller's pending invite with this token, else the reason it is not. */

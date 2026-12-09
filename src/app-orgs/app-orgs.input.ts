@@ -141,3 +141,16 @@ export function parseAcceptInput(body: unknown): AcceptInput {
   }
   return { token: b.token, sub: parseSub(b.sub) };
 }
+
+/** The Inite-Actor header (rule 10): the DID of the person the product writes for, or null. */
+export const ACTOR_HEADER = 'inite-actor';
+export function parseActor(v: unknown): string | null {
+  if (v === undefined || v === null || v === '') return null;
+  if (Array.isArray(v)) throw bad('one Inite-Actor header at most');
+  return parseSub(v);
+}
+
+/** The body of POST /:slug/transfer: the new owner's DID. */
+export function parseTransferInput(body: unknown): string {
+  return parseSub(objectOf(body).to);
+}

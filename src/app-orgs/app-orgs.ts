@@ -30,6 +30,12 @@
  *      mails it itself: auth never sends mail here.
  *   9. Every write is audited (app_orgs.*), refusals too; no email and no
  *      token ever goes into the audit or the logs.
+ *  10. Who may change whom is decided here, for every product: a write made
+ *      on a person's behalf names them in the Inite-Actor header, and
+ *      app-orgs-actor.ts says whether that person may make it (their role's
+ *      permission, nobody changes themselves, only an owner touches a role
+ *      that manages the org, nobody grants beyond what they hold). The owner
+ *      hands the org over with POST /:slug/transfer, actor required.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { isSlug } from '../oauth/customer-lane';
@@ -38,10 +44,15 @@ import { SYSTEM_ROLE_PERMISSIONS } from '../rbac/permissions';
 export const APP_ORGS_SCOPE = 'orgs:manage';
 export const OWNER_ROLE = 'owner';
 
-/** The caller, as the guard established it. */
+/**
+ * The caller, as the guard established it, and the person it writes for
+ * (rule 10: the Inite-Actor header's DID; null or absent when the product
+ * acts by itself).
+ */
 export interface AppOrgsCaller {
   clientId: string;
   prefix: string;
+  actor?: string | null;
 }
 
 /** One org, as the product sees it. */

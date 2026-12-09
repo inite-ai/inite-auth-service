@@ -1,6 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { AppOrgsCore, ORG_SELECT } from './app-orgs-core.service';
-import { type AppOrgsCaller, ownedBy, ownedWhere, orgViewOf } from './app-orgs';
+import {
+  type AppOrgsCaller,
+  AppOrgRefusal,
+  OWNER_ROLE,
+  ownedBy,
+  ownedWhere,
+  orgViewOf,
+} from './app-orgs';
+import { ROLES_MANAGE, assertMay, assertMayChange, assertWithin } from './app-orgs-actor';
 import type { RoleInput } from './app-orgs.input';
 import { SYSTEM_ROLE_PERMISSIONS } from '../rbac/permissions';
 
@@ -45,31 +53,100 @@ export class AppOrgMembersService {
     return rows.map((r) => ({ sub: r.user.did, role: r.role, status: r.status }));
   }
 
-  /** PUT /:slug/members/:sub: add the person, or change their role. */
+  /**
+   * PUT /:slug/members/:sub: add the person, or change their role. With an
+   * actor, rule 10 decides inside the org lock, so two people acting at once
+   * each see the other's change.
+   */
   put(caller: AppOrgsCaller, slug: string, m: { sub: string; role: string }): Promise<MemberView> {
+    const actor = caller.actor ?? null;
     const metadata = { slug, role: m.role };
     return this.core.audited(caller, { event: 'member_upsert', sub: m.sub, metadata }, async () => {
       const org = await this.core.ownedOrg(caller, slug);
       const user = await this.core.userByDid(m.sub);
       await this.core.assertRole(org.id, m.role);
-      const row = await this.core.inOrgLock(org.id, (tx) =>
-        this.core.writeMembership(tx, { orgId: org.id, userId: user.id, role: m.role }),
-      );
+      const row = await this.core.inOrgLock(org.id, async (tx) => {
+        if (actor) {
+          assertMayChange(await this.core.actorIn(org.id, actor, tx), {
+            did: m.sub,
+            current: await this.core.roleIn(org.id, user.id, tx),
+            next: await this.core.grantOf(org.id, m.role, tx),
+          });
+        }
+        return this.core.writeMembership(tx, { orgId: org.id, userId: user.id, role: m.role });
+      });
       return { sub: m.sub, role: row.role, status: row.status };
     });
   }
 
-  /** DELETE /:slug/members/:sub. Not a member: nothing to do. */
+  /** DELETE /:slug/members/:sub. Not a member: nothing to do. With an actor, rule 10 decides. */
   async remove(caller: AppOrgsCaller, slug: string, sub: string): Promise<void> {
+    const actor = caller.actor ?? null;
     await this.core.audited(
       caller,
       { event: 'member_remove', sub, metadata: { slug } },
       async () => {
         const org = await this.core.ownedOrg(caller, slug);
         const user = await this.core.userByDid(sub);
-        await this.core.inOrgLock(org.id, (tx) => this.core.removeMembership(tx, org.id, user.id));
+        await this.core.inOrgLock(org.id, async (tx) => {
+          if (actor) {
+            assertMayChange(await this.core.actorIn(org.id, actor, tx), {
+              did: sub,
+              current: await this.core.roleIn(org.id, user.id, tx),
+              next: null,
+            });
+          }
+          return this.core.removeMembership(tx, org.id, user.id);
+        });
       },
     );
+  }
+
+  /**
+   * POST /:slug/transfer: the acting owner hands the org to another active
+   * member, who becomes an owner, and stays on as an admin. One transaction:
+   * there is an owner at every moment, and no second write can slip between.
+   */
+  transfer(caller: AppOrgsCaller, slug: string, to: string): Promise<MemberView[]> {
+    const from = caller.actor;
+    const metadata = { slug };
+    return this.core.audited(caller, { event: 'owner_transfer', sub: to, metadata }, async () => {
+      if (!from)
+        throw new AppOrgRefusal(
+          400,
+          'invalid_request',
+          'A transfer names the acting owner (Inite-Actor)',
+        );
+      const org = await this.core.ownedOrg(caller, slug);
+      const next = await this.core.userByDid(to);
+      return this.core.inOrgLock(org.id, async (tx) => {
+        const actor = await this.core.actorIn(org.id, from, tx);
+        if (actor.role !== OWNER_ROLE) {
+          throw new AppOrgRefusal(403, 'owner_only', 'Only an owner hands the organization over');
+        }
+        if (to === from) {
+          throw new AppOrgRefusal(403, 'self_change', "The organization is already this person's");
+        }
+        if (!(await this.core.roleIn(org.id, next.id, tx))) {
+          throw new AppOrgRefusal(404, 'not_member', 'The new owner is not an active member yet');
+        }
+        const me = await this.core.userByDid(from, tx);
+        const owner = await this.core.writeMembership(tx, {
+          orgId: org.id,
+          userId: next.id,
+          role: OWNER_ROLE,
+        });
+        const admin = await this.core.writeMembership(tx, {
+          orgId: org.id,
+          userId: me.id,
+          role: 'admin',
+        });
+        return [
+          { sub: to, role: owner.role, status: owner.status },
+          { sub: from, role: admin.role, status: admin.status },
+        ];
+      });
+    });
   }
 
   /** GET /members/:sub: the caller's orgs this person is an active member of. */
@@ -107,9 +184,16 @@ export class AppOrgMembersService {
 
   /** PUT /:slug/roles/:role: create or change one of the org's custom roles. */
   putRole(caller: AppOrgsCaller, slug: string, r: { role: string } & RoleInput): Promise<RoleView> {
+    const actor = caller.actor ?? null;
     const metadata = { slug, role: r.role, permissions: r.permissions };
     return this.core.audited(caller, { event: 'role_upsert', metadata }, async () => {
       const org = await this.core.ownedOrg(caller, slug);
+      if (actor) {
+        // Rule 10a and d: a person defines a role only within what they hold themselves.
+        const who = await this.core.actorIn(org.id, actor);
+        assertMay(who, ROLES_MANAGE);
+        assertWithin(who, r.permissions);
+      }
       const data = { name: r.name, permissions: r.permissions };
       const row = await this.core.prisma.orgRole.upsert({
         where: { organizationId_slug: { organizationId: org.id, slug: r.role } },

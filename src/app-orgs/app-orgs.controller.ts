@@ -34,6 +34,9 @@ import {
 } from './app-org-invites.service';
 import { type AppOrgView, type AppOrgsCaller, AppOrgRefusal } from './app-orgs';
 import {
+  ACTOR_HEADER,
+  parseActor,
+  parseTransferInput,
   parseAcceptInput,
   parseInviteInput,
   parseMemberInput,
@@ -74,6 +77,11 @@ async function answer<T>(fn: () => Promise<T> | T): Promise<T> {
 }
 
 const slugOf = (slug: string) => slug.trim().toLowerCase();
+/** The caller and (rule 10) the person it writes for, from the Inite-Actor header. */
+const who = (req: CallerRequest): AppOrgsCaller => ({
+  ...req.appOrgsCaller,
+  actor: parseActor(req.headers[ACTOR_HEADER]),
+});
 
 /**
  * App orgs (issue #350, rules in app-orgs.ts): a product keeps its tenants'
@@ -137,10 +145,7 @@ export class AppOrgsController {
     @Body() body: unknown,
   ): Promise<MemberView> {
     return answer(() =>
-      this.members.put(req.appOrgsCaller, slugOf(slug), {
-        sub: parseSub(sub),
-        ...parseMemberInput(body),
-      }),
+      this.members.put(who(req), slugOf(slug), { sub: parseSub(sub), ...parseMemberInput(body) }),
     );
   }
 
@@ -151,7 +156,17 @@ export class AppOrgsController {
     @Param('slug') slug: string,
     @Param('sub') sub: string,
   ): Promise<void> {
-    return answer(() => this.members.remove(req.appOrgsCaller, slugOf(slug), parseSub(sub)));
+    return answer(() => this.members.remove(who(req), slugOf(slug), parseSub(sub)));
+  }
+
+  @Post(':slug/transfer')
+  @HttpCode(200)
+  transfer(
+    @Req() req: CallerRequest,
+    @Param('slug') slug: string,
+    @Body() body: unknown,
+  ): Promise<MemberView[]> {
+    return answer(() => this.members.transfer(who(req), slugOf(slug), parseTransferInput(body)));
   }
 
   @Get(':slug/roles')
@@ -168,7 +183,7 @@ export class AppOrgsController {
     @Body() body: unknown,
   ): Promise<RoleView> {
     return answer(() =>
-      this.members.putRole(req.appOrgsCaller, slugOf(slug), {
+      this.members.putRole(who(req), slugOf(slug), {
         role: parseRole(role),
         ...parseRoleInput(role, body),
       }),
@@ -181,9 +196,7 @@ export class AppOrgsController {
     @Param('slug') slug: string,
     @Body() body: unknown,
   ): Promise<IssuedInvite> {
-    return answer(() =>
-      this.invites.create(req.appOrgsCaller, slugOf(slug), parseInviteInput(body)),
-    );
+    return answer(() => this.invites.create(who(req), slugOf(slug), parseInviteInput(body)));
   }
 
   @Get(':slug/invites')
@@ -200,7 +213,7 @@ export class AppOrgsController {
   ): Promise<void> {
     return answer(() => {
       if (!UUID.test(id)) throw new AppOrgRefusal(404, 'invite_not_found', 'No such invite');
-      return this.invites.revoke(req.appOrgsCaller, slugOf(slug), id);
+      return this.invites.revoke(who(req), slugOf(slug), id);
     });
   }
 }

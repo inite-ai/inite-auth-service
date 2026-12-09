@@ -4,6 +4,31 @@ All notable changes to this project are documented here. Format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.14.0](https://github.com/inite-ai/inite-auth-service/compare/inite-auth-service-v1.13.0...inite-auth-service-v1.14.0) (2026-12-09)
+
+
+### Features
+
+* **app-orgs:** auth decides who may change whom (Inite-Actor), owner transfer ([#353](https://github.com/inite-ai/inite-auth-service/issues/353)) ([0c7c725](https://github.com/inite-ai/inite-auth-service/commit/0c7c72570d77e70c405bddf2a5c057af4fba9733))
+* **app-orgs:** products keep their tenants' teams and invites in INITE ID ([#350](https://github.com/inite-ai/inite-auth-service/issues/350)) ([#351](https://github.com/inite-ai/inite-auth-service/issues/351)) ([26c1b35](https://github.com/inite-ai/inite-auth-service/commit/26c1b35d274159111d4a76c4056a140ce898d3bb))
+* **clients:** content-generator-billing, the content generator's machine client for billing's service API ([#340](https://github.com/inite-ai/inite-auth-service/issues/340)) ([dbf69f0](https://github.com/inite-ai/inite-auth-service/commit/dbf69f0f19d087c2546f79aa4a0888e7492aeda3))
+* **clients:** inite-education keeps its centres' teams in INITE ID (orgsPrefix edu-, [#350](https://github.com/inite-ai/inite-auth-service/issues/350)) ([#352](https://github.com/inite-ai/inite-auth-service/issues/352)) ([6e45e7e](https://github.com/inite-ai/inite-auth-service/commit/6e45e7e579cfc1eea488143186d9dea13d73f037))
+* **clients:** initeai-brain machine client for inite.ai's Brain feed ([#338](https://github.com/inite-ai/inite-auth-service/issues/338)) ([73b1620](https://github.com/inite-ai/inite-auth-service/commit/73b16209c1b3114ccaeaf6bb81801118454eff5c))
+* **oauth:** point an agent's DID document to its payment addresses ([#345](https://github.com/inite-ai/inite-auth-service/issues/345)) ([5b594e7](https://github.com/inite-ai/inite-auth-service/commit/5b594e7eba826c6433fa48bcc7bf521ec6d83379))
+* **scopes:** brain:retention and brain:forget; break3-brain sets its retention, inite-operator-brain for operator erasures ([#347](https://github.com/inite-ai/inite-auth-service/issues/347)) ([e325cc1](https://github.com/inite-ai/inite-auth-service/commit/e325cc19b517e7e22b9cfee8efdab6787bc85d25))
+* **service:** partner role door for product backends (roles:partner) ([#329](https://github.com/inite-ai/inite-auth-service/issues/329)) ([a3d3708](https://github.com/inite-ai/inite-auth-service/commit/a3d370818e9052ed3e256bae32519a63f36e9d2f))
+* **telegram:** link Telegram to an existing account; inite.ai's and inite.digital's bots ([943eccc](https://github.com/inite-ai/inite-auth-service/commit/943eccc624d1aadf3ba9624b7d7911e497162cf0))
+* **wallet:** contract wallets can sign in and be linked; the person picks the wallet ([#349](https://github.com/inite-ai/inite-auth-service/issues/349)) ([7299204](https://github.com/inite-ai/inite-auth-service/commit/72992040a0e61f7ea033cd26cd421947c21e6ab8))
+
+
+### Bug Fixes
+
+* **clients:** neuralcosmology returns to /callback, as its sign-in does ([#331](https://github.com/inite-ai/inite-auth-service/issues/331)) ([8d4bade](https://github.com/inite-ai/inite-auth-service/commit/8d4bade4b0e2d98d09926f8106ee8436729dfff4))
+* **deps:** cross-spawn 7.0.x -&gt; 7.1.2 (GHSA-ghv9-86vm-4v8m) ([eae48ab](https://github.com/inite-ai/inite-auth-service/commit/eae48ab45a71215a7e6d2c5d2f06be738aa74c16))
+* **deps:** cross-spawn 7.0.x -&gt; 7.1.2 (GHSA-ghv9-86vm-4v8m) ([331a1dc](https://github.com/inite-ai/inite-auth-service/commit/331a1dc56e189f43a862f2ebe08f1649c4072d4d))
+* **identity:** link an EVM wallet only with a message issued for that account ([#348](https://github.com/inite-ai/inite-auth-service/issues/348)) ([676fc1a](https://github.com/inite-ai/inite-auth-service/commit/676fc1a19a899605124953e4255a1e5e0f85f5b9))
+* **telegram:** count import outcomes in a Map ([6ed9f4d](https://github.com/inite-ai/inite-auth-service/commit/6ed9f4db9661a24429a703ccef80a1e312e505c2))
+
 ## [1.13.0](https://github.com/inite-ai/inite-auth-service/compare/inite-auth-service-v1.12.0...inite-auth-service-v1.13.0) (2026-11-19)
 
 

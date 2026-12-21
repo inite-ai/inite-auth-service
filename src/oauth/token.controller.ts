@@ -1,5 +1,7 @@
 import {
   Controller,
+  HttpCode,
+  HttpStatus,
   Post,
   Body,
   Req,
@@ -57,6 +59,8 @@ export class TokenController {
    * POST /oauth/token
    */
   @Post('token')
+  // RFC 6749 §5.1. A 201 makes strict clients discard the rotated token pair.
+  @HttpCode(HttpStatus.OK)
   @UseGuards(TokenEndpointThrottlerGuard, DemoGrantThrottlerGuard)
   // tokenErrors first, so it is outermost: every error leaves in RFC 6749
   // §5.2 shape, including one the idempotency layer raises.

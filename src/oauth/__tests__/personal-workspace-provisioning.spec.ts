@@ -27,6 +27,7 @@ describe('personal workspace provisioning in the token issuer', () => {
     refreshToken: { create: jest.Mock; findUnique: jest.Mock; updateMany: jest.Mock };
     membership: { findMany: jest.Mock; upsert: jest.Mock };
     organization: { upsert: jest.Mock };
+    user: { findUnique: jest.Mock };
   };
 
   function makeIssuer(flags: Record<string, string | undefined>): OAuthTokenIssuerService {
@@ -53,6 +54,7 @@ describe('personal workspace provisioning in the token issuer', () => {
       organization: {
         upsert: jest.fn().mockResolvedValue({ id: 'org-1', companyId: expectedCompanyId }),
       },
+      user: { findUnique: jest.fn().mockResolvedValue({ email: 'a@b.com', emailVerified: true }) },
     };
     const settings = fakeSettings(flags);
     return new OAuthTokenIssuerService(
@@ -85,6 +87,54 @@ describe('personal workspace provisioning in the token issuer', () => {
       role: 'owner',
       status: 'active',
     });
+  });
+
+  it.each([
+    ['an account with no e-mail (wallet, Telegram)', { email: null, emailVerified: false }],
+    ['an account whose e-mail is not verified', { email: 'a@b.com', emailVerified: false }],
+    ['an account that cannot be read', null],
+  ])('gives no workspace to %s', async (_name, row) => {
+    const issuer = makeIssuer({
+      RBAC_TOKEN_CLAIMS_ENABLED: 'true',
+      PERSONAL_WORKSPACE_PROVISIONING_ENABLED: 'true',
+    });
+    prisma.user.findUnique.mockResolvedValue(row);
+
+    await issuer.generateTokens({
+      user,
+      clientId: 'dcr_x',
+      scope: 'openid brain:read brain:write',
+    });
+
+    expect(accessClaims().org).toBeUndefined();
+    expect(prisma.organization.upsert).not.toHaveBeenCalled();
+    expect(prisma.membership.upsert).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the contact check errors', async () => {
+    const issuer = makeIssuer({
+      RBAC_TOKEN_CLAIMS_ENABLED: 'true',
+      PERSONAL_WORKSPACE_PROVISIONING_ENABLED: 'true',
+    });
+    prisma.user.findUnique.mockRejectedValue(new Error('db down'));
+
+    await issuer.generateTokens({ user, clientId: 'inite-rent', scope: 'openid' });
+
+    expect(accessClaims().org).toBeUndefined();
+    expect(prisma.organization.upsert).not.toHaveBeenCalled();
+  });
+
+  it('the operator can turn the contact rule off', async () => {
+    const issuer = makeIssuer({
+      RBAC_TOKEN_CLAIMS_ENABLED: 'true',
+      PERSONAL_WORKSPACE_PROVISIONING_ENABLED: 'true',
+      PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL: 'false',
+    });
+    prisma.user.findUnique.mockResolvedValue({ email: null, emailVerified: false });
+
+    await issuer.generateTokens({ user, clientId: 'dcr_x', scope: 'openid brain:read' });
+
+    expect(accessClaims().org).toBe(expectedCompanyId);
   });
 
   it('stays off unless the operator turns it on', async () => {

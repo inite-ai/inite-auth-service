@@ -6,8 +6,8 @@
  * are intentionally absent — they stay env-only).
  */
 
-import { DEFAULT_PERSONAL_WORKSPACE_CLIENTS } from '../../oauth/personal-workspace';
 import { durationSeconds } from '../../oauth/token-expiry';
+import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
@@ -111,39 +111,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     label: 'RBAC token claims',
     description: 'Embed organization + role claims in issued access tokens.',
   },
-  {
-    key: 'PERSONAL_WORKSPACE_PROVISIONING_ENABLED',
-    type: 'flag',
-    group: 'Tokens',
-    label: 'Personal workspace on first use',
-    description:
-      'Give a user with no organisation one (owner membership) the first time ' +
-      "they request a provisioning vertical's scopes — so an OAuth flow from " +
-      'an MCP client ends in a usable tenant instead of a token with no org claim. ' +
-      'Off = unchanged behaviour: no membership, no org.',
-  },
-  {
-    key: 'PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL',
-    type: 'flag',
-    group: 'Tokens',
-    label: 'Personal workspace needs a verified e-mail',
-    description:
-      'A personal workspace is created only for an account with a verified e-mail address. ' +
-      'An account without one (wallet or Telegram sign-in, an unverified sign-up) gets a token ' +
-      'with no organisation until it adds and verifies an address. Off = any account gets one.',
-    default: 'true',
-  },
-  {
-    key: 'PERSONAL_WORKSPACE_CLIENTS',
-    type: 'csv',
-    group: 'Tokens',
-    label: 'Clients that provision a workspace',
-    description:
-      'OAuth client ids whose sign-in gives a user with no organisation a personal ' +
-      'workspace (owner), alongside brain scopes: the products whose plan is bought by ' +
-      'an organisation. Only applies while PERSONAL_WORKSPACE_PROVISIONING_ENABLED is on.',
-    default: DEFAULT_PERSONAL_WORKSPACE_CLIENTS,
-  },
+  ...ORGANISATION_SETTINGS,
   {
     key: 'CUSTOMER_LANE_ENABLED',
     type: 'flag',

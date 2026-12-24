@@ -1,7 +1,8 @@
 import { ConsentService } from '../consent.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 
 function prismaMock(opts: {
-  client?: { clientId: string; firstParty: boolean } | null;
+  client?: { clientId: string; firstParty: boolean; isPublic?: boolean; tokenEndpointAuthMethod?: string } | null;
   consent?: { scopes: string[] } | null;
   user?: { email: string | null; metadata: unknown };
 }) {
@@ -126,5 +127,55 @@ describe('a demo persona approves nothing', () => {
       response: { error: 'access_denied' },
     });
     expect(prisma.oAuthConsent.upsert).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A public client has no secret, so anyone can present its client_id (RFC
+ * 9700 §2.1): "first-party" on its row does not say who is asking. The
+ * consent skip is for a confidential first-party client; a public one is
+ * answered silently for the identity baseline only.
+ */
+describe('a public first-party client asks before product scopes', () => {
+  const cli = { clientId: 'inite-cli', firstParty: true, isPublic: true };
+  const product = { userId: 'u1', clientId: 'inite-cli', scope: 'openid profile brain:read' };
+  const service = (
+    client: NonNullable<Parameters<typeof prismaMock>[0]['client']>,
+    consent: { scopes: string[] } | null = null,
+    env: Record<string, string> = {},
+  ) => new ConsentService(prismaMock({ client, consent }) as never, fakeSettings(env));
+
+  it('a product scope through it needs the consent screen', async () => {
+    await expect(service(cli).isRequired(product)).resolves.toBe(true);
+    await expect(service(cli).assertNothingToAsk(product)).rejects.toMatchObject({
+      response: expect.objectContaining({ error: 'consent_required' }),
+    });
+  });
+
+  it('so does one through a client whose token endpoint asks for no secret', async () => {
+    const none = { clientId: 'inite-app', firstParty: true, isPublic: false, tokenEndpointAuthMethod: 'none' };
+    await expect(service(none).isRequired({ ...product, clientId: 'inite-app' })).resolves.toBe(true);
+  });
+
+  it('an identity-only request through it is still not asked', async () => {
+    const identity = { ...product, scope: 'openid profile email offline_access' };
+    await expect(service(cli).isRequired(identity)).resolves.toBe(false);
+  });
+
+  it('a confidential first-party client is unchanged', async () => {
+    const own = { clientId: 'inite-billing', firstParty: true, isPublic: false, tokenEndpointAuthMethod: 'client_secret_post' };
+    await expect(service(own).isRequired({ ...product, clientId: 'inite-billing' })).resolves.toBe(false);
+  });
+
+  it('an approval on record is honoured, and a wider scope set asks again', async () => {
+    const approved = { scopes: ['openid', 'profile', 'brain:read'] };
+    await expect(service(cli, approved).isRequired(product)).resolves.toBe(false);
+    await expect(
+      service(cli, approved).isRequired({ ...product, scope: 'openid profile brain:read brain:write' }),
+    ).resolves.toBe(true);
+  });
+
+  it('PUBLIC_CLIENT_CONSENT_REQUIRED=false restores the skip for every first-party client', async () => {
+    await expect(service(cli, null, { PUBLIC_CLIENT_CONSENT_REQUIRED: 'false' }).isRequired(product)).resolves.toBe(false);
   });
 });

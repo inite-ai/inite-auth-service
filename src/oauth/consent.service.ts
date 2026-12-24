@@ -6,6 +6,13 @@ import { refuseDemoPersona } from '../auth/demo-boundary';
 import { refuseUnverifiedEmail } from '../auth/verified-email';
 import { SettingsService } from '../common/settings/settings.service';
 import { refuseDisabledAccount } from '../account/account-state';
+import { PersonalWorkspaceService } from './personal-workspace.service';
+import { asksForOrganisation, entitledScope } from './scope-entitlement';
+import { STANDARD_SCOPES } from './oauth-scopes.registry';
+
+const PUBLIC_CLIENT_CONSENT_REQUIRED = 'PUBLIC_CLIENT_CONSENT_REQUIRED';
+/** What any client may be told about the person without asking again. */
+const IDENTITY_BASELINE = new Set<string>(STANDARD_SCOPES);
 
 /** Dynamically registered clients: third parties by construction. */
 const DCR_PREFIX = 'dcr_';
@@ -41,6 +48,7 @@ export class ConsentService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly workspaces?: PersonalWorkspaceService,
   ) {}
 
   static isFirstParty(client: { clientId: string; firstParty?: boolean | null }): boolean {
@@ -56,10 +64,13 @@ export class ConsentService {
 
     const client = await this.prisma.oAuthClient.findUnique({
       where: { clientId: q.clientId },
-      select: { clientId: true, firstParty: true },
+      select: { clientId: true, firstParty: true, isPublic: true, tokenEndpointAuthMethod: true },
     });
     if (!client) return true;
-    if (ConsentService.isFirstParty(client)) return false;
+    // Nothing is asked about a scope no token for this person can carry
+    // (scope-entitlement.ts): record() would not remember it either.
+    const scope = await this.grantable(q.userId, q.clientId, q.scope);
+    if (ConsentService.isFirstParty(client) && !this.publicClientMustAsk(client, scope)) return false;
 
     const consent = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId: q.userId, clientId: q.clientId } },
@@ -67,7 +78,27 @@ export class ConsentService {
     });
     if (!consent) return true;
     const approved = new Set(consent.scopes);
-    return ConsentService.scopesOf(q.scope).some((s) => !approved.has(s));
+    return ConsentService.scopesOf(scope).some((s) => !approved.has(s));
+  }
+
+  /**
+   * The first-party skip is for a client that can prove it is itself. A
+   * public client has no secret: anyone can present its client_id (RFC 9700
+   * §2.1, OAuth 2.1 §7.5.2 — a native or CLI client with a loopback
+   * redirect is not authenticated), so "ours" on the row does not say who is
+   * asking. Such a client is answered silently only for the identity
+   * baseline; anything more is asked, and remembered like any other
+   * approval. PUBLIC_CLIENT_CONSENT_REQUIRED turns the rule off; it is on
+   * when unset, and on when there are no settings to ask.
+   */
+  private publicClientMustAsk(
+    client: { isPublic?: boolean | null; tokenEndpointAuthMethod?: string | null },
+    scope: string | null | undefined,
+  ): boolean {
+    const unauthenticated = client.isPublic === true || client.tokenEndpointAuthMethod === 'none';
+    if (!unauthenticated) return false;
+    if (this.settings && !this.settings.flag(PUBLIC_CLIENT_CONSENT_REQUIRED)) return false;
+    return ConsentService.scopesOf(scope).some((s) => !IDENTITY_BASELINE.has(s));
   }
 
   /** For a path that cannot show the screen: refuse what would need it (OIDC `consent_required`). */
@@ -89,7 +120,9 @@ export class ConsentService {
     await refuseDisabledAccount(this.prisma, userId);
     // Nor does a password account with an unverified address (verified-email.ts).
     await refuseUnverifiedEmail(this.prisma, this.settings, userId);
-    const scopes = ConsentService.scopesOf(scope);
+    // Only what a token for this person can carry is remembered as approved
+    // (scope-entitlement.ts): the record never says more than was granted.
+    const scopes = ConsentService.scopesOf(await this.grantable(userId, clientId, scope));
     const existing = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId, clientId } },
       select: { scopes: true },
@@ -100,6 +133,16 @@ export class ConsentService {
       create: { userId, clientId, scopes: merged },
       update: { scopes: merged },
     });
+  }
+
+  /** The approved scope without what needs an organisation the person's token will not name. */
+  private async grantable(userId: string, clientId: string, scope: string): Promise<string> {
+    if (!this.settings || !asksForOrganisation(this.settings, scope)) return scope;
+    const memberships = await this.prisma.membership.count({ where: { userId, status: 'active' } });
+    const named =
+      memberships > 0 ||
+      (await this.workspaces?.applies({ user: { id: userId }, scope, clientId })) === true;
+    return entitledScope(this.settings, scope, named).scope;
   }
 
   /** The applications a person has let in, newest first. */

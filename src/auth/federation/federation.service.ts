@@ -12,6 +12,9 @@ import { FederationEmailConflictError } from './contracts/federation-email-confl
 import { FederationProviders } from './federation-providers.service';
 import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { TELEGRAM_PROVIDER } from '../telegram/contracts/telegram-provider';
+import { logAccountCreated, type SignupDoor } from '../../common/signup/account-created';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -27,6 +30,9 @@ export class FederationService {
     private readonly identityService: IdentityService,
     private readonly providers: FederationProviders,
     @Optional() private readonly accountState?: AccountStateService,
+    // Optional: unit fixtures build this service without it, and then no
+    // door switch or sign-up limit applies.
+    @Optional() private readonly signupPolicy?: SignupPolicyService,
   ) {
     this.logger.setContext('FederationService');
   }
@@ -183,10 +189,22 @@ export class FederationService {
 
     if (emailUser) return this.linkByEmail(emailUser, profile);
 
+    return this.createFromProfile(profile);
+  }
+
+  /** Rules 3 and 5: nobody is linked and no account matches. */
+  private async createFromProfile(
+    profile: NormalizedProfile,
+  ): Promise<{ user: FederationResult['user']; isNewUser: boolean }> {
     // JIT-create. Reuse identity issuance so the new user gets a DID.
     // An address the provider does not vouch for is not written as the
     // account's address: it would hold that address against its owner. It
     // stays on the identity row (snapshot) only.
+    // Nobody is linked and no account matches: whether this door creates
+    // one is the operator's choice, and a new account counts against the
+    // sign-up limits like any other (signup-policy.service.ts).
+    const door: SignupDoor = profile.provider === TELEGRAM_PROVIDER ? 'telegram' : 'federation';
+    await this.signupPolicy?.admit(door);
     let user = await this.identityService.createIdentity(
       (profile.emailVerified ? profile.email : null) ?? undefined,
       profile.displayName ?? undefined,
@@ -201,6 +219,11 @@ export class FederationService {
       });
     }
     await this.linkIdentity(user.id, profile);
+    logAccountCreated({
+      door,
+      userId: user.id,
+      contactProven: Boolean(profile.emailVerified && profile.email),
+    });
     this.logger.auth('Federated identity JIT-created new user', {
       provider: profile.provider,
       userId: user.id,

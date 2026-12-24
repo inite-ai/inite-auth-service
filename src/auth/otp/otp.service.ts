@@ -16,6 +16,7 @@ import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { logAccountCreated } from '../../common/signup/account-created';
 import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
 
@@ -272,8 +273,9 @@ export class OtpService {
       return { user: existing, isNewUser: false };
     }
     this.signupPolicy.assertEmailAllowed(email);
-    await this.signupPolicy.countSignup();
+    await this.signupPolicy.countSignup('email-code');
     const created = await this.identityService.createIdentity(email);
+    logAccountCreated({ door: 'email-code', userId: created.id, contactProven: true });
     const verified = await this.prisma.user.update({
       where: { id: created.id },
       data: { emailVerified: true },

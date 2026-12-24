@@ -101,7 +101,12 @@ describe('admin-level scopes are issued per person', () => {
   });
 
   it('a person whose token names no organisation gets none', async () => {
-    expect((await issue([])).access.scope).toBe(PLAIN);
+    // By this rule alone the admin-level scopes go and the rest stay...
+    const alone = { RBAC_TOKEN_CLAIMS_ENABLED: 'true', PRODUCT_SCOPES_REQUIRE_ORGANISATION: 'false' };
+    expect((await issue([], person(), alone)).access.scope).toBe(PLAIN);
+    // ...and by default no product scope is issued without an organisation
+    // at all (scope-entitlement.ts, product-scopes-need-organisation.spec.ts).
+    expect((await issue([])).access.scope).toBe('openid profile');
     // Without org claims at all (RBAC_TOKEN_CLAIMS_ENABLED off) there is no org to administer.
     const off = await issue([membership('owner')], person(), {});
     expect(off.access.org).toBeUndefined();

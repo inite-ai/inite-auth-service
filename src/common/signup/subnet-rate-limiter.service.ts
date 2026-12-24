@@ -22,6 +22,9 @@ const BUCKETS = {
 
 export type SubnetBucket = keyof typeof BUCKETS;
 
+const GLOBAL_SIGNUP_LIMIT = 'SIGNUP_GLOBAL_HOURLY_LIMIT';
+const GLOBAL_SIGNUP_WINDOW_SECONDS = 3600;
+
 /**
  * Limits per network (IPv4 /24, IPv6 /64), next to the per-address ones.
  *
@@ -83,6 +86,42 @@ export class SubnetRateLimiter {
       {
         message: BUCKETS[bucket].message,
         error: 'subnet_rate_limited',
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
+  /**
+   * Count one account about to be created against the ceiling for everyone
+   * together (SIGNUP_GLOBAL_HOURLY_LIMIT, a fixed hour); 429 once it is
+   * reached. The per-network limit is passed by spreading over networks;
+   * this one does not ask where the caller is.
+   */
+  async consumeGlobalSignup(door: string): Promise<void> {
+    const limit = this.wholeNumber(GLOBAL_SIGNUP_LIMIT);
+    if (limit === 0) return;
+    const count = await this.redis.incrWithTtl('signup:global', GLOBAL_SIGNUP_WINDOW_SECONDS);
+    if (count <= limit) return;
+
+    this.logger.warn(
+      `signup limit: ${count} accounts asked for in ${GLOBAL_SIGNUP_WINDOW_SECONDS}s (limit ${limit}), door ${door}`,
+    );
+    // Best effort: an observability failure must not turn a 429 into a 500.
+    this.audit
+      .record({
+        event: 'auth.flood.signup_ceiling',
+        success: false,
+        errorMessage: `${count} accounts asked for in ${GLOBAL_SIGNUP_WINDOW_SECONDS}s`,
+        metadata: { door, count, limit, windowSeconds: GLOBAL_SIGNUP_WINDOW_SECONDS },
+      })
+      .catch((e: unknown) =>
+        this.logger.warn(`audit write failed: ${e instanceof Error ? e.message : 'unknown'}`),
+      );
+    throw new HttpException(
+      {
+        message: 'Registration is busy right now. Try again later.',
+        error: 'signup_rate_limited',
         statusCode: HttpStatus.TOO_MANY_REQUESTS,
       },
       HttpStatus.TOO_MANY_REQUESTS,

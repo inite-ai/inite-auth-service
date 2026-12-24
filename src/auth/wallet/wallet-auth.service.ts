@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Optional,
+  ForbiddenException,
   BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -13,8 +15,21 @@ import { LoggerService } from '../../common/logger.service';
 import { EvmSignatureService } from '../../common/evm-signature.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { assertAccountActive } from '../../account/account-state';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { logAccountCreated } from '../../common/signup/account-created';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
+const WALLET_SIGNUP_ENABLED = 'WALLET_SIGNUP_ENABLED';
+
+/** A wallet with no account, while wallet sign-up is off: nothing is created. */
+const walletSignupDisabled = (): ForbiddenException =>
+  new ForbiddenException({
+    message:
+      'No account is linked to this wallet, and new accounts cannot be created by wallet sign-in. ' +
+      'Sign in another way and link the wallet in your account.',
+    error: 'signup_disabled',
+    statusCode: 403,
+  });
 const NONCE_PREFIX = 'siwe:login:';
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 
@@ -63,6 +78,9 @@ export class WalletAuthService {
     private readonly identityService: IdentityService,
     private readonly signatures: EvmSignatureService,
     private readonly settings: SettingsService,
+    // Optional: unit fixtures build this service with six arguments, and
+    // without it the limits are not counted. The switch needs settings alone.
+    @Optional() private readonly signupPolicy?: SignupPolicyService,
   ) {
     this.logger.setContext('WalletAuthService');
   }
@@ -160,7 +178,13 @@ Issued At: ${issuedAt}`;
       return { user: existing.user, isNewUser: false };
     }
 
+    // Nobody holds this wallet: whether it gets an account is the operator's
+    // choice (WALLET_SIGNUP_ENABLED), refused before anything is written,
+    // and a new account counts against the sign-up limits like any other.
+    if (!this.settings.flag(WALLET_SIGNUP_ENABLED)) throw walletSignupDisabled();
+    await this.signupPolicy?.countSignup('wallet');
     const user = await this.identityService.createIdentity();
+    logAccountCreated({ door: 'wallet', userId: user.id, contactProven: false });
     await this.prisma.wallet.create({
       data: {
         userId: user.id,

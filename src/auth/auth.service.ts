@@ -14,6 +14,7 @@ import { HibpService } from './hibp.service';
 import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { logAccountCreated } from '../common/signup/account-created';
 import { isDemoPersonaUser } from './demo-boundary';
 import { SettingsService } from '../common/settings/settings.service';
 import type { PasskeyAuthn } from './operator-assurance';
@@ -111,14 +112,12 @@ export class AuthService {
     // the operator enabled HIBP. No-op when disabled.
     await this.enforceHibp(password);
 
-    await this.signupPolicy.countSignup();
+    await this.signupPolicy.countSignup('password');
     let user = await this.identityService.createIdentity(email, name);
+    logAccountCreated({ door: 'password', userId: user.id, contactProven: false });
 
     const passwordHash = await bcrypt.hash(password, 10);
-    user = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash },
-    });
+    user = await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
 
     await this.sendWelcomeEmail(user);
 

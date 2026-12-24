@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { IdentityService } from '../identity/identity.service';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { logAccountCreated } from '../common/signup/account-created';
 import { ScimUser, ScimUserBody, ScimPatchOperation, scimListResponse } from './scim.contracts';
 import { toScimUser, parseEqFilter, activeFromPatch, formatName } from './scim-support';
 
@@ -29,13 +30,19 @@ export class ScimUsersService {
     private readonly ssf: SsfEmitterService,
   ) {}
 
+  /** A new account on the tenant's word (its directory), logged like every other creation. */
+  private async provision(email: string, body: ScimUserBody): Promise<User> {
+    const user = await this.identity.createIdentity(email, formatName(body));
+    logAccountCreated({ door: 'scim', userId: user.id, contactProven: false });
+    return user;
+  }
+
   async createUser(companyId: string, body: ScimUserBody, baseUrl: string): Promise<ScimUser> {
     const org = await this.resolveOrg(companyId);
     const email = this.requireUserName(body);
 
     const user =
-      (await this.identity.getIdentityByEmail(email)) ??
-      (await this.identity.createIdentity(email, formatName(body)));
+      (await this.identity.getIdentityByEmail(email)) ?? (await this.provision(email, body));
 
     const existing = await this.findMembership(org.id, user.id);
     if (existing && existing.status === 'active') {

@@ -19,6 +19,7 @@ import {
 } from './exchange-subject';
 import { expirySeconds } from './token-expiry';
 import { exchangeableScopes } from './admin-scopes';
+import { exchangeableWithoutOrganisation } from './scope-entitlement';
 import { operatorSubject } from './operator-grant';
 import { PrismaService } from '../prisma/prisma.service';
 import { accountDisabledNoGrant, refuseDisabledAccount } from '../account/account-state';
@@ -194,7 +195,13 @@ export class OAuthM2mService {
     }
     // A person's token passes admin-level scopes on only if it says the
     // person administers its org or the platform (admin-scopes.ts).
-    const subjectScopes = exchangeableScopes(subject, this.claimScopes(subject));
+    // Nor does a person's token that names no organisation pass a product
+    // scope on (scope-entitlement.ts).
+    const subjectScopes = exchangeableWithoutOrganisation(
+      this.settings,
+      subject,
+      exchangeableScopes(subject, this.claimScopes(subject)),
+    );
     const grantedScopes = this.resolveExchangeScopes(
       input.requestedScope,
       subjectScopes,

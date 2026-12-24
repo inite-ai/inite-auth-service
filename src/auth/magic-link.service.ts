@@ -6,6 +6,7 @@ import { OAuthParamsDto } from '../common/dto/oauth-params.dto';
 import { IdentityService } from '../identity/identity.service';
 import { Prisma, User } from '@prisma/client';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { logAccountCreated } from '../common/signup/account-created';
 import { assertAccountActive } from '../account/account-state';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { mailedTokenHash } from '../identity/pending-email-change';
@@ -94,8 +95,14 @@ export class MagicLinkService {
     } else {
       // A link issued before the address's domain was blocked creates nothing.
       this.signupPolicy.assertEmailAllowed(magicLink.email);
-      await this.signupPolicy.countSignup();
+      await this.signupPolicy.countSignup('magic-link');
       user = await this.identityService.createIdentity(magicLink.email);
+      logAccountCreated({
+        door: 'magic-link',
+        userId: user.id,
+        clientId: (magicLink.oauthParams as OAuthParamsDto | null)?.clientId,
+        contactProven: true,
+      });
       isNewUser = true;
     }
 

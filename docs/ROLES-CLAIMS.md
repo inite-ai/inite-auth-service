@@ -34,6 +34,31 @@ Rules the issuer keeps:
    and `auth_time` and is short-lived. See
    [OPERATOR-PASSKEY.md](OPERATOR-PASSKEY.md).
 
+## Which organisation a token names
+
+One rule, in `src/oauth/token-organisation.ts`:
+
+1. The client's tenant, when the person is an active member of it. A
+   `customer` membership is named only through that tenant's customer-lane
+   client; no other client's token says `org_role: "customer"`.
+2. Otherwise a staff membership: an organisation the client keeps itself,
+   then the person's personal workspace, then the rest, oldest first. Never a
+   `customer` membership, never an app organisation another client keeps.
+3. Otherwise the personal workspace, when the request calls for one; else the
+   token names no organisation.
+
+Only active memberships count. A membership that waits for the person's
+agreement (`status: "pending"`, a direct add through `/v1/app-orgs` while
+`APP_ORG_MEMBER_NEEDS_ACCEPTANCE` is on; off by default) is in no token.
+
+A token whose `org_role` is `customer` carries no product scope: it keeps
+what a token without an organisation keeps (`SCOPES_WITHOUT_ORGANISATION`).
+
+An organisation cannot name a role of its own `partner`, `staff`, `operator`,
+`support`, `superadmin` or another reserved word
+(`src/rbac/reserved-roles.ts`). A role row made before that rule is said in
+`org_role` as `custom:<name>` and is left out of `roles`.
+
 ## Migration for resource servers
 
 Before this rule, `roles` was the union of the account's roles and the

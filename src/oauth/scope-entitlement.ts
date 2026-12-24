@@ -5,6 +5,7 @@ import {
   WALLET_SCOPES,
 } from './oauth-scopes.registry';
 import { MACHINE_ONLY_SCOPES, PLATFORM_SCOPES } from './admin-scopes';
+import { CUSTOMER_ROLE } from './customer-lane';
 
 /**
  * A product scope is used inside an organisation.
@@ -25,6 +26,12 @@ import { MACHINE_ONLY_SCOPES, PLATFORM_SCOPES } from './admin-scopes';
  *    `billing:account`): the account is the person's, not a tenant's.
  * That list is the setting SCOPES_WITHOUT_ORGANISATION. Scopes with a rule
  * of their own (`admin`, the machine doors: admin-scopes.ts) are left to it.
+ *
+ * A storefront customer's organisation is not theirs to work in: a token
+ * whose `org_role` is `customer` names the shop the person buys from, so it
+ * keeps what a token without an organisation keeps and nothing else. That is
+ * what the customer lane asks for (its clients list identity scopes only).
+ * {@link worksInOrganisation} is the one place that says so.
  *
  * Machine tokens (client_credentials) have no person and never pass here.
  * The rule applies only while RBAC_TOKEN_CLAIMS_ENABLED is on: with it off
@@ -50,6 +57,18 @@ interface SettingsReader {
 
 const words = (text: string | null | undefined, separator: RegExp): string[] =>
   (text ?? '').split(separator).map((s) => s.trim()).filter(Boolean);
+
+/**
+ * Whether the organisation a token names is one the person works in: there
+ * is one, and their role in it is not `customer`. Every reader of the rule
+ * (the issuer, token exchange) asks here.
+ */
+export function worksInOrganisation(named: {
+  org?: string | null;
+  orgRole?: string | null;
+}): boolean {
+  return typeof named.org === 'string' && named.org.length > 0 && named.orgRole !== CUSTOMER_ROLE;
+}
 
 /** Whether the rule is in force (see the note on RBAC above). */
 export function organisationRuleOn(settings: SettingsReader): boolean {
@@ -84,7 +103,7 @@ export function asksForOrganisation(settings: SettingsReader, scope: string | nu
 export interface EntitledScope {
   /** What the token carries. */
   scope: string;
-  /** What was asked for and left out because the token names no organisation. */
+  /** What was asked for and left out because the person works in no organisation the token names. */
   dropped: string[];
 }
 
@@ -109,7 +128,8 @@ export function entitledScope(
 /**
  * The same rule for RFC 8693 token exchange, read from the subject token's
  * own claims: a person's token (it carries `userId`) that names no
- * organisation passes no product scope on. A machine subject is left as it is.
+ * organisation, or names one the person is only a customer of, passes no
+ * product scope on. A machine subject is left as it is.
  */
 export function exchangeableWithoutOrganisation(
   settings: SettingsReader,
@@ -117,7 +137,10 @@ export function exchangeableWithoutOrganisation(
   scopes: string[],
 ): string[] {
   if (typeof subject.userId !== 'string') return scopes;
-  const named = typeof subject.org === 'string' && subject.org.length > 0;
+  const named = worksInOrganisation({
+    org: typeof subject.org === 'string' ? subject.org : null,
+    orgRole: typeof subject.org_role === 'string' ? subject.org_role : null,
+  });
   const kept = new Set(words(entitledScope(settings, scopes.join(' '), named).scope, /\s+/));
   return scopes.filter((s) => kept.has(s));
 }

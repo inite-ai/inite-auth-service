@@ -50,17 +50,35 @@ describe('issued roles and scopes: an organisation role is not a platform role',
     }
   });
 
-  it.each(['admin', 'superadmin', 'Admin', 'SUPERADMIN'])(
-    'the %s of an organisation has it in org_role, with org_id, and not in roles',
+  it('the admin of an organisation has it in org_role, with org_id, and not in roles', async () => {
+    await issuer([org('acme', 'admin')]).generateTokens({ user: stranger, clientId: 'inite-rent', scope: 'openid' });
+    for (const claims of signed) {
+      expect(claims.roles).toEqual(['user']);
+      expect(claims).toMatchObject({ org_id: 'acme', org_role: 'admin' });
+      expect(claims.platform_role).toBeUndefined();
+    }
+  });
+
+  // Not the system role `admin`: a word somebody wrote on the membership.
+  it.each(['superadmin', 'Admin', 'SUPERADMIN', 'partner', 'staff', 'operator', 'platform-ops'])(
+    'a membership role named %s is in no claim under that name',
     async (role) => {
       await issuer([org('acme', role)]).generateTokens({ user: stranger, clientId: 'inite-rent', scope: 'openid' });
       for (const claims of signed) {
         expect(claims.roles).toEqual(['user']);
-        expect(claims).toMatchObject({ org_id: 'acme', org_role: role });
+        expect(claims).toMatchObject({ org_id: 'acme', org_role: `custom:${role}` });
         expect(claims.platform_role).toBeUndefined();
       }
     },
   );
+
+  it("an organisation's own role with an ordinary name is said as it is", async () => {
+    await issuer([org('acme', 'trainer')]).generateTokens({ user: stranger, clientId: 'inite-rent', scope: 'openid' });
+    for (const claims of signed) {
+      expect(claims.roles).toEqual(['trainer']);
+      expect(claims.org_role).toBe('trainer');
+    }
+  });
 
   it('a role held in another organisation is not in the token at all', async () => {
     // Owner of a personal org, admin of a second, member of the one the client is for.

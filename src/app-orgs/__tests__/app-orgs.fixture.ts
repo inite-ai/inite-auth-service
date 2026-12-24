@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OAuthAuditService } from '../../audit/oauth-audit.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { AppOrgsCore } from '../app-orgs-core.service';
 import { AppOrgsService } from '../app-orgs.service';
 import { AppOrgMembersService } from '../app-org-members.service';
@@ -101,14 +102,17 @@ function memberModel(members: Member[], orgs: Org[], users: User[]) {
         }),
     ),
     count: jest.fn(
-      async ({ where }: { where: Where & { userId: { not: string } } }) =>
+      async ({ where }: { where: Where & { userId?: { not: string } } }) =>
         members.filter(
           (m) =>
             m.organizationId === where.organizationId &&
-            m.role === where.role &&
+            (where.role === undefined || m.role === where.role) &&
             m.status === where.status &&
-            m.userId !== where.userId.not,
+            m.userId !== where.userId?.not,
         ).length,
+    ),
+    update: jest.fn(async (a: { where: Where; data: Partial<Member> }) =>
+      Object.assign(find(a.where)!, a.data),
     ),
     upsert: jest.fn(
       async (a: { where: Where; create: Member; update: Pick<Member, 'role' | 'status'> }) => {
@@ -185,7 +189,10 @@ function inviteModel(invites: Invite[], orgs: Org[]) {
   };
 }
 
-export function world(seed: { orgs?: Org[]; users?: User[] } = {}) {
+export function world(
+  seed: { orgs?: Org[]; users?: User[] } = {},
+  env: Record<string, string> = {},
+) {
   const orgs = (seed.orgs ?? []).map((o) => ({ ...o }));
   const users = seed.users ?? [];
   const members: Member[] = [];
@@ -232,6 +239,7 @@ export function world(seed: { orgs?: Org[]; users?: User[] } = {}) {
   const core = new AppOrgsCore(
     prisma as unknown as PrismaService,
     audit as unknown as OAuthAuditService,
+    fakeSettings(env),
   );
   return {
     prisma,
@@ -273,3 +281,13 @@ export const refusal = (p: Promise<unknown>) =>
     (v) => v,
     (e: { status?: number; code?: string }) => [e.status, e.code],
   );
+
+/** Rule 11 in one step: the product adds the person and the person accepts (either mode). */
+export async function join(
+  svc: ReturnType<typeof world>['svc'],
+  slug: string,
+  m: { sub: string; role: string },
+) {
+  await svc.members.put(EDU, slug, m);
+  return svc.members.accept({ ...EDU, actor: m.sub }, slug, m.sub);
+}

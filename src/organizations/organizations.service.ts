@@ -7,6 +7,7 @@ import { Organization, Membership, OrgRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminScope, applyScopeFilter } from '../admin/admin-scope';
 import { SYSTEM_ROLE_PERMISSIONS } from '../rbac/permissions';
+import { isReservedRoleName } from '../rbac/reserved-roles';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpsertMembershipDto } from './dto/upsert-membership.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -82,6 +83,9 @@ export class OrganizationsService {
     await this.get(scope, orgId);
     if (SYSTEM_ROLE_PERMISSIONS[dto.slug]) {
       throw new BadRequestException(`"${dto.slug}" is a reserved system role`);
+    }
+    if (isReservedRoleName(dto.slug)) {
+      throw new BadRequestException(`"${dto.slug}" is a reserved role name`);
     }
     return this.prisma.orgRole.create({
       data: { organizationId: orgId, slug: dto.slug, name: dto.name, permissions: dto.permissions },

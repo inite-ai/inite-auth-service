@@ -1,5 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { SettingsService } from '../common/settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import {
@@ -30,6 +31,9 @@ export type OrgRow = {
 };
 type Db = Prisma.TransactionClient | PrismaService;
 
+/** The runtime setting behind rule 11 (common/settings/organisation-settings.ts). */
+export const APP_ORG_MEMBER_NEEDS_ACCEPTANCE = 'APP_ORG_MEMBER_NEEDS_ACCEPTANCE';
+
 /**
  * What the app-orgs services share (rules in app-orgs.ts): the caller's own
  * org by slug, a person by DID, the role check, the membership writes that
@@ -40,6 +44,7 @@ export class AppOrgsCore {
   constructor(
     readonly prisma: PrismaService,
     @Optional() private readonly audit?: OAuthAuditService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /** Rule 4: the caller's org with this slug, else 404 (whoever else holds it). */
@@ -109,10 +114,14 @@ export class AppOrgsCore {
     });
   }
 
-  /** Upsert the person's membership with this role, active; never the last owner demoted. */
+  /**
+   * Upsert the person's membership with this role; never the last owner
+   * demoted. Active, unless the write is a direct add (rule 11): then a
+   * person who is not an active member yet is `pending` until they accept.
+   */
   async writeMembership(
     tx: Prisma.TransactionClient,
-    m: { orgId: string; userId: string; role: string },
+    m: { orgId: string; userId: string; role: string; direct?: boolean },
   ) {
     const where = { userId_organizationId: { userId: m.userId, organizationId: m.orgId } };
     const existing = await tx.membership.findUnique({
@@ -120,10 +129,46 @@ export class AppOrgsCore {
       select: { role: true, status: true },
     });
     if (existing && m.role !== OWNER_ROLE) await this.keepAnOwner(tx, m, existing);
+    const status = m.direct ? await this.directStatus(tx, m.orgId, existing) : 'active';
     return tx.membership.upsert({
       where,
-      create: { userId: m.userId, organizationId: m.orgId, role: m.role, status: 'active' },
-      update: { role: m.role, status: 'active' },
+      create: { userId: m.userId, organizationId: m.orgId, role: m.role, status },
+      update: { role: m.role, status },
+      select: { role: true, status: true },
+    });
+  }
+
+  /**
+   * Rule 11, while APP_ORG_MEMBER_NEEDS_ACCEPTANCE is on (off: a direct add
+   * is active at once): a direct add leaves an active member active, seats the first
+   * member of an org nobody is in yet (the product seating its creator), and
+   * otherwise waits for the person.
+   */
+  private async directStatus(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    existing: { status: string } | null,
+  ): Promise<'active' | 'pending'> {
+    if (!this.settings?.flag(APP_ORG_MEMBER_NEEDS_ACCEPTANCE)) return 'active';
+    if (existing?.status === 'active') return 'active';
+    const seated = await tx.membership.count({ where: { organizationId: orgId, status: 'active' } });
+    return seated === 0 ? 'active' : 'pending';
+  }
+
+  /** Rule 11: the person takes up a pending membership. An active one stays as it is. */
+  async acceptMembership(tx: Prisma.TransactionClient, orgId: string, userId: string) {
+    const where = { userId_organizationId: { userId, organizationId: orgId } };
+    const existing = await tx.membership.findUnique({
+      where,
+      select: { role: true, status: true },
+    });
+    if (!existing || (existing.status !== 'pending' && existing.status !== 'active')) {
+      throw new AppOrgRefusal(404, 'not_member', 'No membership waits for this person');
+    }
+    if (existing.status === 'active') return existing;
+    return tx.membership.update({
+      where,
+      data: { status: 'active' },
       select: { role: true, status: true },
     });
   }

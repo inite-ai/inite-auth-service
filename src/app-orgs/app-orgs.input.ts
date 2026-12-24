@@ -4,6 +4,7 @@
  * AppOrgRefusal 400 before the service is called.
  */
 import { AppOrgRefusal, isSystemRole } from './app-orgs';
+import { isReservedRoleName } from '../rbac/reserved-roles';
 
 const TENANT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const NAME_MAX = 200;
@@ -79,10 +80,17 @@ export function parseMemberInput(body: unknown): { role: string } {
   return { role: parseRole(objectOf(body).role) };
 }
 
-/** PUT /:slug/roles/:role: a custom role. A system role's slug is refused (rule 6). */
+/**
+ * PUT /:slug/roles/:role: a custom role. A system role's slug is refused
+ * (rule 6), and so is a name that means something outside the organisation
+ * (rbac/reserved-roles.ts).
+ */
 export function parseRoleInput(slug: string, body: unknown): RoleInput {
   if (isSystemRole(parseRole(slug))) {
     throw new AppOrgRefusal(400, 'reserved_role', `"${slug}" is a system role`);
+  }
+  if (isReservedRoleName(slug)) {
+    throw new AppOrgRefusal(400, 'reserved_role', `"${slug}" is a reserved role name`);
   }
   const b = objectOf(body);
   const name = nameOf(b.name);

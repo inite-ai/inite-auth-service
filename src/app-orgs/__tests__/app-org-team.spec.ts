@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseInviteInput, parseRoleInput, parseAcceptInput } from '../app-orgs.input';
 import { AppOrgRefusal } from '../app-orgs';
-import { ADA, BOB, EDU, EVE, SHOP, refusal, world } from './app-orgs.fixture';
+import { ADA, BOB, EDU, EVE, SHOP, join, refusal, world } from './app-orgs.fixture';
 
 /**
  * App orgs (issue #350, rules 5-9 of app-orgs.ts): members by DID, custom
@@ -9,8 +9,8 @@ import { ADA, BOB, EDU, EVE, SHOP, refusal, world } from './app-orgs.fixture';
  * revoked and only join the person whose verified email they name.
  */
 
-async function team() {
-  const w = world({ users: [ADA, BOB, EVE] });
+async function team(env: Record<string, string> = {}) {
+  const w = world({ users: [ADA, BOB, EVE] }, env);
   await w.svc.orgs.upsert(EDU, 'edu-rto', { name: 'RTO', tenantId: 'rto-1', active: true });
   await w.svc.orgs.upsert(SHOP, 'shp-pizza', { name: 'Pizza', tenantId: 't1', active: true });
   return w;
@@ -27,11 +27,90 @@ describe('app orgs: members by DID', () => {
       role: 'owner',
       status: 'active',
     });
-    await svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'member' });
+    await join(svc, 'edu-rto', { sub: BOB.did, role: 'member' });
     expect(await svc.members.list(EDU, 'edu-rto')).toEqual([
       { sub: ADA.did, role: 'owner', status: 'active' },
       { sub: BOB.did, role: 'member', status: 'active' },
     ]);
+  });
+
+  describe('rule 11: nobody is put into an org without agreeing', () => {
+    const asPerson = (did: string) => ({ ...EDU, actor: did });
+    async function added(env: Record<string, string> = { APP_ORG_MEMBER_NEEDS_ACCEPTANCE: 'true' }) {
+      const w = await team(env);
+      await w.svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
+      const put = await w.svc.members.put(asPerson(ADA.did), 'edu-rto', {
+        sub: BOB.did,
+        role: 'admin',
+      });
+      return { ...w, put };
+    }
+
+    it('with the setting off (the default) a direct add is active at once, and accepting is a no-op', async () => {
+      const { svc, put } = await added({});
+      expect(put).toEqual({ sub: BOB.did, role: 'admin', status: 'active' });
+      expect((await svc.members.of(EDU, BOB.did)).map((m) => m.role)).toEqual(['admin']);
+      expect(await svc.members.accept(asPerson(BOB.did), 'edu-rto', BOB.did)).toEqual({
+        sub: BOB.did,
+        role: 'admin',
+        status: 'active',
+      });
+      // The accept route still asks for the person themself.
+      expect(await refusal(svc.members.accept(EDU, 'edu-rto', BOB.did))).toEqual([
+        403,
+        'forbidden_actor',
+      ]);
+    });
+
+    it('on: a direct add of a person who is not a member waits for them, and gives no right', async () => {
+      const { svc, put } = await added();
+      expect(put).toEqual({ sub: BOB.did, role: 'admin', status: 'pending' });
+      expect(await svc.members.of(EDU, BOB.did)).toEqual([]);
+      // Not an active member: Bob cannot act in the org, nor be handed it.
+      expect(
+        await refusal(svc.members.put(asPerson(BOB.did), 'edu-rto', { sub: EVE.did, role: 'member' })),
+      ).toEqual([403, 'forbidden_actor']);
+      expect(await refusal(svc.members.transfer(asPerson(ADA.did), 'edu-rto', BOB.did))).toEqual([
+        404,
+        'not_member',
+      ]);
+      // A second add, or a role change, does not accept for them.
+      expect(
+        (await svc.members.put(asPerson(ADA.did), 'edu-rto', { sub: BOB.did, role: 'member' })).status,
+      ).toBe('pending');
+    });
+
+    it('only the person accepts, and then the membership is active', async () => {
+      const { svc } = await added();
+      for (const caller of [EDU, asPerson(ADA.did), asPerson(EVE.did)]) {
+        expect(await refusal(svc.members.accept(caller, 'edu-rto', BOB.did))).toEqual([
+          403,
+          'forbidden_actor',
+        ]);
+      }
+      expect(await svc.members.accept(asPerson(BOB.did), 'edu-rto', BOB.did)).toEqual({
+        sub: BOB.did,
+        role: 'admin',
+        status: 'active',
+      });
+      expect((await svc.members.of(EDU, BOB.did)).map((m) => m.role)).toEqual(['admin']);
+      // Accepting again changes nothing; a role change keeps them active.
+      expect((await svc.members.accept(asPerson(BOB.did), 'edu-rto', BOB.did)).status).toBe('active');
+      expect(
+        (await svc.members.put(asPerson(ADA.did), 'edu-rto', { sub: BOB.did, role: 'member' })).status,
+      ).toBe('active');
+    });
+
+    it('there is nothing to accept for a person nobody added, or in another product’s org', async () => {
+      const { svc } = await added();
+      expect(await refusal(svc.members.accept(asPerson(EVE.did), 'edu-rto', EVE.did))).toEqual([
+        404,
+        'not_member',
+      ]);
+      expect(
+        await refusal(svc.members.accept({ ...SHOP, actor: BOB.did }, 'edu-rto', BOB.did)),
+      ).toEqual([404, 'org_not_found']);
+    });
   });
 
   it("a DID no person has is unknown_user; a role that is neither system nor the org's is invalid_role", async () => {
@@ -76,7 +155,7 @@ describe('app orgs: members by DID', () => {
   it('removes a member; removing one who is not is a no-op', async () => {
     const { svc, members } = await team();
     await svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
-    await svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'member' });
+    await join(svc, 'edu-rto', { sub: BOB.did, role: 'member' });
     await svc.members.remove(EDU, 'edu-rto', BOB.did);
     await svc.members.remove(EDU, 'edu-rto', BOB.did);
     expect(members.map((m) => m.userId)).toEqual([ADA.id]);
@@ -92,7 +171,7 @@ describe('app orgs: the last owner stays', () => {
     );
     expect(await refusal(svc.members.remove(EDU, 'edu-rto', ADA.did))).toEqual([409, 'last_owner']);
     expect(members[0]!.role).toBe('owner');
-    await svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'owner' });
+    await join(svc, 'edu-rto', { sub: BOB.did, role: 'owner' });
     await svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'admin' });
     expect(await refusal(svc.members.remove(EDU, 'edu-rto', BOB.did))).toEqual([409, 'last_owner']);
     // Every membership write held the org row first.

@@ -24,6 +24,8 @@ import { type RefreshBoundClient } from './refresh-bounds';
 import { isDemoOrganization } from '../organizations/demo-tenant';
 import { orgClaims, type OrgContext } from './org-claims';
 import { staffRoles, tokenTenant } from './customer-lane';
+import { chooseTokenMembership } from './token-organisation';
+import { claimedOrgRole } from '../rbac/reserved-roles';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import type { IssuedTokens } from './token-support';
 import {
@@ -250,7 +252,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * the legacy metadata.roles so existing consumers are unchanged. When
    * enabled, roles become metadata.roles plus the person's role in the ONE org
    * the token names, and org/org_id claims are added for the org matching the
-   * client's tenant (companyId) — falling back to the user's first membership.
+   * client's tenant (companyId), else the one token-organisation.ts picks.
    * A role held in any other org is not in the token (issued-roles.ts).
    */
   private async resolveOrgContext(input: GenerateTokensInput): Promise<OrgContext> {
@@ -277,11 +279,22 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       return base;
     }
 
+    // Active only: a membership that waits for the person's agreement
+    // (`pending`) names nothing. Ordered, so the choice below is the same
+    // on every request (token-organisation.ts).
     const memberships = await this.prisma.membership.findMany({
       where: { userId: input.user.id, status: 'active' },
       include: { organization: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    if (memberships.length === 0) {
+    const chosen = chooseTokenMembership(memberships, {
+      clientId: input.clientId,
+      tenant: tokenTenant(clientRow, input.tenant),
+      customerLane: clientRow?.customerLane === true,
+    });
+    if (!chosen) {
+      // No organisation this client may name: the person's own workspace,
+      // when the request calls for one, else no organisation at all.
       const provisioned = await this.personalWorkspace?.provisionFor(input);
       if (!provisioned) return base;
       return {
@@ -294,16 +307,16 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       };
     }
 
-    const tenant = tokenTenant(clientRow, input.tenant);
-    const chosen =
-      memberships.find((m) => m.organization.companyId === tenant) ?? memberships[0]!; // memberships is non-empty (checked above)
+    // A reserved name on an organisation's own role is never said as that
+    // name (rbac/reserved-roles.ts).
+    const orgRole = claimedOrgRole(chosen.role);
     return {
       ...base,
       // A customer's role is in org_role alone (customer-lane.ts rule 6).
-      roles: rolesFor(staffRoles([chosen])[0]),
+      roles: rolesFor(staffRoles([{ role: orgRole }])[0]),
       org: chosen.organization.companyId,
       orgId: chosen.organizationId,
-      orgRole: chosen.role,
+      orgRole,
       orgSlug: chosen.organization.slug,
       demo: isDemoOrganization(chosen.organization),
     };

@@ -77,7 +77,17 @@ describe('admin-level scopes are issued per person', () => {
     expect(permittedScopes(client, ASKED)).toEqual(expect.arrayContaining(['brain:admin', 'brain:read_pii']));
   });
 
-  it.each(['member', 'customer', 'viewer'])(
+  it("a customer of the client's tenant is not named as its member by a client that is no storefront", async () => {
+    const { tokens, access, stored } = await issue([membership('customer')]);
+    expect(access.org).toBeUndefined();
+    expect(access.org_role).toBeUndefined();
+    // No organisation they work in, so no product scope either (scope-entitlement.ts).
+    expect(access.scope).toBe('openid profile');
+    expect(tokens.scope).toBe('openid profile');
+    expect(stored.scope).toBe('openid profile');
+  });
+
+  it.each(['member', 'viewer'])(
     'a %s of the org gets the token without them: access token, response and refresh token agree',
     async (role) => {
       const { tokens, access, stored } = await issue([membership(role)]);

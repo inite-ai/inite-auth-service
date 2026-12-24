@@ -89,10 +89,10 @@ export class ScimGuard extends JwtAuthGuard implements CanActivate {
     const client = clientId
       ? await this.prisma.oAuthClient.findUnique({
           where: { clientId },
-          select: { clientId: true, active: true, firstParty: true, machineOperator: true },
+          select: { clientId: true, active: true, suspendedAt: true, firstParty: true, machineOperator: true },
         })
       : null;
-    if (!client?.active || !mayHoldOperatorScopes(client)) {
+    if (!client?.active || client.suspendedAt || !mayHoldOperatorScopes(client)) {
       throw new ForbiddenException('SCIM requires a client marked for provisioning');
     }
   }

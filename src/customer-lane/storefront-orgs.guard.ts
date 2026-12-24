@@ -54,10 +54,10 @@ export class StorefrontOrgsGuard extends JwtAuthGuard implements CanActivate {
     const client = clientId
       ? await this.prisma.oAuthClient.findUnique({
           where: { clientId },
-          select: { clientId: true, active: true, customerLane: true, customerLanePrefix: true },
+          select: { clientId: true, active: true, suspendedAt: true, customerLane: true, customerLanePrefix: true },
         })
       : null;
-    if (!client?.active || !client.customerLane || !client.customerLanePrefix) {
+    if (!client?.active || client.suspendedAt || !client.customerLane || !client.customerLanePrefix) {
       throw refuse('unauthorized_client', 'This client does not keep storefront organizations');
     }
     req.laneCaller = { clientId: client.clientId, prefix: client.customerLanePrefix };

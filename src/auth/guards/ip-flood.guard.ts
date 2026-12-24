@@ -53,11 +53,22 @@ export class IpFloodGuard implements CanActivate {
     }
 
     const key = `flood:login:ip:${ip}`;
-    const distinct = await this.redis.sAddWithTtl(
-      key,
-      email,
-      IpFloodGuard.WINDOW_SECONDS,
-    );
+    // Redis away: the attempt goes through uncounted (fail open, as every
+    // sign-in counter does; subnet-rate-limiter.service.ts says why). The
+    // per-address and per-account throttles keep counting in memory.
+    const distinct = await this.redis
+      .sAddWithTtl(key, email, IpFloodGuard.WINDOW_SECONDS)
+      .catch((err: unknown) => {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'rate_limit.store_unavailable',
+            fallback: 'open',
+            step: 'login_address_flood',
+            error: err instanceof Error ? err.message : 'unknown',
+          }),
+        );
+        return 0;
+      });
 
     if (distinct > IpFloodGuard.MAX_UNIQUE_EMAILS) {
       // Audit + log are best-effort; never let an observability path

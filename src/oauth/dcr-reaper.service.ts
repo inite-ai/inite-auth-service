@@ -36,6 +36,9 @@ export class DcrReaperService {
       where: {
         clientId: { startsWith: DCR_CLIENT_PREFIX },
         createdAt: { lt: cutoff },
+        // A suspended row is what refuses the same software registering
+        // again (client-suspension.ts): it stays until an operator resumes it.
+        suspendedAt: null,
       },
       select: {
         id: true,

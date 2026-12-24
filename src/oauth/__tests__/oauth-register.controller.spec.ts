@@ -18,7 +18,7 @@ const settings: Record<string, string> = {};
 describe('OAuthRegisterController', () => {
   let controller: OAuthRegisterController;
   let registry: OAuthClientRegistryService;
-  let mockPrisma: { oAuthClient: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock } };
+  let mockPrisma: { oAuthClient: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock; count: jest.Mock } };
 
   beforeEach(async () => {
     mockPrisma = {
@@ -31,6 +31,8 @@ describe('OAuthRegisterController', () => {
         // The deployment's own applications, and today's registrations.
         findMany: jest.fn().mockResolvedValue([{ clientId: 'inite-shop', name: 'Shop Manager' }]),
         count: jest.fn(async () => registeredToday),
+        // No suspended client is the same software (client-suspension.spec.ts).
+        findFirst: jest.fn().mockResolvedValue(null),
       },
     };
     registeredToday = 0;
@@ -234,7 +236,7 @@ describe('POST /oauth/register over HTTP (RFC 7591)', () => {
       controllers: [OAuthRegisterController],
       providers: [
         OAuthClientRegistryService,
-        { provide: PrismaService, useValue: { oAuthClient: { create } } },
+        { provide: PrismaService, useValue: { oAuthClient: { create, findFirst: jest.fn().mockResolvedValue(null) } } },
         // Name and cap checks have their own tests above.
         { provide: DcrPolicyService, useValue: { beforeRegister: jest.fn() } },
       ],

@@ -145,7 +145,10 @@ describe('POST /oauth/introspect with a demo token', () => {
   function build(payload: Record<string, unknown>) {
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) } as unknown as AuthService;
     const oauthService = {};
-    const clientRegistry = { validateClientWithSecret: jest.fn().mockResolvedValue({ clientId: 'inite-rent' }) };
+    const clientRegistry = {
+      validateClientWithSecret: jest.fn().mockResolvedValue({ clientId: 'inite-rent' }),
+      isClientSuspended: jest.fn().mockResolvedValue(false),
+    };
     const origins = {};
     const controller = new OAuthSessionController(
       oauthService as never,

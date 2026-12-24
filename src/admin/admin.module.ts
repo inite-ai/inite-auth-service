@@ -10,17 +10,27 @@ import { OperatorPasskeyGate } from './operator-passkey-gate.service';
 import { OAuthModule } from '../oauth/oauth.module';
 import { AccountStateAdminController } from './account-state-admin.controller';
 import { SecurityEventsAdminController } from './security-events-admin.controller';
+import { ClientSuspensionAdminController } from './client-suspension-admin.controller';
+import { ClientSuspensionService } from './client-suspension.service';
 
 @Module({
   imports: [forwardRef(() => OAuthModule)],
   controllers: [
     AdminController,
     AccountStateAdminController,
+    ClientSuspensionAdminController,
     ApiKeysAdminController,
     SettingsAdminController,
     SecurityEventsAdminController,
   ],
-  providers: [AdminService, AdminClientsService, SettingsAdminService, OperatorPasskeyGate, OperatorClientGate],
+  providers: [
+    AdminService,
+    AdminClientsService,
+    ClientSuspensionService,
+    SettingsAdminService,
+    OperatorPasskeyGate,
+    OperatorClientGate,
+  ],
   exports: [AdminService],
 })
 export class AdminModule {}

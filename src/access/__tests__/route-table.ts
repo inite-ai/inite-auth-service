@@ -68,6 +68,7 @@ const NOT_ABOUT_THE_CALLER = new Set([
   'LoginEmailThrottlerGuard',
   'LoginSubnetGuard',
   'SamlEnabledGuard',
+  'SignInDoorGuard',
   'TokenEndpointThrottlerGuard',
 ]);
 /** token-use.ts keeps its metadata key to itself; the decorators are its public face. */

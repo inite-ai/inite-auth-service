@@ -199,9 +199,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!audienceIncludes(payload.aud, this.issuer) || payload.act !== undefined) return false;
     const client = await this.prisma.oAuthClient.findUnique({
       where: { clientId },
-      select: { active: true, firstParty: true },
+      select: { active: true, firstParty: true, suspendedAt: true },
     });
-    return client?.active === true && client.firstParty === true;
+    // A suspended client's tokens are no credential here (oauth/client-suspension.ts).
+    return client?.active === true && client.firstParty === true && !client.suspendedAt;
   }
 }
 

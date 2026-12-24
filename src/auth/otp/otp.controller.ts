@@ -24,6 +24,7 @@ import { RequestMfaOtpDto } from './dto/request-mfa-otp.dto';
 import { VerifyMfaOtpDto } from './dto/verify-mfa-otp.dto';
 import { CurrentUserId } from '../decorators/current-user.decorator';
 import { Access } from '../../access/access.decorator';
+import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 
 /**
  * Email/SMS one-time-passcode endpoints.
@@ -68,6 +69,7 @@ export class OtpController {
 
   @Access.public('sign-in: the mailed code is the proof')
   @Post('verify')
+  @SignInDoor('otp')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Verify a login code and start a session' })

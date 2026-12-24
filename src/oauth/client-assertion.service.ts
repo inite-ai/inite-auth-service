@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { assertNotSuspended } from './client-suspension';
 import { OAuthClient } from '@prisma/client';
 import * as jose from 'jose';
 import { PrismaService } from '../prisma/prisma.service';
@@ -78,6 +79,7 @@ export class ClientAssertionService {
   private async loadPrivateKeyJwtClient(clientId: string): Promise<OAuthClient> {
     const client = await this.prisma.oAuthClient.findFirst({ where: { clientId, active: true } });
     if (!client) throw new UnauthorizedException('unknown client');
+    assertNotSuspended(client);
     if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
       throw new UnauthorizedException('client is not registered for private_key_jwt');
     }

@@ -16,7 +16,9 @@ properties we know we have NOT yet bought.
 | Refresh-token rotation + theft detection | ✓ (auto-revoke family; 30 s reuse grace for concurrent refreshes, below) |
 | HMAC'd refresh-token lookup (O(1), no bcrypt scan) | ✓ |
 | PKCE on authorization_code | ✓ (mandatory) |
-| Per-route throttling | ✓ |
+| Per-route throttling | ✓ (counters in Redis: they survive a restart and hold across instances) |
+| A sign-in method refusing many addresses holds callers it has not seen sign in | opt-in (`SIGNIN_MANY_ADDRESSES_ENABLED`; below) |
+| Operator suspension of an OAuth client (kill switch) | ✓ (below) |
 | Per-client throttling on `/oauth/token` | ✓ (token-throttler.guard) |
 | Per-network limits on registration and password sign-in | ✓ (IPv4 /24, IPv6 /64; below) |
 | Disposable e-mail domains refused at sign-up, on e-mail change and as a proven contact | ✓ (below) |
@@ -55,6 +57,73 @@ tighten this with an explicit `@Throttle` (per-IP unless noted):
 
 Password login additionally enforces per-account lockout with exponential
 backoff (1m → 5m → 15m → 1h → 24h) after 5 consecutive failures.
+
+**Where the counters live.** Every limit above, and every throttler guard
+(per address with IPv6 counted per /64, per account, per client and network),
+keeps its count in Redis (`src/common/throttle/redis-throttler.storage.ts`),
+keyed by the guard's SHA-256 of route and caller. A restart does not hand out
+fresh budgets and several instances share one count. The address is always
+the one `client-ip.ts` resolves from trusted hops, never a forwarded header
+as the caller wrote it. A window is counted from its first request.
+
+**One count per sign-in method.** Each method (password, e-mail code,
+sign-in link, passkey, wallet, Telegram Mini App) also counts the distinct
+addresses whose attempts it refused in a sliding window
+(`src/common/throttle/sign-in-pressure.service.ts`). With
+`SIGNIN_MANY_ADDRESSES_ENABLED` on (Admin → Settings → Sign-in protection;
+off by default), a method past `SIGNIN_MANY_ADDRESSES_THRESHOLD` (default 50)
+addresses in `SIGNIN_MANY_ADDRESSES_WINDOW` (default 10m) answers 429
+(`signin_rate_limited`) with `Retry-After` to callers it has not seen sign in
+before, until the count falls. A caller is known by an address, or by the
+`__Host-inite.dev` cookie set while the mode is on, that completed a sign-in
+in the last 30 days; known callers are not held. Off, the count is kept and
+logged (`rate_limit.door_pressure`) and nobody is refused by it. Sign-in by a
+provider redirect (federation, SAML, the Telegram widget) is not counted.
+
+**When Redis does not answer** (`rate_limit.store_unavailable` in the log):
+
+| What | Behaviour |
+|---|---|
+| `@Throttle` limits and throttler guards | counted in the process instead, per instance, as before Redis held them |
+| Sign-in: per-network limit, distinct-accounts-per-address guard, many-addresses mode | fail open: the attempt goes on uncounted |
+| Sign-up: per-network and overall quota | fail closed: no account is created, 503 `signup_unavailable` |
+
+Browser sessions are in Redis too, so a sign-in that needs a session still
+cannot complete while Redis is away; failing open only means the limits are
+not what turns it away.
+
+## Suspending a client
+
+A platform operator can stop one OAuth client for everyone
+(`POST /v1/admin/oauth-clients/suspend`, body `{ clientId, reason }`;
+`/resume` lifts it). It applies to any client: registered by an operator,
+self-registered (RFC 7591) or named by a metadata document.
+
+- While suspended the client is refused wherever a client is named:
+  `/authorize` and the consent endpoints answer `unauthorized_client`; the
+  token endpoint (every grant, refresh included), PAR, introspection and
+  revocation answer `invalid_client` (401).
+- Suspending revokes the client's refresh tokens and withdraws its unspent
+  authorization codes.
+- Access tokens already issued are signed and cannot be recalled: at a
+  resource server that verifies the signature only, they stay valid until
+  they expire (minutes). Where this server answers for them they stop at
+  once: introspection answers `active: false`; `/oauth/userinfo` answers
+  401; this server's own routes no longer take the client's
+  `resource=<issuer>` token as a sign-in; the machine doors (SCIM, partner
+  roles, app and storefront organisations, the machine-operator admin
+  routes) refuse the client's token; a self-registered agent's DID document
+  says `deactivated`.
+- The state is separate from `active` and only an operator writes it. A
+  suspended metadata-document client is not fetched again and its row is not
+  rewritten. A registration that repeats a suspended client's `software_id`,
+  or its name and redirect URIs, is refused (`invalid_client_metadata`).
+  Those marks are the registrant's own words: this stops software that
+  registers again unchanged, not software that renames itself.
+- A suspended client cannot be deleted (the row is what keeps it refused)
+  and is not reaped. Resume first.
+- The operator's DID and the reason are kept on the row and in the audit log
+  (`client.suspended`, `client.resumed`). Resuming gives no token back.
 
 ## Sign-up protection
 

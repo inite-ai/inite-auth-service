@@ -41,10 +41,10 @@ export class PartnerRoleGuard extends JwtAuthGuard implements CanActivate {
     const client = clientId
       ? await this.prisma.oAuthClient.findUnique({
           where: { clientId },
-          select: { clientId: true, active: true, allowedScopes: true },
+          select: { clientId: true, active: true, suspendedAt: true, allowedScopes: true },
         })
       : null;
-    if (!client?.active || !client.allowedScopes.includes(PARTNER_ROLE_SCOPE)) {
+    if (!client?.active || client.suspendedAt || !client.allowedScopes.includes(PARTNER_ROLE_SCOPE)) {
       throw refuse('unauthorized_client', 'This client may not change partner roles');
     }
     req.partnerCaller = { clientId: client.clientId };

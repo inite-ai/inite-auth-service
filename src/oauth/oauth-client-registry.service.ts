@@ -15,6 +15,7 @@ import type { SafeFetchOptions } from '../common/safe-fetch';
 import { SettingsService } from '../common/settings/settings.service';
 import { metadataDocumentPolicy } from './client-metadata-policy';
 import { emitSecurityEvent } from '../security-events/emit';
+import { assertNotSuspended, isSuspended, softwareFingerprint, softwareIdOf, suspendedSameSoftware } from './client-suspension';
 
 /** safeFetch options for client metadata documents (tests inject a resolver). */
 export const CLIENT_METADATA_FETCH_OPTIONS = Symbol('CLIENT_METADATA_FETCH_OPTIONS');
@@ -132,6 +133,9 @@ export class OAuthClientRegistryService {
       }
       throw new UnauthorizedException('Invalid client');
     }
+    // The operator's kill switch (client-suspension.ts), on every path that
+    // names a client: this method is the one door to a client row.
+    assertNotSuspended(client);
 
     if (clientSecret) {
       const matchesCurrent = await bcrypt.compare(clientSecret, client.clientSecretHash);
@@ -158,6 +162,16 @@ export class OAuthClientRegistryService {
     }
 
     return client;
+  }
+
+  /**
+   * Is the client a token names suspended? For introspection (RFC 7662): a
+   * token issued to a suspended client is not active, whoever asks.
+   */
+  async isClientSuspended(clientId: unknown): Promise<boolean> {
+    if (typeof clientId !== 'string' || !clientId) return false;
+    const row = await this.prisma.oAuthClient.findUnique({ where: { clientId }, select: { suspendedAt: true } });
+    return isSuspended(row);
   }
 
   /**
@@ -298,6 +312,8 @@ export class OAuthClientRegistryService {
     const allowedScopes = this.sanitizeScopes(meta.scope);
     const redirectUris = this.sanitizeRedirectUris(meta.redirect_uris, allowedGrants);
     assertDcrDisplayUris(meta);
+    const name = meta.client_name || 'Dynamically Registered Client';
+    const software = await this.softwareIdentity({ softwareId: meta.software_id, name, redirectUris });
     const clientId = 'dcr_' + crypto.randomBytes(16).toString('hex');
     // private_key_jwt clients are confidential but authenticate by key, so
     // they get no usable plaintext secret (keyless like public clients).
@@ -307,8 +323,9 @@ export class OAuthClientRegistryService {
       data: {
         clientId,
         clientSecretHash,
-        name: meta.client_name || 'Dynamically Registered Client',
+        name,
         redirectUris,
+        ...software,
         allowedScopes,
         allowedGrants,
         isPublic,
@@ -328,6 +345,29 @@ export class OAuthClientRegistryService {
       details: { grants: allowedGrants, scopes: allowedScopes, authMethod: method, isPublic },
     });
     return { client, clientSecret };
+  }
+
+  /**
+   * What this registration says about the software it is, kept on the row.
+   * A registration that repeats the identity of a suspended client is
+   * refused: registering again must not be the way around a suspension. Both
+   * marks are the caller's own words, so this stops a client that does not
+   * change them, not one that does.
+   */
+  private async softwareIdentity(input: {
+    softwareId: string | undefined;
+    name: string;
+    redirectUris: string[];
+  }): Promise<{ softwareId: string | null; softwareFingerprint: string }> {
+    const identity = { softwareId: softwareIdOf(input.softwareId), softwareFingerprint: softwareFingerprint(input) };
+    const suspended = await this.prisma.oAuthClient.findFirst({
+      where: suspendedSameSoftware(identity),
+      select: { id: true },
+    });
+    if (suspended) {
+      throw dcrError('invalid_client_metadata', 'registration of this software is suspended on this server');
+    }
+    return identity;
   }
 
   private sanitizeGrants(requested: string[] | undefined, isPublic: boolean): string[] {

@@ -30,6 +30,7 @@ import {
   type RefreshTokenGate,
 } from './refresh-grace';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
+import { RefreshBindingRefused, refreshKey, type RefreshProof } from './refresh-dpop';
 
 /** A stored refresh token with its user, as the refresh grant reads it. */
 type StoredRefreshToken = Prisma.RefreshTokenGetPayload<{ include: { user: true } }>;
@@ -46,6 +47,13 @@ export interface RefreshGrantDeps {
   audit?: OAuthAuditService;
   /** Keeps a rotation's pair encrypted for the grace window; without it the grace is off. */
   fieldCrypto?: FieldCrypto;
+}
+
+/** One refresh request: who asks, and the DPoP proof it came with. */
+export interface RefreshRequest {
+  clientId: string;
+  client?: RefreshBoundClient & LifetimeClient;
+  proof?: RefreshProof;
 }
 
 /** What a replay within the grace window comes to. */
@@ -86,11 +94,8 @@ export class RefreshGrant {
    *   same pair the rotation returned, while that child is still live.
    * - With the client row, held to the authorization_code rule (refresh-bounds.ts).
    */
-  async refresh(
-    refreshTokenValue: string,
-    clientId: string,
-    client?: RefreshBoundClient & LifetimeClient,
-  ): Promise<IssuedTokens> {
+  async refresh(refreshTokenValue: string, request: RefreshRequest): Promise<IssuedTokens> {
+    const { clientId, client } = request;
     const tokenLookup = hashRefreshToken(refreshTokenValue, this.deps.secret());
 
     const matchedToken = await this.deps.prisma.refreshToken.findUnique({
@@ -109,6 +114,10 @@ export class RefreshGrant {
     // Likewise for a disabled account: the kept pair of the reuse grace is
     // not handed out again either.
     if (isAccountDisabled(matchedToken.user)) throw accountDisabledNoGrant();
+
+    // RFC 9449 §5, before the replay path: a kept pair of a bound family is
+    // handed out only to the holder of its key, like any rotation.
+    const dpopJkt = await this.provenKey(matchedToken, request.proof);
 
     if (matchedToken.revoked) return this.replayed(matchedToken, client);
 
@@ -133,7 +142,7 @@ export class RefreshGrant {
     const seal = sealReplay(this.deps.fieldCrypto, graceWindowMs(this.deps.settings));
     try {
       return await this.deps.issue(
-        this.rotationInput(matchedToken, bounds, client),
+        { ...this.rotationInput(matchedToken, bounds, client), dpopJkt },
         claimRotation(matchedToken, seal),
       );
     } catch (e) {
@@ -148,6 +157,25 @@ export class RefreshGrant {
     const outcome = rotated ? await this.graceReuse(rotated, client) : { kind: 'none' as const };
     if (outcome.kind === 'pair') return outcome.tokens;
     throw deadRefreshToken('Refresh token already rotated');
+  }
+
+  /** The DPoP key this refresh carries on; a refused binding is audited (refresh-dpop.ts). */
+  private async provenKey(
+    token: StoredRefreshToken,
+    proof: RefreshProof | undefined,
+  ): Promise<string | undefined> {
+    try {
+      return refreshKey(token, proof);
+    } catch (e) {
+      if (!(e instanceof RefreshBindingRefused)) throw e;
+      await this.auditReuse(token, {
+        event: 'token.failed.dpop_binding',
+        success: false,
+        errorMessage: `dpop:${e.reason}`,
+        metadata: { reason: e.reason },
+      });
+      throw e.response;
+    }
   }
 
   /** The grant a rotated refresh token carries over. */

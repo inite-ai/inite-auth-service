@@ -137,10 +137,11 @@ export class OAuthSessionController {
         // principal as a local JWT verify (org→tenant, sub→user).
         ...(payload.org ? { org: payload.org, org_id: payload.org_id } : {}),
         ...introspectedRoleClaims(payload),
-        // RFC 9449 §6.1: surface the JWK thumbprint so an RS that
-        // happens to call introspect (rare for M2M, but legal) can
-        // also verify sender-constraint.
-        ...(payload.cnf ? { cnf: payload.cnf, token_type: 'DPoP' } : { token_type: 'Bearer' }),
+        // RFC 9449 §6.2 / RFC 8705 §3.2: surface the confirmation so an
+        // introspecting RS can verify the sender constraint. `DPoP` only
+        // for a key-bound token; a certificate-bound one stays `Bearer`.
+        ...(payload.cnf ? { cnf: payload.cnf } : {}),
+        token_type: (payload.cnf as { jkt?: unknown } | undefined)?.jkt ? 'DPoP' : 'Bearer',
       };
     } catch {
       // Not one of our JWTs — maybe a long-lived opaque API key.

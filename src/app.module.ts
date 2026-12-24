@@ -28,6 +28,7 @@ import { SamlModule } from './auth/saml/saml.module';
 import { AuditModule } from './audit/audit.module';
 import { AccountModule } from './account/account.module';
 import { CommonModule } from './common/common.module';
+import { DpopModule } from './oauth/dpop.module';
 import { HealthController } from './common/health.controller';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 
@@ -104,6 +105,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
 
     // Audit (global) — durable OAuth + client lifecycle audit trail
     AuditModule,
+    DpopModule,
     AccountModule,
 
     // Feature Modules

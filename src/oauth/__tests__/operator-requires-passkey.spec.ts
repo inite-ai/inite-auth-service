@@ -267,7 +267,7 @@ describe('the operator claim needs a recent passkey (device flow)', () => {
       { findUserById: jest.fn().mockResolvedValue(operator) } as never,
       { record: jest.fn().mockResolvedValue(undefined) } as never,
       { tokensIssued: { inc: jest.fn() } } as never,
-      undefined as never,
+      { tokenRequestProof: jest.fn().mockResolvedValue({ honoured: true }) } as never,
       {
         pollForApproval: jest
           .fn()

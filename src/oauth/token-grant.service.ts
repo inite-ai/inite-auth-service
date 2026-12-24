@@ -6,7 +6,7 @@ import { OAuthService } from "./oauth.service";
 import { OAuthTokenIssuerService } from "./oauth-token-issuer.service";
 import { OAuthM2mService } from "./oauth-m2m.service";
 import { DeviceFlowService } from "./device-flow.service";
-import { DpopService } from "./dpop.service";
+import { DpopRequestService } from "./dpop-request.service";
 import { MtlsService } from "./mtls.service";
 import { OAuthAuditService } from "../audit/oauth-audit.service";
 import { MetricsService } from "../common/metrics.service";
@@ -37,7 +37,7 @@ export class TokenGrantService {
     private readonly oauthService: OAuthService,
     private readonly audit: OAuthAuditService,
     private readonly metrics: MetricsService,
-    private readonly dpop: DpopService,
+    private readonly dpop: DpopRequestService,
     private readonly deviceFlow: DeviceFlowService,
     private readonly tokenIssuer: OAuthTokenIssuerService,
     private readonly m2m: OAuthM2mService,
@@ -50,7 +50,8 @@ export class TokenGrantService {
   toTokenResponse(tokens: IssuedTokens) {
     return {
       access_token: tokens.accessToken,
-      token_type: 'Bearer',
+      // RFC 9449 §5: `DPoP` tells the client the access token is bound to its key.
+      token_type: tokens.tokenType ?? 'Bearer',
       expires_in: tokens.expiresIn,
       refresh_token: tokens.refreshToken,
       id_token: tokens.idToken,
@@ -58,21 +59,21 @@ export class TokenGrantService {
     };
   }
 
-  async grantAuthorizationCode(
-    body: TokenRequestBody,
-    client: OAuthClient,
-    ctx: AuditCtx,
-  ) {
+  async grantAuthorizationCode(input: GrantWithRequestInput) {
+    const { body, client, ctx } = input;
     const { code, redirect_uri: redirectUri, client_id: clientId, code_verifier: codeVerifier } = body;
     if (!code) throw new BadRequestException('code is required');
     if (!redirectUri) throw new BadRequestException('redirect_uri is required');
     if (!codeVerifier) throw new BadRequestException('code_verifier is required (PKCE)');
+    // Before the code is claimed: a refused proof leaves the code usable.
+    const dpopJkt = await this.newBindingKey(input, 'authorization_code');
 
     const tokens = await this.oauthService.exchangeAuthorizationCode({
       code,
       clientId: clientId as string,
       redirectUri,
       codeVerifier,
+      dpopJkt,
     });
 
     this.metrics.tokensIssued.inc({ grant_type: 'authorization_code' });
@@ -89,16 +90,14 @@ export class TokenGrantService {
     return this.toTokenResponse(tokens);
   }
 
-  async grantRefreshToken(
-    body: TokenRequestBody,
-    client: OAuthClient,
-    ctx: AuditCtx,
-  ) {
+  async grantRefreshToken(input: GrantWithRequestInput) {
+    const { req, body, client, ctx } = input;
     const clientId = body.client_id;
     if (!body.refresh_token) throw new BadRequestException('refresh_token is required');
+    const proof = await this.dpop.tokenRequestProof(req, { client, ctx, grantType: 'refresh_token' });
 
     const tokens = await this.tokenIssuer.refreshAccessToken(
-      body.refresh_token, clientId as string, client,
+      body.refresh_token, clientId as string, client, proof,
     );
 
     this.metrics.tokensIssued.inc({ grant_type: 'refresh_token' });
@@ -120,6 +119,7 @@ export class TokenGrantService {
     const clientId = body.client_id;
     const deviceCode = (req.body as { device_code?: string }).device_code;
     if (!deviceCode) throw new BadRequestException('device_code is required');
+    const dpopJkt = await this.newBindingKey(input, DeviceFlowService.GRANT_TYPE);
 
     const approved = await this.deviceFlow.pollForApproval({
       deviceCode,
@@ -142,6 +142,7 @@ export class TokenGrantService {
       ...(approved.passkeyAuthAt
         ? { authnContext: { amr: [PASSKEY_AMR], passkeyAt: approved.passkeyAuthAt } }
         : {}),
+      dpopJkt,
     });
 
     this.metrics.tokensIssued.inc({ grant_type: 'device_code' });
@@ -159,53 +160,21 @@ export class TokenGrantService {
   }
 
   /**
-   * RFC 9449 — a `DPoP` proof header opts the caller into sender-constrained
-   * tokens. Returns the SHA-256(jwk) thumbprint to bind into `cnf.jkt`, or
-   * undefined when no proof is presented.
+   * RFC 9449 §5 — the key newly issued tokens are bound to: the one a valid
+   * `DPoP` proof on this request proves, while DPOP_ENABLED honours it.
    */
-  /** Reconstruct the full request URL (no query) for DPoP htu binding. */
-  private buildRequestUrl(req: Request): string {
-    const proto = (req.headers['x-forwarded-proto'] as string | undefined)
-      ?? req.protocol
-      ?? 'https';
-    const host = req.headers.host ?? '';
-    const path = req.path ?? req.url?.split('?')[0] ?? '';
-    return `${proto}://${host}${path}`;
-  }
-
-  private async resolveDpopJkt(
-    req: Request,
-    client: OAuthClient,
-    ctx: AuditCtx,
+  private async newBindingKey(
+    input: GrantWithRequestInput,
+    grantType: string,
   ): Promise<string | undefined> {
-    const dpopHeader = (req.headers['dpop'] as string | undefined) ?? null;
-    if (!dpopHeader) return undefined;
-
-    const fullUrl = this.buildRequestUrl(req);
-    try {
-      const result = await this.dpop.validate(dpopHeader, 'POST', fullUrl);
-      return result.jkt;
-    } catch (e: unknown) {
-      this.metrics.tokenFailures.inc({
-        grant_type: 'client_credentials',
-        reason: 'dpop_invalid',
-      });
-      await this.audit.record({
-        event: 'token.failed.dpop_invalid',
-        clientId: client.clientId,
-        sub: client.companyId ?? client.clientId,
-        ip: ctx.ip,
-        userAgent: ctx.userAgent,
-        success: false,
-        errorMessage: e instanceof Error ? e.message : 'unknown',
-      });
-      throw e;
-    }
+    const { req, client, ctx } = input;
+    const proof = await this.dpop.tokenRequestProof(req, { client, ctx, grantType });
+    return proof.honoured ? proof.jkt : undefined;
   }
 
   async grantClientCredentials(input: GrantWithRequestInput) {
     const { req, body, client, ctx } = input;
-    const dpopJkt = await this.resolveDpopJkt(req, client, ctx);
+    const dpopJkt = await this.newBindingKey(input, 'client_credentials');
     // RFC 8705 §3 — bind the presented client certificate's x5t#S256 thumbprint
     // into cnf so resource servers can enforce sender-constraint.
     const certThumbprint = this.mtls.resolveCertThumbprint(req, client);

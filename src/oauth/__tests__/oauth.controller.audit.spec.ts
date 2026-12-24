@@ -10,7 +10,7 @@ import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { OAuthM2mService } from '../oauth-m2m.service';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { MetricsService } from '../../common/metrics.service';
-import { DpopService } from '../dpop.service';
+import { DpopRequestService } from '../dpop-request.service';
 import { MtlsService } from '../mtls.service';
 import { DeviceFlowService } from '../device-flow.service';
 
@@ -66,7 +66,9 @@ describe('TokenController /oauth/token — audit log writes', () => {
       issueClientCredentialsToken: jest.fn(),
     };
     const metrics = mockMetrics() as unknown as MetricsService;
-    const dpop = { validate: jest.fn() } as unknown as DpopService;
+    const dpop = {
+      tokenRequestProof: jest.fn().mockResolvedValue({ honoured: true }),
+    } as unknown as DpopRequestService;
     const deviceFlow = {
       issue: jest.fn(),
       findByUserCode: jest.fn(),

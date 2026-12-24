@@ -1,4 +1,5 @@
 import { metadataDocumentsEnabled } from '../oauth/client-metadata-policy';
+import { DPOP_SIGNING_ALGS } from '../oauth/dpop.service';
 import { Controller, Get, Header, HttpStatus, HttpException, NotFoundException, Req, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
@@ -152,6 +153,8 @@ export class HealthController {
       authorization_servers: [issuer],
       scopes_supported: supportedScopes(),
       bearer_methods_supported: ['header'],
+      // RFC 9728 §2: this resource also takes `Authorization: DPoP`.
+      dpop_signing_alg_values_supported: [...DPOP_SIGNING_ALGS],
       resource_documentation: `${issuer}/docs`,
     };
   }
@@ -280,9 +283,11 @@ export class HealthController {
       // /oauth/logout.
       backchannel_logout_supported: true,
       backchannel_logout_session_supported: true,
-      // RFC 9449. Listing the algorithms our DPoP verifier accepts
-      // tells SDK authors which key types to mint for M2M clients.
-      dpop_signing_alg_values_supported: ['ES256', 'ES384', 'ES512', 'EdDSA'],
+      // RFC 9449 §5.1: the algorithms a DPoP proof may be signed with,
+      // advertised while proofs are honoured (DPOP_ENABLED).
+      ...(this.settings.flag('DPOP_ENABLED')
+        ? { dpop_signing_alg_values_supported: [...DPOP_SIGNING_ALGS] }
+        : {}),
       ...rar,
       ...mtls,
     };

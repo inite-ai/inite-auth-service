@@ -22,12 +22,15 @@ import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
 import { refuseCodeFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
+import type { IssuedTokens } from './token-support';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
   clientId: string;
   redirectUri: string;
   codeVerifier?: string;
+  /** RFC 9449: thumbprint of the DPoP key proven on the token request. */
+  dpopJkt?: string;
 }
 
 /** Stateless; used to check a session's assurance where no request is at hand. */
@@ -190,13 +193,7 @@ export class OAuthService {
    */
   async exchangeAuthorizationCode(
     input: ExchangeAuthorizationCodeInput,
-  ): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    idToken: string;
-    expiresIn: number;
-    scope: string;
-  }> {
+  ): Promise<IssuedTokens> {
     const { code, clientId, redirectUri, codeVerifier } = input;
     const claim = await this.prisma.authorizationCode.updateMany({
       where: {
@@ -260,6 +257,8 @@ export class OAuthService {
       // RFC 9396: forward the grant captured on the code into the token.
       authorizationDetails:
         (authCode.authorizationDetails as AuthorizationDetail[] | null) ?? undefined,
+      // RFC 9449: the key proven on this token request, if any.
+      dpopJkt: input.dpopJkt,
     });
 
     // Best-effort: if this is the first successful token exchange

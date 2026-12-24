@@ -165,6 +165,50 @@ Two runtime settings (Admin → Settings → Security features):
   refused as `client_id`, subdomains included. Applies to the next request,
   also for a client whose document is still cached.
 
+## Sender-constrained tokens (DPoP)
+
+RFC 9449. A client that sends a `DPoP` proof with a token request
+(`authorization_code`, `refresh_token`, device code, `client_credentials`)
+gets an access token bound to its key (`cnf.jkt`, `token_type: DPoP`). For
+a public client the refresh token is bound to the same key, and so is every
+token it rotates into: it is redeemed only with a proof from that key (no
+proof: `invalid_dpop_proof`; another key: `invalid_grant`; neither revokes
+the family). RFC 9700 §2.2.2 asks that a public client's refresh tokens be
+sender-constrained or rotated; with a proof they are both. A family that
+started without a key becomes bound at the first refresh that proves one. A
+confidential client's refresh token is not bound (it authenticates
+instead); its access token is, when it sends a proof.
+
+A proof is checked as RFC 9449 §4.3 lists: one header, `typ: dpop+jwt`,
+ES256/ES384/ES512/EdDSA, an embedded public key with no private parts,
+`htm`, `htu` (the request path under `OIDC_ISSUER`, `JWT_ISSUER` or
+`MTLS_ISSUER`; the request's own `Host` is not trusted in production),
+`iat` within 60 seconds, and a `jti` used once per key and URL (Redis).
+
+Auth's own endpoints (`/v1/oauth/userinfo` and every route behind the JWT
+guards) take `Authorization: DPoP <token>` with a proof that also carries
+`ath`, the hash of the token. A bound token sent as `Bearer` is refused
+with 401, and so is the `DPoP` scheme with a token that is not bound.
+`/oauth/introspect` returns `cnf` and `token_type: DPoP` for a bound token.
+
+Two runtime settings (Admin → Settings → Security features):
+
+- `DPOP_ENABLED`, on by default. Off: a proof no longer binds new tokens
+  and discovery stops advertising `dpop_signing_alg_values_supported`.
+  Tokens that are already bound stay bound: a bound refresh token still
+  needs its key, a bound access token still needs a proof here.
+- `DPOP_REQUIRED_FOR_PUBLIC_CLIENTS`, off by default. On: a public client
+  (`inite-cli`, a self-registered or metadata-document client) gets no
+  token without a proof. Turn it on once every such client sends proofs and
+  every resource server they call verifies them; until then it locks out
+  clients that have not been updated, including their existing sign-ins.
+
+Refused proofs are audited as `token.failed.dpop_invalid`,
+`token.failed.dpop_binding` (a bound refresh token without its key) and
+`resource.failed.dpop` (Auth's own endpoints), each with a reason code
+(`replayed`, `htu`, `htm`, `iat`, `key_mismatch`, `bearer_downgrade`, …).
+The proof and the token are never logged.
+
 ## Product scopes need an organisation
 
 A client's `allowedScopes` says what the client may ask for, not who is
@@ -282,23 +326,22 @@ Items below are tracked but not blocked. Open an issue or pull
 request when one becomes pressing — the rationale is captured here
 so future operators don't re-derive it.
 
-### 1. DPoP / sender-constrained tokens (RFC 9449)
+### 1. DPoP is not yet enforced by every resource server
 
-**Status:** Not implemented.
-**Risk:** A leaked bearer JWT is usable until expiry by anyone who
-intercepts it (TLS termination logs, MITM proxies, browser
-extensions, etc.). DPoP binds the token to a client-held key via a
-`cnf` claim; the holder must sign each request with that key.
-**Why deferred:** Heavy lift on both sides — auth-service must
-validate DPoP-proof headers, every downstream service (brain,
-inbox, …) must enforce the binding. A short JWT TTL plus audience
-binding bounds the damage today. The user access-token TTL is
-configurable (`JWT_ACCESS_TOKEN_EXPIRY`, Admin → Settings → Tokens):
-10 minutes by default. INITE's own deployment will run 1 hour once the
-refresh reuse grace has shipped (#287); a leaked user bearer token is
-then usable for up to an hour. `expires_in` reports the configured TTL.
-**Trigger to ship:** when we onboard a tenant where bearer-token
-theft would breach fiduciary / health-data regulations.
+**Status:** Auth issues and verifies sender-constrained tokens (see
+"Sender-constrained tokens" above); the resource servers behind it adopt
+the check one by one.
+**Risk:** A resource server that does not know DPoP accepts a bound access
+token as a bearer token (RFC 9449 §7.2), so a leaked access token is usable
+there until it expires. The refresh token of a public client is protected
+regardless: it is redeemed at Auth, which always asks for the key. The user
+access-token TTL is configurable (`JWT_ACCESS_TOKEN_EXPIRY`, Admin →
+Settings → Tokens): 10 minutes by default. `expires_in` reports the
+configured TTL.
+**Not implemented:** server-provided nonces (`DPoP-Nonce`, RFC 9449 §8/§9);
+binding the authorization code to a key (`dpop_jkt`, §10); the per-client
+`dpop_bound_access_tokens` registration flag (§5.2); a proof on token
+exchange (RFC 8693) and on the demo grant, which issue bearer tokens.
 
 ### 2. Token revocation cache for M2M JWTs
 

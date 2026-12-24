@@ -14,6 +14,9 @@ import { IdentityController } from '../../identity/identity.controller';
 import { PasskeyController } from '../passkey.controller';
 import { isResourceAllowed } from '../../oauth/resource-registry';
 
+/** A request under the Bearer scheme, as the strategy receives it. */
+const BEARER = { headers: { authorization: 'Bearer t' } } as never;
+
 /**
  * Every token is signed with the one key and issuer, so the
  * verifier must read what a token was made FOR. The property guarded here:
@@ -67,7 +70,7 @@ describe('the first-party token says what it is for', () => {
 
 describe('JwtStrategy tells the tokens apart', () => {
   it('Auth’s own token is a session principal', async () => {
-    await expect(strategy().validate(session)).resolves.toMatchObject({ kind: 'user', tokenUse: 'session' });
+    await expect(strategy().validate(BEARER, session)).resolves.toMatchObject({ kind: 'user', tokenUse: 'session' });
   });
 
   it.each([
@@ -75,7 +78,7 @@ describe('JwtStrategy tells the tokens apart', () => {
     ['carrying a client_id', { ...session, client_id: 'inite-rent' }],
     ['with an unknown token_use', { ...session, token_use: 'access' }],
   ])('a token marked session but %s: 401', async (_w, claims) => {
-    await expect(strategy().validate(claims)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy().validate(BEARER, claims)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it.each([
@@ -86,7 +89,7 @@ describe('JwtStrategy tells the tokens apart', () => {
     ['a deactivated first-party client naming this issuer', access('retired-app', ISSUER)],
     ['an agent acting for the person (act)', { ...access('inite-rent', ISSUER), act: { sub: 'did:agent' } }],
   ])('an access token issued to %s is an access token, not for this server', async (_w, claims) => {
-    await expect(strategy().validate(claims)).resolves.toMatchObject({
+    await expect(strategy().validate(BEARER, claims)).resolves.toMatchObject({
       kind: 'user',
       tokenUse: 'access',
       authResource: false,
@@ -94,7 +97,7 @@ describe('JwtStrategy tells the tokens apart', () => {
   });
 
   it('an access token a first-party client asked for with resource=<issuer> is marked so', async () => {
-    await expect(strategy().validate(access('inite-rent', ['inite-rent', ISSUER]))).resolves.toMatchObject({
+    await expect(strategy().validate(BEARER, access('inite-rent', ['inite-rent', ISSUER]))).resolves.toMatchObject({
       tokenUse: 'access',
       authResource: true,
     });
@@ -106,12 +109,12 @@ describe('JwtStrategy tells the tokens apart', () => {
     ['an exchanged token', { sub: operator.did, client_id: 'bff', act: { sub: 'bff' }, token_use: 'exchange', scope: 'admin' }],
     ['an unmarked token with a client and no person', { sub: 'svc', client_id: 'svc', scope: 'admin' }],
   ])('%s is no credential here: 401, not a machine', async (_w, claims) => {
-    await expect(strategy().validate(claims as never)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy().validate(BEARER, claims as never)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('a client_credentials token is a machine by its mark, and names its client, not its audience', async () => {
     await expect(
-      strategy().validate({ sub: 'co_1', client_id: 'svc', aud: 'brain', token_use: 'client', scope: 'brain:read' }),
+      strategy().validate(BEARER, { sub: 'co_1', client_id: 'svc', aud: 'brain', token_use: 'client', scope: 'brain:read' }),
     ).resolves.toMatchObject({ kind: 'machine', clientId: 'svc', delegated: false });
   });
 });
@@ -137,15 +140,15 @@ describe('tokens signed before the upgrade', () => {
   it('an unmarked first-party token passes inside the grace and not without it', async () => {
     const legacy = { sub: operator.did, userId: 'u1', iat: now - 60 };
     const since = new Date().toISOString();
-    await expect(strategy(since).validate(legacy)).resolves.toMatchObject({ tokenUse: 'session' });
-    await expect(strategy().validate(legacy)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy(since).validate(BEARER, legacy)).resolves.toMatchObject({ tokenUse: 'session' });
+    await expect(strategy().validate(BEARER, legacy)).rejects.toBeInstanceOf(UnauthorizedException);
     const longAgo = new Date(Date.now() - 3 * 3600_000).toISOString();
-    await expect(strategy(longAgo).validate(legacy)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy(longAgo).validate(BEARER, legacy)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('the grace never covers an access token: it has an audience and a client', async () => {
     const since = new Date().toISOString();
-    await expect(strategy(since).validate(access('inite-rent', 'inite-rent'))).resolves.toMatchObject({
+    await expect(strategy(since).validate(BEARER, access('inite-rent', 'inite-rent'))).resolves.toMatchObject({
       tokenUse: 'access',
     });
   });

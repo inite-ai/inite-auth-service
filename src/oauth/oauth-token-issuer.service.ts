@@ -34,6 +34,8 @@ import {
 } from './refresh-grace';
 import { FieldCrypto } from '../common/field-crypto';
 import { RefreshGrant } from './refresh-grant';
+import { boundRefreshKey, type RefreshProof } from './refresh-dpop';
+import { accessTokenClaims } from './access-token-claims';
 import { refreshTokenLife, type LifetimeClient } from './refresh-lifetime';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
@@ -77,6 +79,12 @@ export interface GenerateTokensInput {
    * leaves it out and the family starts now.
    */
   family?: { startedAt: Date; endsAt: Date };
+  /**
+   * RFC 9449: thumbprint of the DPoP key proven on this token request. The
+   * access token carries it as `cnf.jkt`; a public client's refresh token is
+   * bound to it as well (§5), a confidential client's is not.
+   */
+  dpopJkt?: string;
 }
 
 /** The id_token's input: identity claims resolved before signing (telegram-claim.ts). */
@@ -179,6 +187,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       // The access token's real lifetime, so a client refreshes when it must.
       expiresIn: sctx.accessTokenTtl,
       scope: input.scope,
+      ...(input.dpopJkt ? { tokenType: 'DPoP' as const } : {}),
     };
     await this.persistRefreshToken(input, issued, gate);
     return issued;
@@ -189,43 +198,13 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     sctx: SigningContext,
     orgCtx: OrgContext,
   ): string {
-    const { user, clientId, scope } = input;
-    return this.jwtService.sign(
-      {
-        sub: user.did,
-        // RFC 9068 §2.2 — the client the token was issued to. Resource
-        // servers use it for agent attribution when no act claim exists
-        // (device-flow MCP clients call them directly, no exchange).
-        client_id: clientId,
-        userId: user.id,
-        email: user.email,
-        email_verified: user.emailVerified,
-        name: user.name,
-        picture: user.avatarUrl,
-        roles: orgCtx.roles,
-        ...platformRoleClaim(user),
-        // With it under the passkey rule: how and when, for resource servers.
-        ...sctx.operatorProof,
-        ...orgClaims(orgCtx),
-        // Per-client vertical claims (policy/packs) — allow-listed keys
-        // only, so they can never shadow the registered claims above.
-        ...(orgCtx.customClaims ?? {}),
-        // RFC 8693 §4.1: the agent acting for the person, when it is one.
-        ...(orgCtx.act ? { act: orgCtx.act } : {}),
-        // RFC 9396: echo the granted authorization_details into the access token.
-        ...(input.authorizationDetails?.length
-          ? { authorization_details: input.authorizationDetails }
-          : {}),
-        scope,
-      },
-      {
-        expiresIn: sctx.accessTokenTtl,
-        // RFC 8707: bind the access-token audience to the requested
-        // resource when present; otherwise default to the clientId.
-        audience: input.audience ?? clientId,
-        issuer: sctx.issuer,
-      },
-    );
+    return this.jwtService.sign(accessTokenClaims(input, sctx, orgCtx), {
+      expiresIn: sctx.accessTokenTtl,
+      // RFC 8707: bind the access-token audience to the requested
+      // resource when present; otherwise default to the clientId.
+      audience: input.audience ?? input.clientId,
+      issuer: sctx.issuer,
+    });
   }
 
   private buildIdToken(
@@ -347,7 +326,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // (and survive a client delete).
     const clientRow = await this.prisma.oAuthClient.findUnique({
       where: { clientId },
-      select: { companyId: true, customerLane: true },
+      select: { companyId: true, customerLane: true, isPublic: true },
     });
 
     const data: Prisma.RefreshTokenUncheckedCreateInput = {
@@ -364,6 +343,8 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       lastUsedAt: new Date(),
       // RFC 8707: persist the bound resource so rotation keeps the audience.
       resource: input.audience ?? null,
+      // RFC 9449 §5: a public client's refresh token is bound to its key.
+      dpopJkt: boundRefreshKey(clientRow, input.dpopJkt),
       // RFC 9396: persist the grant so rotation re-emits the same details.
       authorizationDetails: input.authorizationDetails?.length
         ? (input.authorizationDetails as unknown as Prisma.InputJsonValue)
@@ -387,12 +368,14 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * Refresh access token using refresh token: rotation, theft detection and
    * the reuse grace (refresh-grant.ts).
    */
+  // eslint-disable-next-line max-params -- the established (token, clientId, client) call shape, plus the request's proof
   async refreshAccessToken(
     refreshTokenValue: string,
     clientId: string,
     client?: RefreshBoundClient & LifetimeClient,
+    proof?: RefreshProof,
   ): Promise<IssuedTokens> {
-    return this.refreshGrant.refresh(refreshTokenValue, clientId, client);
+    return this.refreshGrant.refresh(refreshTokenValue, { clientId, client, proof });
   }
 
   /**

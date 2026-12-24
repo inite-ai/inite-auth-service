@@ -70,6 +70,8 @@ const NOT_ABOUT_THE_CALLER = new Set([
   'IpFloodGuard',
   'LoginEmailThrottlerGuard',
   'LoginSubnetGuard',
+  // Asks how recent the sign-in is, after another guard said whose it is.
+  'RecentAuthGuard',
   'SamlEnabledGuard',
   'SignInDoorGuard',
   'TokenEndpointThrottlerGuard',

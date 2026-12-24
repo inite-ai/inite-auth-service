@@ -1,4 +1,6 @@
-import axios from 'axios'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { authStorage } from './authStorage'
+import { isReauthRequired, requestReauth } from './reauth'
 
 // Backend mounted everything app-level under /v1 (URI versioning).
 // Spec-pinned endpoints (.well-known/*, /health, /ready, /metrics)
@@ -14,7 +16,23 @@ const api = axios.create({
   withCredentials: true, // CRITICAL: Send and receive cookies for SSO
 })
 
+type Retried = InternalAxiosRequestConfig & { reauthRetried?: boolean }
+
+// A change to credentials needs a recent sign-in. When the server says so,
+// ask the person to confirm (components/ReauthPrompt.tsx) and repeat the
+// request once; the caller sees only the final answer.
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const config = error.config as Retried | undefined
+  if (!config || config.reauthRetried) throw error
+  if (!isReauthRequired(error.response?.status, error.response?.data)) throw error
+  if (!(await requestReauth())) throw error
+  config.reauthRetried = true
+  // A passkey confirmation hands out a new token; a request that carried one takes it.
+  const token = authStorage.getValidToken()
+  if (token && config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return api.request(config)
+})
+
 export default api
-
-
-

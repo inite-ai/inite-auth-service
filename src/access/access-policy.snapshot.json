@@ -61,13 +61,13 @@
   },
   "DELETE /v1/auth/session": {
     "handler": "SessionController.revokeAllSessions",
-    "access": "person audience=auth-resource",
-    "guards": "person audience=auth-resource"
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
   },
   "DELETE /v1/auth/session/:sessionId": {
     "handler": "SessionController.revokeSession",
-    "access": "person audience=auth-resource",
-    "guards": "person audience=auth-resource"
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
   },
   "DELETE /v1/oauth/consents/:clientId": {
     "handler": "OAuthSessionController.revokeConsent",
@@ -866,8 +866,8 @@
   },
   "PUT /v1/auth/identity/profile": {
     "handler": "IdentityController.updateProfile",
-    "access": "person audience=auth-resource",
-    "guards": "person audience=auth-resource"
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
   },
   "PUT /v1/customer-lane/orgs/:slug": {
     "handler": "StorefrontOrgsController.upsert",

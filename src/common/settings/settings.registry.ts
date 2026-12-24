@@ -13,6 +13,7 @@ import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { MAIL_SETTINGS } from './mail-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
 import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
+import { SENSITIVE_ACTION_SETTINGS } from './sensitive-action-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
@@ -201,6 +202,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...CLIENT_REGISTRATION_SETTINGS,
   ...DPOP_SETTINGS,
   ...SECURITY_EVENTS_SETTINGS,
+  ...SENSITIVE_ACTION_SETTINGS,
   {
     key: 'JWT_M2M_ACCESS_TOKEN_EXPIRY',
     type: 'duration',

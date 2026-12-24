@@ -47,6 +47,14 @@ export class Visitor {
     return this.cookies.has('inite.sid');
   }
 
+  /** The id of the browser session, read from the signed cookie (`s:<id>.<signature>`). */
+  sessionId(): string | null {
+    const cookie = this.cookies.get('__Host-inite.sid') ?? this.cookies.get('inite.sid');
+    if (!cookie) return null;
+    const value = decodeURIComponent(cookie);
+    return value.startsWith('s:') ? value.slice(2, value.lastIndexOf('.')) : null;
+  }
+
   private async send(method: string, path: string, call: Call): Promise<Reply> {
     const url = new URL(path, baseUrl());
     for (const [k, v] of Object.entries(call.query ?? {})) {

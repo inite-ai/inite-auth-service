@@ -42,12 +42,15 @@ import { DemoGrantThrottlerGuard } from './demo-grant-throttler.guard';
 
 import { OAuthConsentController } from './oauth-consent.controller';
 import { ConsentTicketService } from './consent-ticket.service';
+import { OAuthDeviceApprovalController } from './oauth-device-approval.controller';
+import { DeviceApprovalTicketService } from './device-approval-ticket.service';
 import { DeviceRequestGuard } from './device-request-guard.service';
 @Module({
   imports: [IdentityModule, EmailModule, forwardRef(() => AuthModule)],
   providers: [
     OAuthService,
     ConsentTicketService,
+    DeviceApprovalTicketService,
     DeviceRequestGuard,
     CustomerLaneService,
     OAuthClientRegistryService,
@@ -86,6 +89,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     OAuthRequestController,
     OAuthSessionController,
     OAuthConsentController,
+    OAuthDeviceApprovalController,
     TokenController,
     OAuthRegisterController,
   ],

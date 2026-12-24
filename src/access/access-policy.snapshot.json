@@ -389,11 +389,6 @@
     "access": "public: what the consent screen shows about a client",
     "guards": "none"
   },
-  "GET /v1/oauth/consent-check": {
-    "handler": "OAuthSessionController.consentCheck",
-    "access": "session",
-    "guards": "session"
-  },
   "GET /v1/oauth/consents": {
     "handler": "OAuthSessionController.listConsents",
     "access": "session",
@@ -744,18 +739,18 @@
     "access": "session",
     "guards": "session"
   },
-  "POST /v1/oauth/create-code": {
-    "handler": "OAuthSessionController.createCode",
-    "access": "session",
-    "guards": "session"
-  },
   "POST /v1/oauth/device_authorization": {
     "handler": "OAuthRequestController.deviceAuthorization",
     "access": "client-auth: RFC 8628: the device names its client; a public client has no secret",
     "guards": "none"
   },
   "POST /v1/oauth/device/approve": {
-    "handler": "OAuthRequestController.deviceApprove",
+    "handler": "OAuthDeviceApprovalController.approve",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/oauth/device/request": {
+    "handler": "OAuthDeviceApprovalController.request",
     "access": "session",
     "guards": "session"
   },

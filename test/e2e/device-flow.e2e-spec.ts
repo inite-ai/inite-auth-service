@@ -36,6 +36,13 @@ describe('device authorization grant', () => {
       form: { grant_type: DEVICE_GRANT, client_id: clientId, device_code: deviceCode },
     });
 
+  /** The device page: the code is put to the server, which answers with what to show and a ticket. */
+  const shownTo = (person: Visitor, userCode: unknown): Promise<Reply> =>
+    person.post('/v1/oauth/device/request', { json: { user_code: userCode } });
+
+  const answer = (person: Visitor, ticket: unknown, decision: 'approve' | 'deny'): Promise<Reply> =>
+    person.post('/v1/oauth/device/approve', { json: { ticket, decision } });
+
   it('issues tokens to the device once a signed-in person approves its code', async () => {
     const device = new Visitor();
     const started = await start(device);
@@ -44,14 +51,14 @@ describe('device authorization grant', () => {
 
     const person = new Visitor();
     const who = await signedInPerson(person);
-    const shown = await person.get('/v1/oauth/device', {
-      query: { user_code: started.body.user_code },
-    });
+    const shown = await shownTo(person, started.body.user_code);
+    expect(shown.status).toBe(200);
     expect(shown.body.client_id).toBe(clientId);
+    expect(shown.body.client_name).toBe('E2E device');
+    expect(shown.body.scope).toBe('openid profile');
+    expect(shown.body.user_code).toBe(started.body.user_code);
     expect(shown.body.status).toBe('pending');
-    const approved = await person.post('/v1/oauth/device/approve', {
-      json: { user_code: started.body.user_code, decision: 'approve' },
-    });
+    const approved = await answer(person, shown.body.ticket, 'approve');
     expect(approved.body.status).toBe('approved');
 
     const res = await poll(device, started.body.device_code as string);
@@ -82,10 +89,9 @@ describe('device authorization grant', () => {
     const person = new Visitor();
     await signedInPerson(person);
 
-    const wrong = await person.post('/v1/oauth/device/approve', {
-      json: { user_code: 'ZZZZ-ZZZZ', decision: 'approve' },
-    });
-    expect(wrong.status).toBeGreaterThanOrEqual(400);
+    const wrong = await shownTo(person, 'ZZZZ-ZZZZ');
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.ticket).toBeUndefined();
     const lookup = await person.get('/v1/oauth/device', { query: { user_code: 'ZZZZ-ZZZZ' } });
     expect(lookup.status).toBe(400);
 
@@ -95,10 +101,56 @@ describe('device authorization grant', () => {
 
   it('needs a signed-in person to approve', async () => {
     const started = await start(new Visitor());
-    const res = await new Visitor().post('/v1/oauth/device/approve', {
+    const res = await shownTo(new Visitor(), started.body.user_code);
+    expect(res.status).toBe(401);
+  });
+
+  it('is not approved with a bearer token and no browser session', async () => {
+    const device = new Visitor();
+    const started = await start(device);
+    const person = new Visitor();
+    const who = await signedInPerson(person);
+
+    // The token alone, from a client that holds no session cookie.
+    const tokenOnly = new Visitor();
+    const asked = await tokenOnly.post('/v1/oauth/device/request', {
+      bearer: who.accessToken,
+      json: { user_code: started.body.user_code },
+    });
+    expect(asked.status).toBe(401);
+    expect(asked.body.ticket).toBeUndefined();
+
+    // Nor does it answer a ticket the browser was given, or a bare user code.
+    const shown = await shownTo(person, started.body.user_code);
+    const stolen = await tokenOnly.post('/v1/oauth/device/approve', {
+      bearer: who.accessToken,
+      json: { ticket: shown.body.ticket, decision: 'approve' },
+    });
+    expect(stolen.status).toBe(401);
+    const bare = await person.post('/v1/oauth/device/approve', {
       json: { user_code: started.body.user_code, decision: 'approve' },
     });
-    expect(res.status).toBe(401);
+    expect(bare.status).toBe(400);
+
+    const res = await poll(device, started.body.device_code as string);
+    expect(res.body.error).toBe('authorization_pending');
+  });
+
+  it('is not approved with a ticket another signed-in browser was given', async () => {
+    const device = new Visitor();
+    const started = await start(device);
+    const person = new Visitor();
+    await signedInPerson(person);
+    const other = new Visitor();
+    await signedInPerson(other);
+
+    const shown = await shownTo(person, started.body.user_code);
+    const res = await answer(other, shown.body.ticket, 'approve');
+    expect(res.status).toBe(400);
+    // Spent by the attempt.
+    expect((await answer(person, shown.body.ticket, 'approve')).status).toBe(400);
+    const polled = await poll(device, started.body.device_code as string);
+    expect(polled.body.error).toBe('authorization_pending');
   });
 
   it('is not approved by an account whose e-mail is not verified', async () => {
@@ -107,9 +159,8 @@ describe('device authorization grant', () => {
     const person = new Visitor();
     await login(person, await register(person));
 
-    const res = await person.post('/v1/oauth/device/approve', {
-      json: { user_code: started.body.user_code, decision: 'approve' },
-    });
+    const shown = await shownTo(person, started.body.user_code);
+    const res = await answer(person, shown.body.ticket, 'approve');
     expect(res.status).toBe(403);
     const polled = await poll(device, started.body.device_code as string);
     expect(polled.body.error).toBe('authorization_pending');
@@ -120,9 +171,8 @@ describe('device authorization grant', () => {
     const started = await start(device);
     const person = new Visitor();
     await signedInPerson(person);
-    await person.post('/v1/oauth/device/approve', {
-      json: { user_code: started.body.user_code, decision: 'deny' },
-    });
+    const shown = await shownTo(person, started.body.user_code);
+    await answer(person, shown.body.ticket, 'deny');
     const res = await poll(device, started.body.device_code as string);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('access_denied');

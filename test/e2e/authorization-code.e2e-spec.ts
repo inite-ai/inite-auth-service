@@ -222,6 +222,17 @@ describe('/authorize', () => {
     }
   });
 
+  it('has no route beside the consent endpoints that turns a session into a code', async () => {
+    const proof = pkce();
+    const code = await visitor.post('/v1/oauth/create-code', {
+      json: { clientId, redirectUri: REDIRECT_URI, codeChallenge: proof.challenge },
+    });
+    expect(code.status).toBe(404);
+    expect(code.body.code).toBeUndefined();
+    const check = await visitor.get('/v1/oauth/consent-check', { query: { client_id: clientId } });
+    expect(check.status).toBe(404);
+  });
+
   it('sends a visitor with no session to the login screen, not to the client', async () => {
     const res = await new Visitor().get('/v1/oauth/authorize', {
       query: authorizeQuery(clientId, pkce()),

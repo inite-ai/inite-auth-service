@@ -48,6 +48,7 @@ tighten this with an explicit `@Throttle` (per-IP unless noted):
 | `POST /v1/oauth/token` | per-client (token-throttler.guard) + per-client_id guard |
 | `POST /v1/oauth/par` | 60 / min |
 | `POST /v1/oauth/device_authorization` | 30 / min |
+| `POST /v1/oauth/device/request` | 20 / min |
 | `POST /v1/oauth/device/approve` | 10 / min |
 | `POST /v1/auth/otp/request` · `mfa/request` | 5 / min (+ email throttler guard) |
 | `POST /v1/auth/otp/verify` · `mfa/verify` | 10 / min |
@@ -188,10 +189,14 @@ device grant included) cannot be authenticated, so anyone can present its
 `client_id` (RFC 9700 §2.1); "first-party" on its row does not say who is
 asking. A request through one for anything beyond `openid profile email
 offline_access` shows the consent screen (`/v1/oauth/consent/request`;
-`create-code` and `prompt=none` answer `consent_required`), and the approval
+`prompt=none` answers `consent_required`), and the approval
 is remembered per person and client like any other: the same scopes are not
 asked again, a wider set is. The device page always lists the scopes being
-approved. `PUBLIC_CLIENT_CONSENT_REQUIRED` (Admin → Settings → Tokens, on by
+approved: it puts the user code to `POST /v1/oauth/device/request`, which
+answers with the application, the scopes, the code and a single-use ticket
+bound to the browser session, and `POST /v1/oauth/device/approve` takes that
+ticket and the answer (RFC 8628 §3.3, §5.4). Both need the browser session,
+like the consent endpoints; a bearer token alone approves no device. `PUBLIC_CLIENT_CONSENT_REQUIRED` (Admin → Settings → Tokens, on by
 default) turns the rule off.
 
 ## Clients that name themselves (Client ID Metadata Documents)

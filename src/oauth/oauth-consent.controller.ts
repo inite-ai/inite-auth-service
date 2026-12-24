@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -7,9 +7,10 @@ import { sessionAuthn } from '../auth/session/session-authn';
 import { LoggerService } from '../common/logger.service';
 import { authorizationIssuer } from './authorize-redirect';
 import { checkAuthorizationRequest } from './authorization-request';
+import { browserSessionHolder } from './browser-session-holder';
 import { displayUriOrNull, redirectHostOf } from './client-uri-policy';
 import { ConsentService } from './consent.service';
-import { CONSENT_TICKET_TTL_SECONDS, ConsentTicketRequest, ConsentTicketService, TicketHolder } from './consent-ticket.service';
+import { CONSENT_TICKET_TTL_SECONDS, ConsentTicketRequest, ConsentTicketService } from './consent-ticket.service';
 import { ConsentDecisionInput } from './dto/consent-decision.input';
 import { CreateCodeInput } from './dto/create-code.input';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
@@ -62,7 +63,7 @@ export class OAuthConsentController {
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async request(@Req() req: Request, @Body() input: CreateCodeInput) {
-    const holder = this.holder(req);
+    const holder = browserSessionHolder(req);
     const p = { ...input };
     const { client, grantedScope } = await checkAuthorizationRequest(
       { clientRegistry: this.clientRegistry, oauthService: this.oauthService },
@@ -127,7 +128,7 @@ export class OAuthConsentController {
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async decision(@Req() req: Request, @Body() input: ConsentDecisionInput) {
-    const holder = this.holder(req);
+    const holder = browserSessionHolder(req);
     const request = await this.tickets.consume(input.ticket, holder);
     if (input.decision === 'deny') {
       this.logger.oauth('Consent denied', { clientId: request.clientId, userId: holder.userId });
@@ -162,23 +163,6 @@ export class OAuthConsentController {
       audience: request.resource ?? null,
       details: { scopes: ConsentService.scopesOf(request.scope) },
     });
-  }
-
-  /**
-   * Who is answering: the browser session, and only it. A bearer token alone
-   * cannot hold a ticket, and a token for another account than the session's
-   * is refused, so a consent is always tied to the browser that showed it.
-   */
-  private holder(req: Request): TicketHolder {
-    const userId = (req.user as { userId?: string } | undefined)?.userId;
-    const sessionUserId = req.session?.userId;
-    if (!userId || !sessionUserId || sessionUserId !== userId || !req.sessionID) {
-      throw new UnauthorizedException({
-        error: 'login_required',
-        error_description: 'Sign in again to continue',
-      });
-    }
-    return { sessionId: req.sessionID, userId };
   }
 
   /** The single code valve (wallet passkey, demo and verified-e-mail rules live there). */

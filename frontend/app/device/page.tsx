@@ -36,6 +36,8 @@ function DeviceVerifyContent() {
   const [lookupBusy, setLookupBusy] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
   const [device, setDevice] = useState<{
+    // Single-use, bound to this browser session: the approval is given on it.
+    ticket: string
     user_code: string
     client_id: string
     client_name?: string | null
@@ -87,9 +89,17 @@ function DeviceVerifyContent() {
     }
     setLookupBusy(true)
     try {
-      const { data } = await api.get(`/oauth/device?user_code=${encodeURIComponent(code)}`)
+      // The server answers with what to show and the ticket the answer needs.
+      // It wants the browser session, whatever token this tab still holds.
+      const { data } = await api.post('/oauth/device/request', { user_code: code })
+      setConfirmed(false)
       setDevice(data)
     } catch (err: any) {
+      if (err?.response?.status === 401) {
+        setDevice(null)
+        setAuthed(false)
+        return
+      }
       const msg = err?.response?.data?.message ?? t('device.notFound')
       toast.error(msg)
       setDevice(null)
@@ -111,15 +121,21 @@ function DeviceVerifyContent() {
     if (!device) return
     setActionBusy(true)
     try {
-      const token = authStorage.getValidToken()
-      await api.post(
-        '/oauth/device/approve',
-        { user_code: device.user_code, decision },
-        token ? { headers: { Authorization: `Bearer ${token}` } } : {},
-      )
+      await api.post('/oauth/device/approve', { ticket: device.ticket, decision })
       setResult(decision === 'approve' ? 'approved' : 'denied')
     } catch (err: any) {
-      toast.error(err?.response?.data?.message ?? t('device.approvalFailed'))
+      if (err?.response?.status === 401) {
+        setDevice(null)
+        setAuthed(false)
+        return
+      }
+      toast.error(
+        err?.response?.data?.error_description ??
+          err?.response?.data?.message ??
+          t('device.approvalFailed'),
+      )
+      // A ticket answers once: ask again before another try.
+      setDevice(null)
     } finally {
       setActionBusy(false)
     }

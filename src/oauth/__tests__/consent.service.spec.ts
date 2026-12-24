@@ -3,8 +3,12 @@ import { ConsentService } from '../consent.service';
 function prismaMock(opts: {
   client?: { clientId: string; firstParty: boolean } | null;
   consent?: { scopes: string[] } | null;
+  user?: { email: string | null; metadata: unknown };
 }) {
   return {
+    user: {
+      findUnique: jest.fn().mockResolvedValue(opts.user ?? { email: 'a@example.com', metadata: null }),
+    },
     oAuthClient: { findUnique: jest.fn().mockResolvedValue(opts.client ?? null) },
     oAuthConsent: {
       findUnique: jest.fn().mockResolvedValue(opts.consent ?? null),
@@ -106,5 +110,21 @@ describe('ConsentService.record / revoke', () => {
       data: { graceReplay: null, graceReplayUntil: null },
     });
     expect(result).toEqual({ revokedTokens: 3 });
+  });
+});
+
+// A demo token was accepted as an ordinary sign-in by Auth's own endpoints;
+// a consent recorded that way let later sign-ins skip the screen.
+describe('a demo persona approves nothing', () => {
+  it.each([
+    ['marked isDemo', { email: 'x@example.com', metadata: { isDemo: true } }],
+    ['a seeded persona address', { email: 'bruno@demo.invalid', metadata: null }],
+  ])('record refuses a user %s and writes no consent', async (_name, user) => {
+    const prisma = prismaMock({ user });
+    const svc = new ConsentService(prisma as never);
+    await expect(svc.record('u-demo', 'app', 'openid')).rejects.toMatchObject({
+      response: { error: 'access_denied' },
+    });
+    expect(prisma.oAuthConsent.upsert).not.toHaveBeenCalled();
   });
 });

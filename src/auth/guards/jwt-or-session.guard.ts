@@ -2,6 +2,8 @@ import { Injectable, ExecutionContext, UnauthorizedException } from '@nestjs/com
 import { AuthGuard } from '@nestjs/passport';
 import { createLogger } from '../../common/logger.service';
 import type { AuthenticatedUser } from '../authenticated-user';
+import { AuthService } from '../auth.service';
+import { isDemoPersonaUser } from '../demo-boundary';
 
 const logger = createLogger('JwtOrSessionGuard');
 
@@ -11,6 +13,10 @@ const logger = createLogger('JwtOrSessionGuard');
  */
 @Injectable()
 export class JwtOrSessionGuard extends AuthGuard('jwt') {
+  constructor(private readonly authService: AuthService) {
+    super();
+  }
+
   override async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     
@@ -23,6 +29,14 @@ export class JwtOrSessionGuard extends AuthGuard('jwt') {
     
     // Check session first
     if (request.session?.userId) {
+      // A session is only as good as the account behind it: one that names a
+      // demo persona (or nobody) is refused, however it came to exist
+      // (demo-boundary.ts). The JWT path below refuses the same in JwtStrategy.
+      const user = await this.authService.validateUser(request.session.userId).catch(() => null);
+      if (!user || isDemoPersonaUser(user)) {
+        logger.debug('Auth failed - session of a demo persona or unknown user');
+        throw new UnauthorizedException('Authentication required');
+      }
       logger.verbose(`Auth via session: ${request.session.userId}`);
       request.user = { userId: request.session.userId };
       return true;

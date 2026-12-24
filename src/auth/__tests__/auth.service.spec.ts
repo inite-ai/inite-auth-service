@@ -2,7 +2,9 @@ import { Prisma } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from '../auth.service';
+import { AuthAccountController } from '../auth-account.controller';
 import { MagicLinkService } from '../magic-link.service';
 import { IdentityService } from '../../identity/identity.service';
 import { EmailService } from '../../email/email.service';
@@ -188,6 +190,26 @@ describe('AuthService', () => {
       service.generateTokenForUser(mockUser);
       const payload = jwtService.sign.mock.calls[0][0];
       expect(payload.metadata).toBeUndefined();
+    });
+
+    // A demo token was accepted as an ordinary sign-in by Auth's own
+    // endpoints: no sign-in path, and no session, ends in a first-party
+    // token of a demo persona.
+    it.each([
+      ['marked isDemo', { ...mockUser, metadata: { isDemo: true, persona: 'manager' } }],
+      ['a seeded persona address', { ...mockUser, email: 'bruno@demo.invalid', metadata: null }],
+    ])('signs nothing for a demo persona (%s)', (_name, persona) => {
+      expect(() => service.generateTokenForUser(persona)).toThrow(UnauthorizedException);
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('GET /auth/session/me answers a persona session as not signed in, with no token', async () => {
+      const persona = { ...mockUser, id: 'u-demo', metadata: { isDemo: true } };
+      jest.spyOn(service, 'validateUser').mockResolvedValue(persona as never);
+      const controller = new AuthAccountController(service, {} as never);
+      const body = await controller.getSessionUser({ session: { userId: 'u-demo' } } as never);
+      expect(body).toEqual({ authenticated: false });
+      expect(jwtService.sign).not.toHaveBeenCalled();
     });
   });
 

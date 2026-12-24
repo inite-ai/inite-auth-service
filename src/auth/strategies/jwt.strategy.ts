@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { JwksService } from '../../common/jwks.service';
 import { isDynamicClientId } from '../../oauth/oauth-scopes.registry';
+import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 
 /**
  * The claims we read off an incoming access token. Both user and machine
@@ -19,6 +20,7 @@ interface JwtPayload {
   client_id?: string;
   companyId?: string;
   act?: unknown;
+  demo?: unknown;
 }
 
 @Injectable()
@@ -68,31 +70,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    // A demo token is a pass for the products, never a sign-in here
+    // (demo-boundary.ts). Refused before either branch: an exchanged demo
+    // token has dropped its userId and would otherwise read as a machine.
+    if (carriesDemoClaim(payload)) {
+      throw new UnauthorizedException();
+    }
+
     // M2M (client_credentials) tokens don't carry a userId — they
     // represent a backend service, not a person. Surface them as a
     // distinct `kind: 'machine'` principal so downstream guards
     // (e.g. AdminGuard) can authorize off the `scope` claim instead
     // of falling through to the user-lookup path which would 401.
-    if (!payload.userId) {
-      const scope = normalizeScope(payload.scope ?? payload.scopes);
-      const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
-      return {
-        kind: 'machine',
-        sub: payload.sub,
-        clientId: aud ?? payload.client_id ?? null,
-        audience: payload.aud ?? null,
-        companyId: payload.companyId ?? null,
-        scope,
-        // Told apart so no admin guard reads either as a provisioned service
-        // (admin-scope.ts): a self-registered client, and an exchanged token,
-        // which names another party's subject and has dropped its userId.
-        dynamicClient: isDynamicClientId(payload.client_id) || isDynamicClientId(payload.sub),
-        delegated: payload.act !== undefined,
-      };
-    }
+    if (!payload.userId) return machinePrincipal(payload);
 
     const user = await this.authService.validateUser(payload.userId);
-    if (!user) {
+    // The account as well as the claim: a token of a demo persona that does
+    // not say `demo` is refused all the same.
+    if (!user || isDemoPersonaUser(user)) {
       throw new UnauthorizedException();
     }
 
@@ -106,6 +101,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       clientId: payload.client_id ?? null,
     };
   }
+}
+
+function machinePrincipal(payload: JwtPayload) {
+  const scope = normalizeScope(payload.scope ?? payload.scopes);
+  const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+  return {
+    kind: 'machine',
+    sub: payload.sub,
+    clientId: aud ?? payload.client_id ?? null,
+    audience: payload.aud ?? null,
+    companyId: payload.companyId ?? null,
+    scope,
+    // Told apart so no admin guard reads either as a provisioned service
+    // (admin-scope.ts): a self-registered client, and an exchanged token,
+    // which names another party's subject and has dropped its userId.
+    dynamicClient: isDynamicClientId(payload.client_id) || isDynamicClientId(payload.sub),
+    delegated: payload.act !== undefined,
+  };
 }
 
 /**

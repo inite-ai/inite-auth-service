@@ -33,6 +33,7 @@ import {
 import { FieldCrypto } from '../common/field-crypto';
 import { RefreshGrant } from './refresh-grant';
 import { telegramIdClaim } from './telegram-claim';
+import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 
 export interface GenerateTokensInput {
   user: User;
@@ -129,6 +130,9 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * the reuse grace (refresh-grace.ts).
    */
   async generateTokens(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
+    // Every user grant passes here (code, refresh, device): a demo persona
+    // gets its tokens from the demo grant alone (demo-boundary.ts).
+    if (isDemoPersonaUser(asked.user)) throw demoNoGrant();
     const sctx = this.signingContext();
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
     const act = await this.agents?.actFor(asked.user.id, asked.clientId, asked.authorizationDetails);

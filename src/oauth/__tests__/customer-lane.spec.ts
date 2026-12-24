@@ -21,6 +21,7 @@ import { IpFloodGuard } from '../../auth/guards/ip-flood.guard';
 import { SYSTEM_ROLE_PERMISSIONS } from '../../rbac/permissions';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 
 /**
  * The customer lane (customer-lane.ts): a storefront's customers sign in
@@ -195,6 +196,7 @@ async function signInByCode(d: Db, email: string) {
     mail as never,
     d.identity as never,
     { enabled: false } as never,
+    fakeSignupPolicy(),
   );
   await otp.requestEmailLoginCode(email);
   return (await otp.verifyEmailLoginCode(email, code)).user;
@@ -713,6 +715,7 @@ describe('customer lane: sends are rate limited', () => {
       mail as never,
       d.identity as never,
       { enabled: false } as never,
+      fakeSignupPolicy(),
     );
     await otp.requestEmailLoginCode('guest@example.test');
     await expect(otp.requestEmailLoginCode('GUEST@example.test')).rejects.toMatchObject({

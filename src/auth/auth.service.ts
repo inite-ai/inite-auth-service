@@ -13,6 +13,7 @@ import { LoggerService } from '../common/logger.service';
 import { HibpService } from './hibp.service';
 import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
+import { SignupPolicyService } from '../common/signup/signup-policy.service';
 
 @Injectable()
 export class AuthService {
@@ -29,6 +30,7 @@ export class AuthService {
     private readonly hibp: HibpService,
     private readonly loginSecurity: LoginSecurityService,
     private readonly jwksService: JwksService,
+    private readonly signupPolicy: SignupPolicyService,
   ) {
     this.logger.setContext('AuthService');
   }
@@ -65,31 +67,8 @@ export class AuthService {
     }
   }
 
-  /**
-   * Register with email/password (legacy)
-   */
-  async registerWithPassword(
-    email: string,
-    password: string,
-    name?: string,
-  ): Promise<{ user: User; accessToken: string }> {
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      throw new BadRequestException('User with this email already exists');
-    }
-
-    // Reject passwords known to be in the HIBP breach corpus when
-    // the operator enabled HIBP. No-op when disabled.
-    await this.enforceHibp(password);
-
-    let user = await this.identityService.createIdentity(email, name);
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    user = await this.prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash },
-    });
-
+  /** Welcome mail for a new account. Best effort: a failed send never fails the sign-up. */
+  private async sendWelcomeEmail(user: User): Promise<void> {
     try {
       // `email` is set for every persisted user in these flows; `name` is optional.
       const emailSent = await this.emailService.sendWelcome({ email: user.email!, name: user.name ?? undefined });
@@ -101,6 +80,39 @@ export class AuthService {
     } catch (error: unknown) {
       this.logger.error('Failed to send welcome email', error instanceof Error && error.message ? error.message : 'Unknown error', { email: user.email, userId: user.id, error });
     }
+  }
+
+  /**
+   * Register with email/password (legacy)
+   */
+  async registerWithPassword(
+    email: string,
+    password: string,
+    name?: string,
+  ): Promise<{ user: User; accessToken: string }> {
+    // Before anything is looked up or hashed: a disposable-mail address gets
+    // no account, by this door or by the code and link ones.
+    this.signupPolicy.assertEmailAllowed(email);
+
+    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    if (existingUser) {
+      throw new BadRequestException('User with this email already exists');
+    }
+
+    // Reject passwords known to be in the HIBP breach corpus when
+    // the operator enabled HIBP. No-op when disabled.
+    await this.enforceHibp(password);
+
+    await this.signupPolicy.countSignup();
+    let user = await this.identityService.createIdentity(email, name);
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    user = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+
+    await this.sendWelcomeEmail(user);
 
     const accessToken = this.generateAccessToken(user);
     return { user, accessToken };
@@ -176,6 +188,13 @@ export class AuthService {
    */
   async sendMagicLink(email: string, oauthParams?: OAuthParamsDto): Promise<void> {
     const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    // A link to a disposable-mail address would create the account on click.
+    // Nothing is sent and the answer stays the generic one, so the endpoint
+    // still does not say whether an address has an account.
+    if (!existingUser && this.signupPolicy.isRefusedEmail(email)) {
+      this.logger.auth('Magic link not sent: sign-up refused for this address');
+      return;
+    }
     const purpose = existingUser ? 'login' : 'register';
 
     const token = await this.magicLinkService.generateMagicLink(email, purpose, oauthParams);
@@ -198,17 +217,7 @@ export class AuthService {
     const { user, isNewUser, oauthParams } = await this.magicLinkService.verifyMagicLink(token);
 
     if (isNewUser) {
-      try {
-        // `email` is set for every persisted user in these flows; `name` is optional.
-      const emailSent = await this.emailService.sendWelcome({ email: user.email!, name: user.name ?? undefined });
-        if (emailSent) {
-          this.logger.auth('Welcome email sent', { email: user.email, userId: user.id });
-        } else {
-          this.logger.error('Failed to send welcome email', 'Email service returned false', { email: user.email, userId: user.id });
-        }
-      } catch (error: unknown) {
-        this.logger.error('Failed to send welcome email', error instanceof Error && error.message ? error.message : 'Unknown error', { email: user.email, userId: user.id, error });
-      }
+      await this.sendWelcomeEmail(user);
     }
 
     const accessToken = this.generateAccessToken(user);

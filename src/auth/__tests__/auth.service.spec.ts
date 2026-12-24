@@ -10,7 +10,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { HibpService } from '../hibp.service';
 import { LoginSecurityService } from '../login-security.service';
 import { JwksService } from '../../common/jwks.service';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
+import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -78,6 +80,7 @@ describe('AuthService', () => {
         { provide: HibpService, useValue: { isEnabled: () => false, assertNotBreached: jest.fn() } },
         { provide: LoginSecurityService, useValue: loginSecurity },
         { provide: JwksService, useValue: { isRs256Enabled: () => false, verificationKeyForToken: jest.fn() } },
+        { provide: SignupPolicyService, useValue: fakeSignupPolicy() },
       ],
     }).compile();
 

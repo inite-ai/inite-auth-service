@@ -18,6 +18,9 @@ properties we know we have NOT yet bought.
 | PKCE on authorization_code | ✓ (mandatory) |
 | Per-route throttling | ✓ |
 | Per-client throttling on `/oauth/token` | ✓ (token-throttler.guard) |
+| Per-network limits on registration and password sign-in | ✓ (IPv4 /24, IPv6 /64; below) |
+| Disposable e-mail domains refused at sign-up | ✓ (below) |
+| Admin-level scopes issued per person, not per client | ✓ (below) |
 | `client.active` enforced at validate-time | ✓ |
 | Audience binding via `allowedAudiences` per client | ✓ |
 | Durable audit log (`oauth_audit_log`) | ✓ |
@@ -51,6 +54,40 @@ tighten this with an explicit `@Throttle` (per-IP unless noted):
 
 Password login additionally enforces per-account lockout with exponential
 backoff (1m → 5m → 15m → 1h → 24h) after 5 consecutive failures.
+
+## Sign-up protection
+
+All of it is tuned at runtime in Admin → Settings → Sign-up protection; none
+of it is an env var.
+
+- **Disposable e-mail domains.** No new account is created on a
+  disposable-mail domain, by password registration, the e-mail code or the
+  sign-in link. The bundled list is
+  `src/common/signup/disposable-email-domains.ts`; subdomains match.
+  `SIGNUP_BLOCKED_EMAIL_DOMAINS` adds domains, `SIGNUP_ALLOWED_EMAIL_DOMAINS`
+  exempts them (exceptions win). Password registration answers a generic
+  400; the code and link endpoints send nothing and keep their generic
+  answer. Accounts that already exist keep signing in.
+- **Per-network limits.** On top of the per-address and per-account limits,
+  one network (IPv4 /24, IPv6 /64) may create `SIGNUP_SUBNET_LIMIT` accounts
+  per `SIGNUP_SUBNET_WINDOW` (default 10 per 1h, counted when the account is
+  created, all e-mail methods together) and make `LOGIN_SUBNET_LIMIT`
+  password sign-in attempts per `LOGIN_SUBNET_WINDOW` (default 100 per 10m).
+  `0` turns a limit off. A block is a 429 and an
+  `auth.flood.subnet_blocked.<signup|login>` audit row.
+
+## Admin-level scopes
+
+A client's `allowedScopes` bounds what the client may ask for. The scopes in
+`ADMIN_LEVEL_SCOPES` (`src/oauth/admin-scopes.ts`: `brain:admin`,
+`brain:read_pii`, `brain:erase`, `brain:forget`, `brain:retention`,
+`brain:tenants`) are additionally bound to the person: a user token carries
+one only when the person is `owner` or `admin` of the organisation the token
+names (`org_role`), or a platform operator (`platform_role: "superadmin"`).
+Anyone else gets the token without them. The owner of a personal workspace
+is its owner. Machine tokens (client_credentials) are bounded by the client
+alone. Token exchange applies the same rule to a person's subject token and
+carries `platform_role` across.
 
 ## Refresh-token reuse grace
 

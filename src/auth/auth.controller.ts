@@ -16,6 +16,7 @@ import * as signature from 'cookie-signature';
 import { AuthService } from './auth.service';
 import { LoginEmailThrottlerGuard } from './guards/login-throttler.guard';
 import { IpFloodGuard } from './guards/ip-flood.guard';
+import { LoginSubnetGuard } from './guards/login-subnet.guard';
 import { LoggerService } from '../common/logger.service';
 import { swallow } from '../common/fire-and-forget';
 import { RegisterWithPasswordDto } from './dto/register-with-password.dto';
@@ -87,7 +88,9 @@ export class AuthController {
   }
 
   @Post('password/login')
-  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard)
+  // Per address (@Throttle), per account (LoginEmailThrottlerGuard), per
+  // address across accounts (IpFloodGuard) and per network (LoginSubnetGuard).
+  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, LoginSubnetGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async loginWithPassword(
     @Body() body: LoginWithPasswordDto,

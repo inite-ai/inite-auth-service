@@ -14,6 +14,7 @@ import { EmailService } from '../../email/email.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
@@ -46,6 +47,7 @@ export class OtpService {
     private readonly email: EmailService,
     private readonly identityService: IdentityService,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
+    private readonly signupPolicy: SignupPolicyService,
   ) {
     this.logger.setContext('OtpService');
   }
@@ -64,6 +66,12 @@ export class OtpService {
       where: { email },
       select: { name: true },
     });
+    // A code to a disposable-mail address would create the account on
+    // verify. Nothing is sent; the caller's answer stays the generic one.
+    if (!user && this.signupPolicy.isRefusedEmail(email)) {
+      this.logger.warn('OTP not sent: sign-up refused for this address');
+      return;
+    }
     await this.generateAndSend({
       subject: `login:email:${email.toLowerCase()}`,
       channel: 'email',
@@ -257,6 +265,8 @@ export class OtpService {
       }
       return { user: existing, isNewUser: false };
     }
+    this.signupPolicy.assertEmailAllowed(email);
+    await this.signupPolicy.countSignup();
     const created = await this.identityService.createIdentity(email);
     const verified = await this.prisma.user.update({
       where: { id: created.id },

@@ -11,6 +11,7 @@ import { LoginSecurityService } from './login-security.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { IpFloodGuard } from './guards/ip-flood.guard';
+import { LoginSubnetGuard } from './guards/login-subnet.guard';
 import { IdentityModule } from '../identity/identity.module';
 import { EmailModule } from '../email/email.module';
 
@@ -29,6 +30,7 @@ import { EmailModule } from '../email/email.module';
     JwtStrategy,
     JwtAuthGuard,
     IpFloodGuard,
+    LoginSubnetGuard,
   ],
   controllers: [AuthController, PasskeyController, AuthAccountController],
   exports: [AuthService, JwtAuthGuard],

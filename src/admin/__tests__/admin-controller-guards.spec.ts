@@ -1,4 +1,6 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { AdminAuditController } from '../admin-audit.controller';
+import { AdminClientsController } from '../admin-clients.controller';
 import { AdminController } from '../admin.controller';
 import { SuperadminGuard } from '../../auth/guards/superadmin.guard';
 import { AdminGuard } from '../../auth/guards/admin.guard';
@@ -11,7 +13,17 @@ import { AdminGuard } from '../../auth/guards/admin.guard';
  * tenant-scoped audit log may stay on AdminGuard alone.
  */
 describe('AdminController guard wiring', () => {
-  const proto = AdminController.prototype as unknown as Record<string, unknown>;
+  // The users, the OAuth clients and the audit log are three controllers
+  // under /v1/admin; the rule is about all of their handlers together.
+  const CONTROLLERS = [AdminController, AdminClientsController, AdminAuditController];
+  const proto = Object.assign(
+    {},
+    ...CONTROLLERS.map((c) =>
+      Object.fromEntries(
+        Object.getOwnPropertyNames(c.prototype).map((n) => [n, (c.prototype as never)[n]]),
+      ),
+    ),
+  ) as Record<string, unknown>;
   const guardsOf = (method: string): unknown[] =>
     (Reflect.getMetadata(GUARDS_METADATA, proto[method] as object) as unknown[]) ?? [];
 
@@ -37,15 +49,23 @@ describe('AdminController guard wiring', () => {
   });
 
   it('every route handler is either superadmin-only or the scoped audit log', () => {
-    const handlers = Object.getOwnPropertyNames(AdminController.prototype).filter(
+    const handlers = Object.keys(proto).filter(
       (n) => n !== 'constructor' && !n.startsWith('build') &&
         Reflect.getMetadata('path', proto[n] as object) !== undefined,
     );
+    expect(handlers).toHaveLength(15);
     const scoped = handlers.filter((n) => !superadminOnly.includes(n)).sort();
     expect(scoped).toEqual(['exportAuditLog', 'getAuditLog']);
   });
 
-  it('the class still requires AdminGuard', () => {
-    expect(Reflect.getMetadata(GUARDS_METADATA, AdminController)).toContain(AdminGuard);
+  it.each(CONTROLLERS)('the class still requires AdminGuard: %p', (controller) => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, controller)).toContain(AdminGuard);
+  });
+
+  it('the audit log is the only controller without SuperadminGuard on a handler', () => {
+    const audit = AdminAuditController.prototype as unknown as Record<string, object>;
+    for (const handler of ['getAuditLog', 'exportAuditLog']) {
+      expect(Reflect.getMetadata(GUARDS_METADATA, audit[handler]!) ?? []).not.toContain(SuperadminGuard);
+    }
   });
 });

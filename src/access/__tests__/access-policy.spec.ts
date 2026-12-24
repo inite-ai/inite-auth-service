@@ -40,8 +40,8 @@ const SNAPSHOT = path.join(SRC, 'access/access-policy.snapshot.json');
 const BASELINE = path.join(SRC, 'access/access-policy.baseline.json');
 /** The day the baseline was cut. Nothing is added to it afterwards. */
 const BASELINE_DATE = '2026-12-24';
-/** How many exceptions there are today. Lower it as they are worked off; never raise it. */
-const BASELINE_CEILING = 16;
+/** How many exceptions there are today: none. Never raise it. */
+const BASELINE_CEILING = 0;
 
 interface BaselineEntry {
   /** `undeclared`: no @Access. `guards-differ`: the guards do not amount to it. */

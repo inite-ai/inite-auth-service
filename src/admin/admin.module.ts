@@ -1,6 +1,8 @@
 import { OperatorClientGate } from './operator-client-gate.service';
 import { Module, forwardRef } from '@nestjs/common';
 import { AdminController } from './admin.controller';
+import { AdminAuditController } from './admin-audit.controller';
+import { AdminClientsController } from './admin-clients.controller';
 import { AdminService } from './admin.service';
 import { AdminClientsService } from './admin-clients.service';
 import { ApiKeysAdminController } from './api-keys-admin.controller';
@@ -17,6 +19,8 @@ import { ClientSuspensionService } from './client-suspension.service';
   imports: [forwardRef(() => OAuthModule)],
   controllers: [
     AdminController,
+    AdminClientsController,
+    AdminAuditController,
     AccountStateAdminController,
     ClientSuspensionAdminController,
     ApiKeysAdminController,

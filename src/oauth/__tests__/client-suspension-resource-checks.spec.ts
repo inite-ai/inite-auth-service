@@ -1,7 +1,7 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { admitMachineOperator } from '../../admin/machine-operator-admission';
-import { AdminController } from '../../admin/admin.controller';
+import { AdminClientsController } from '../../admin/admin-clients.controller';
 import { AppOrgsGuard } from '../../app-orgs/app-orgs.guard';
 import type { AuthService } from '../../auth/auth.service';
 import type { MachinePrincipal } from '../../auth/authenticated-user';
@@ -97,8 +97,8 @@ describe('the machine doors of this server and a suspended client', () => {
       companyId: null,
     };
     const context = {
-      getHandler: () => AdminController.prototype.getAllOAuthClients,
-      getClass: () => AdminController,
+      getHandler: () => AdminClientsController.prototype.getAllOAuthClients,
+      getClass: () => AdminClientsController,
       switchToHttp: () => ({ getRequest: () => ({ method: 'GET', originalUrl: '/v1/admin/oauth-clients', headers: {} }) }),
     } as unknown as ExecutionContext;
     const principal = (): MachinePrincipal => ({

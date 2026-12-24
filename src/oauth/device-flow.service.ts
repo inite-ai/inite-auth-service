@@ -176,6 +176,8 @@ export class DeviceFlowService {
   async approve(opts: {
     userCode: string;
     userId: string;
+    /** When the approving session's last passkey ceremony completed, if any. */
+    passkeyAt?: Date | null;
   }): Promise<DeviceAuthorization> {
     // A demo persona approves no device (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, opts.userId);
@@ -194,7 +196,7 @@ export class DeviceFlowService {
     }
     return this.prisma.deviceAuthorization.update({
       where: { id: row.id },
-      data: { status: 'approved', userId: opts.userId },
+      data: { status: 'approved', userId: opts.userId, passkeyAuthAt: opts.passkeyAt ?? null },
     });
   }
 

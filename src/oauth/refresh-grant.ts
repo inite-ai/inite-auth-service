@@ -143,7 +143,9 @@ export class RefreshGrant {
       rotatedFrom: token.id,
       tenant: token.companyId,
       nonce: token.nonce ?? undefined,
-      authnContext: { amr: token.amr ?? [] },
+      // The passkey ceremony's time rides along, so the operator rule can
+      // tell when it has aged out (operator-grant.ts).
+      authnContext: { amr: token.amr ?? [], passkeyAt: token.passkeyAuthAt },
       // RFC 8707: a token bound to a resource stays bound after rotation.
       audience: bounds.resource,
       // RFC 9396: carry the grant across rotation.

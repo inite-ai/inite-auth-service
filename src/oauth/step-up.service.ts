@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 
 /**
@@ -75,6 +75,20 @@ export class StepUpService {
     const required = this.requiredRank(acrValues);
     if (required === 0) return true; // nothing enforceable requested
     return this.sessionRank(amr) >= required;
+  }
+
+  /**
+   * Refuse (401 `insufficient_user_authentication`) when the session does not
+   * satisfy the requested acr_values, so a client cannot skip the /authorize
+   * step-up gate on another code-issuing path.
+   */
+  assertSatisfied(amr: string[], acrValues?: string): void {
+    if (this.isSatisfied(amr, acrValues)) return;
+    throw new UnauthorizedException({
+      error: 'insufficient_user_authentication',
+      error_description: 'Requested acr_values exceeds the current session assurance level',
+      acr_values: acrValues,
+    });
   }
 
   /**

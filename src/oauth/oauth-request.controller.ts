@@ -17,6 +17,7 @@ import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { ClientAuthService } from './client-auth.service';
 import { RequestObjectService } from './request-object.service';
 import { JwtOrSessionGuard } from '../auth/guards/jwt-or-session.guard';
+import { sessionAuthn } from '../auth/session/session-authn';
 import { ParService } from './par.service';
 import { DeviceFlowService } from './device-flow.service';
 import { AuthorizeQuery } from './dto/oauth-requests';
@@ -192,6 +193,10 @@ export class OAuthRequestController {
       userCode: body.user_code,
       // JwtOrSessionGuard guarantees req.user carries a userId.
       userId: (req.user as { userId: string }).userId,
+      // The approving session's passkey ceremony (or the one the approving
+      // token states): the device's tokens get no more than it (issue #363).
+      passkeyAt:
+        sessionAuthn(req.session).passkeyAt ?? (req.user as { passkeyAt?: Date | null }).passkeyAt,
     });
     return { status: updated.status };
   }

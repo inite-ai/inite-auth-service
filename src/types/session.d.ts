@@ -12,6 +12,10 @@ declare module 'express-session' {
     /// /authorize request asked for a specific level and the user
     /// satisfied it. Surfaced on id_token.acr.
     acr?: string;
+    /// The last passkey (WebAuthn) ceremony of this session: who performed
+    /// it and when (epoch seconds). Read through sessionAuthn(), which
+    /// ignores it for any other account (issue #363).
+    passkeyAuth?: { userId: string; at: number };
     oauthParams?: {
       clientId: string;
       redirectUri: string;

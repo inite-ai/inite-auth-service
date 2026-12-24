@@ -13,6 +13,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/authenticated-user';
 import { SettingsAdminService } from './settings-admin.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
+import { OperatorPasskeyGate } from './operator-passkey-gate.service';
 
 /**
  * Admin API for operator-tunable runtime settings (feature flags, token TTLs,
@@ -25,7 +26,10 @@ import { UpdateSettingDto } from './dto/update-setting.dto';
 @Controller({ path: 'admin/settings', version: '1' })
 @UseGuards(SuperadminGuard)
 export class SettingsAdminController {
-  constructor(private readonly settings: SettingsAdminService) {}
+  constructor(
+    private readonly settings: SettingsAdminService,
+    private readonly operatorPasskey: OperatorPasskeyGate,
+  ) {}
 
   @Get()
   list() {
@@ -33,16 +37,19 @@ export class SettingsAdminController {
   }
 
   @Put(':key')
-  set(
+  async set(
     @Param('key') key: string,
     @Body() dto: UpdateSettingDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
+    // Requiring a passkey for operators must not lock every operator out.
+    await this.operatorPasskey.beforeSet(key, dto.value, user);
     return this.settings.set(key, dto.value, actorOf(user));
   }
 
   @Delete(':key')
-  reset(@Param('key') key: string, @CurrentUser() user: AuthenticatedUser) {
+  async reset(@Param('key') key: string, @CurrentUser() user: AuthenticatedUser) {
+    await this.operatorPasskey.beforeReset(key, user);
     return this.settings.reset(key, actorOf(user));
   }
 }

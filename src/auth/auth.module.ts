@@ -3,6 +3,7 @@ import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { PasskeyController } from './passkey.controller';
+import { PasskeyStepUpController } from './passkey-step-up.controller';
 import { AuthAccountController } from './auth-account.controller';
 import { PasskeyService } from './passkey.service';
 import { MagicLinkService } from './magic-link.service';
@@ -32,7 +33,7 @@ import { EmailModule } from '../email/email.module';
     IpFloodGuard,
     LoginSubnetGuard,
   ],
-  controllers: [AuthController, PasskeyController, AuthAccountController],
+  controllers: [AuthController, PasskeyController, PasskeyStepUpController, AuthAccountController],
   exports: [AuthService, JwtAuthGuard],
 })
 export class AuthModule {}

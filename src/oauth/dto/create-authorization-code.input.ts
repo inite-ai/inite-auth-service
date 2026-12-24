@@ -16,6 +16,8 @@ export interface CreateAuthorizationCodeInput {
   acrValues?: string;
   /** RFC 8176 authentication methods used for this session. */
   amr?: string[];
+  /** When the session's last passkey ceremony completed (sessionAuthn), if any. */
+  passkeyAt?: Date;
   /**
    * RFC 8707 Resource Indicator captured at /authorize. Persisted on the
    * code and, at /token, bound to the access token's `aud` (validated

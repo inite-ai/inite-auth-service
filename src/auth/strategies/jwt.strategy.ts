@@ -6,6 +6,7 @@ import { AuthService } from '../auth.service';
 import { JwksService } from '../../common/jwks.service';
 import { isDynamicClientId } from '../../oauth/oauth-scopes.registry';
 import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
+import { passkeyAtFromClaims } from '../operator-assurance';
 
 /**
  * The claims we read off an incoming access token. Both user and machine
@@ -21,6 +22,8 @@ interface JwtPayload {
   companyId?: string;
   act?: unknown;
   demo?: unknown;
+  amr?: unknown;
+  auth_time?: unknown;
 }
 
 @Injectable()
@@ -99,6 +102,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       metadata: user.metadata,
       scope: normalizeScope(payload.scope ?? payload.scopes),
       clientId: payload.client_id ?? null,
+      // The passkey ceremony this token states, for the operator rule.
+      passkeyAt: passkeyAtFromClaims(payload),
     };
   }
 }

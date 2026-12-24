@@ -63,4 +63,27 @@ export const MAIL_SETTINGS: readonly SettingDef[] = [
       'A whole number; 0 turns the limit off.',
     default: '5',
   },
+  {
+    key: 'UNVERIFIED_ACCOUNT_TTL_HOURS',
+    type: 'text',
+    group: GROUP,
+    label: 'Hours an unverified account is kept',
+    description:
+      'An account whose e-mail address was never verified, and that has nothing else on it (no ' +
+      'membership, token, passkey, wallet or linked sign-in), is removed this many hours after it ' +
+      'was created, so an address somebody else typed is free again for its owner. Accounts an ' +
+      'operator disabled are never removed. Takes effect only with UNVERIFIED_ACCOUNT_PRUNE_ENABLED. ' +
+      'A whole number of hours, at least 1.',
+    default: '72',
+  },
+  {
+    key: 'UNVERIFIED_ACCOUNT_PRUNE_ENABLED',
+    type: 'flag',
+    group: GROUP,
+    label: 'Remove stale unverified accounts',
+    description:
+      'Off: once an hour the server only logs how many accounts it would remove ' +
+      '(`account.unverified.prune` with dryRun true). On: it removes them. Read the logged count ' +
+      'before turning this on.',
+  },
 ];

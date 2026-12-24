@@ -35,7 +35,7 @@ const BLOCKED = [
  */
 export const APP_PATHS = [
   '/account', '/admin', '/login', '/register', '/auth/', '/oauth/', '/consent',
-  '/device', '/verify', '/verify-email', '/reset-password',
+  '/device', '/verify', '/verify-email', '/reset-password', '/not-me',
 ]
 
 export default function robots(): MetadataRoute.Robots {

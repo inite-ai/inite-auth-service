@@ -24,7 +24,8 @@ function build(proven: boolean) {
     sendMail: async (mail: { to: string; subject: string; html: string }) => (sent.push(mail), { messageId: 'm' }),
   };
   const budget = openMailBudget(proven);
-  return { service: new EmailService(config as never, transport, budget), sent, budget };
+  const notMe = { issue: jest.fn(async () => 'not-me-token') };
+  return { service: new EmailService(config as never, transport, budget, notMe as never), sent, budget };
 }
 
 const admission = (proven: boolean): MailAdmission => ({ to: 'someone@mailbox.example', door: 'register', proven });
@@ -125,7 +126,7 @@ describe('a notice asks the budget like any other mail', () => {
     const config = { get: (_k: string, fallback?: string) => fallback };
     const transport = new EmailTransport(config as never);
     const sendEmail = jest.spyOn(transport, 'sendEmail');
-    const service = new EmailService(config as never, transport, spentMailBudget());
+    const service = new EmailService(config as never, transport, spentMailBudget(), {} as never);
     await expect(service.sendAccountLocked({ email: 'a@mailbox.example' }, new Date())).resolves.toBe(false);
     await expect(service.sendFailedLoginThreshold({ email: 'a@mailbox.example' }, 5)).resolves.toBe(false);
     await expect(service.sendNewDeviceLogin({ email: 'a@mailbox.example' })).resolves.toBe(false);

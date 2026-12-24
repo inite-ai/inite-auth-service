@@ -34,6 +34,17 @@ import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
 
 const LINK_REQUESTER_COOKIE = 'inite.ml';
 
+/**
+ * The one answer of a password sign-up, whether the address was new, already
+ * registered or waiting to be verified. What happened is said by mail, to
+ * the address, where only its owner reads it.
+ */
+export const SIGNUP_ANSWER = {
+  success: true,
+  verification: 'pending',
+  message: 'Check your mailbox: if this address can be registered, a link to confirm it is on its way.',
+} as const;
+
 @ApiTags('auth')
 @Controller({ path: 'auth', version: '1' })
 export class AuthController {
@@ -58,47 +69,47 @@ export class AuthController {
   async registerWithPassword(
     @Body() body: RegisterWithPasswordDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: ExpressResponse,
   ) {
     const result = await this.authService.registerWithPassword(
       body.email,
       body.password,
       body.name,
     );
-    // Without the link the account is issued no token (verified-email.ts).
-    await this.identityEmail?.sendVerificationBestEffort(result.user.id);
+    // The one mail this causes is not waited for: how long the mail server
+    // takes must not tell a new address from a known one.
+    if (result.userId) {
+      void this.identityEmail?.sendVerificationBestEffort(result.userId).catch(swallow(this.logger, 'verification mail'));
+    } else if (result.verifiedOwner) {
+      void this.authService.noticeAlreadyRegistered(body.email).catch(swallow(this.logger, 'already-registered mail'));
+    }
 
-    // Set userId in session for SSO
+    // Not a sign-in: no token and no `userId` in the session, so nothing
+    // that follows can tell whether an account was created. The session
+    // only remembers which sign-up this browser started. `own` needs a JSON
+    // body: a form posted from another site cannot send one, so another
+    // site cannot make this browser the one that "chose the password".
     if (req.session) {
-      req.session.userId = result.user.id;
-      stampSession(req.session);
-      // Password registration → 'pwd' AMR for downstream id_tokens.
-      req.session.amr = ['pwd'];
-
+      req.session.signup = {
+        userId: result.userId,
+        own: result.own && !!req.is('application/json'),
+        email: body.email,
+      };
       await new Promise<void>((resolve, reject) => {
-        req.session.save((err: unknown) => {
-          if (err) {
-            this.logger.error('Session save error', err instanceof Error ? err.message : String(err), { action: 'register' });
-            reject(err);
-          } else {
-            this.logger.session('Saved after register', {
-              sessionId: req.session.id,
-              userId: req.session.userId,
-            });
-            resolve();
-          }
-        });
+        req.session.save((err: unknown) => (err ? reject(err) : resolve()));
+      });
+      // Set by hand, as at sign-in: the session middleware leaves a `Secure`
+      // cookie out when it does not see the proxy's TLS.
+      res.cookie(SESSION_COOKIE, 's:' + signature.sign(req.session.id, this.sessionSecret), {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
       });
     }
 
-    return {
-      access_token: result.accessToken,
-      user: {
-        id: result.user.id,
-        did: result.user.did,
-        email: result.user.email,
-        name: result.user.name,
-      },
-    };
+    return SIGNUP_ANSWER;
   }
 
   @Access.public('sign-in: the password is the proof')
@@ -120,6 +131,10 @@ export class AuthController {
 
     if (req.session) {
       const userId = result.user.id;
+      // The sign-up this browser started outlives the new session when it
+      // is for this account: signing in before following the link does not
+      // make the browser a stranger to its own sign-up.
+      const signup = req.session.signup?.userId === userId ? req.session.signup : undefined;
 
       await new Promise<void>((resolve, reject) => {
         req.session.regenerate((err: unknown) => {
@@ -130,6 +145,7 @@ export class AuthController {
           }
 
           req.session.userId = userId;
+          if (signup) req.session.signup = signup;
           stampSession(req.session);
           // Password login → 'pwd' AMR.
           req.session.amr = ['pwd'];

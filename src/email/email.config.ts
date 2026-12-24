@@ -19,6 +19,7 @@ export interface EmailTemplateContext {
   translations: EmailTranslations;
   resetUrl?: string;
   magicLink?: string;
+  notMeUrl?: string;
   headerGradient?: string;
   headerIcon?: string;
 }
@@ -105,9 +106,11 @@ export const EMAIL_TEMPLATES = {
       user: EmailUser;
       magicLink: string;
       app: EmailApp;
+      notMeUrl?: string;
     }) => ({
       user: params.user,
       magicLink: params.magicLink,
+      notMeUrl: params.notMeUrl,
       app: params.app,
       translations: {
         title: 'Sign in to INITE',
@@ -116,6 +119,9 @@ export const EMAIL_TEMPLATES = {
         button: 'Sign In',
         expiry: 'This link will expire in 15 minutes.',
         security: 'If you did not request this, please ignore this email or contact support if you have concerns.',
+        notMeLead: 'Not you?',
+        notMeLink: "This wasn't me",
+        notMeTail: ': we remove what was started with this address and do not write to it again.',
         footer: {
           copyright: '© 2024 INITE. All rights reserved.',
           questions: 'Questions? Contact us at ',

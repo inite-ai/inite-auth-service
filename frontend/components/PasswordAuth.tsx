@@ -15,6 +15,7 @@ import {
 } from '@/lib/oauthHelpers'
 import { validateEmail, validatePassword } from '@/lib/validation'
 import { useT } from '@/lib/i18n'
+import SignupSent from '@/components/SignupSent'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 
 interface PasswordAuthProps {
@@ -33,6 +34,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
   const [showPassword, setShowPassword] = useState(false)
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [name, setName] = useState('')
+  const [sentTo, setSentTo] = useState<string | null>(null)
   const router = useRouter()
 
   const emailError = emailTouched ? validateEmail(email) : null
@@ -66,11 +68,14 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         ? await fetchWithCredentials(endpoint, payload)
         : (await api.post(endpoint, payload)).data
 
-      toast.success(
-        mode === 'login'
-          ? t('auth.password.success.login')
-          : t('auth.password.success.register'),
-      )
+      // A sign-up is answered the same for a new and a taken address, with
+      // no session: the next step is the link in the mail.
+      if (mode === 'register') {
+        setSentTo(email)
+        return
+      }
+
+      toast.success(t('auth.password.success.login'))
 
       // Save auth data
       authStorage.save({
@@ -112,6 +117,8 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
       setLoading(false)
     }
   }
+
+  if (sentTo) return <SignupSent email={sentTo} oauthParams={oauthParams} />
 
   return (
     <Card>

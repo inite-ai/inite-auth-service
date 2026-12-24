@@ -242,6 +242,47 @@ end a session take this server's own token only. An access token a
 first-party product asked for with this server as its resource reads the
 profile, the session list and the passkey list, and changes nothing.
 
+### Confirming an address, and saying "this wasn't me"
+
+- **A sign-up answers the same for every address.** `POST
+  /v1/auth/password/register` returns one body (`verification: "pending"`)
+  with no token and no signed-in session, whether the address is new, is
+  waiting to be verified or already has an account. An account that exists
+  is not written to. Its verified owner is told by mail that somebody tried
+  to sign up again (that mail waits and counts per mailbox like mail to a
+  stranger).
+- **Opening a link does nothing.** `/verify-email` and `/not-me` send their
+  request when the person presses the button, so a mail scanner or a link
+  preview cannot confirm or refuse for them.
+- **Who confirms decides what survives.** The server remembers, in the
+  session of the browser that sent the sign-up as JSON, that this browser
+  chose the password. Confirmed from that session, the account keeps it.
+  Confirmed from anywhere else, the password, the name and every session and
+  token the account had are removed, and the confirmer gets a one-hour token
+  to set a new password (`set_password_token`, used at `/reset-password`).
+- **"This wasn't me."** Every mail with a link or a code to an unproven
+  address carries a link to `/not-me`. Pressing the button there removes the
+  account that was waiting for the address (never a verified or an
+  operator-disabled one), drops the unused links and codes for it and puts
+  the mailbox on a list (`mail_suppressions`; canonical-address hash,
+  reason, source, optional end): no door mails it again. The person who
+  started a sign-up for that address can lift it from the browser of that
+  sign-up (`POST /v1/auth/mail/allow`), once; said a second time, it stays
+  until an operator removes the row. A verified owner of the address keeps
+  getting their mail whatever the list says.
+- **Unverified accounts are not kept.** An account whose address was never
+  confirmed, with no organisation, token, key, agent, passkey, wallet or
+  provider identity, older than `UNVERIFIED_ACCOUNT_TTL_HOURS` (default 72)
+  is removed by an hourly job when `UNVERIFIED_ACCOUNT_PRUNE_ENABLED` is on.
+  It is off by default: the job then logs `account.unverified.prune` with
+  `dryRun: true` and the count it would remove. Operator-disabled accounts
+  are never removed by it.
+- **Headers.** Mail goes out as one-off transactional messages
+  (`Auto-Submitted: auto-generated`, `X-Auto-Response-Suppress: All`, a
+  text part next to the HTML) with no `List-Unsubscribe`: that header
+  promises a list a person can leave, and these messages are sent only
+  because somebody asked for that one message.
+
 ## Public clients ask before product scopes
 
 A first-party client skips the consent screen only when it is confidential.

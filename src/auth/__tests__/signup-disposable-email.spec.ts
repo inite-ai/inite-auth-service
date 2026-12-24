@@ -200,16 +200,20 @@ describe('every e-mail door counts a new account against the network', () => {
     expect(identity.createIdentity).toHaveBeenCalledTimes(1);
   });
 
-  it('an existing address does not use up the network’s share', async () => {
+  // The answer to a sign-up is the same for a new and a taken address
+  // (mail-verification.spec.ts). Were only a new one counted, a spent limit
+  // would answer 429 to one and 201 to the other, and say which is which.
+  it('an existing address is counted like a new one, before it is looked up', async () => {
     const ok = counting();
+    const findUnique = jest.fn(async () => ({ id: 'u1', emailVerified: true }));
     const service = new AuthService(
-      { user: { findUnique: jest.fn(async () => ({ id: 'u1' })) } } as never,
+      { user: { findUnique } } as never,
       {} as never,
       {} as never,
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
+      { assertNotBreached: jest.fn() } as never,
       {} as never,
       {} as never,
       ok as never,
@@ -217,10 +221,27 @@ describe('every e-mail door counts a new account against the network', () => {
       undefined,
       openMailBudget(),
     );
-    await expect(service.registerWithPassword('a@example.com', 'pw')).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(ok.countSignup).not.toHaveBeenCalled();
+    await expect(service.registerWithPassword('a@example.com', 'pw')).resolves.toMatchObject({ userId: null });
+    expect(ok.countSignup).toHaveBeenCalledTimes(1);
+
+    const refused = new AuthService(
+      { user: { findUnique } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { assertNotBreached: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      refusing() as never,
+      undefined,
+      undefined,
+      openMailBudget(),
+    );
+    findUnique.mockClear();
+    await expect(refused.registerWithPassword('a@example.com', 'pw')).rejects.toMatchObject({ status: 429 });
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it('the sign-in link counts only when it creates the account', async () => {

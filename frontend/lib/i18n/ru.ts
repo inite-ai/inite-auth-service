@@ -2,6 +2,7 @@ import { ruReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
 import { ruWallet } from './wallet/ru'
+import { ruMail } from './mail/ru'
 
 /**
  * Russian translation. Keys missing from this file fall back to
@@ -225,4 +226,5 @@ export const ru: Partial<Dict> = {
   ...ruAccount,
   ...ruWallet,
   ...ruReauth,
+  ...ruMail,
 }

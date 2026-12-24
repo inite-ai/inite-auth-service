@@ -124,21 +124,18 @@ export class IniteAuth {
     return session
   }
 
+  /**
+   * Start a password sign-up. The server answers the same for every
+   * address and signs nobody in: the person confirms the address from the
+   * mail, then signs in. No session is returned or stored.
+   */
   async registerWithPassword(input: {
     email: string
     password: string
     name?: string
-  }): Promise<IniteAuthSession> {
-    const data = await this.postJson<{
-      access_token: string
-      user: IniteAuthUser
-    }>('/v1/auth/password/register', input)
-    const session: IniteAuthSession = {
-      user: data.user,
-      accessToken: data.access_token,
-    }
-    this.setSession(session)
-    return session
+  }): Promise<{ verification: 'pending' }> {
+    await this.postJson<unknown>('/v1/auth/password/register', input)
+    return { verification: 'pending' }
   }
 
   /**

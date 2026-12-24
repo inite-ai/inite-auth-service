@@ -36,6 +36,7 @@ const GUARDED_OPERATIONS = new Set([
  * and fails when one is missing here.
  */
 const IDENTIFYING_NAMES = new Set([
+  'addressHash',
   'address',
   'code',
   'deviceCodeHash',

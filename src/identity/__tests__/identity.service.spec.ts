@@ -68,7 +68,7 @@ describe('IdentityService', () => {
         IdentityAccountService,
         IdentityEmailService,
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: AccountStateService, useValue: { endSessions: jest.fn() } },
+        { provide: AccountStateService, useValue: { endSessions: jest.fn(), proveEmail: jest.fn().mockResolvedValue(true) } },
         { provide: SignupPolicyService, useValue: fakeSignupPolicy() },
         { provide: MailBudgetService, useValue: openMailBudget() },
         {

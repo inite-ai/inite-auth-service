@@ -2,6 +2,7 @@ import { ptReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ptAccount } from './account/pt'
 import { ptWallet } from './wallet/pt'
+import { ptMail } from './mail/pt'
 
 /**
  * Brazilian Portuguese (pt-BR) translation. Keys missing from this file
@@ -238,4 +239,5 @@ export const pt: Partial<Dict> = {
   ...ptAccount,
   ...ptWallet,
   ...ptReauth,
+  ...ptMail,
 }

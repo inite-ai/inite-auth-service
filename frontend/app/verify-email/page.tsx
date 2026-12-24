@@ -1,116 +1,91 @@
 'use client'
 
-import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react'
-import api from '@/lib/api'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { AuthPageFallback } from '@/components/auth-page/shared'
+import { MailLinkPage, type MailLinkStatus } from '@/components/MailLinkPage'
+import { useT, type TKey } from '@/lib/i18n'
+
+interface Verified {
+  credentials_kept?: boolean
+  set_password_token?: string
+}
+
+const linkClass = 'block text-center text-sm text-blue-600 dark:text-blue-400 hover:underline'
 
 function VerifyEmailContent() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
-  const [message, setMessage] = useState('')
+  const t = useT()
+  const params = useSearchParams()
+  const token = params.get('token')
+  const isChange = params.get('type') === 'change'
+  const [status, setStatus] = useState<MailLinkStatus>(token ? 'confirm' : 'failed')
+  const [next, setNext] = useState<{ href: string; label: TKey; text: TKey } | null>(null)
 
-  useEffect(() => {
-    const token = searchParams.get('token')
-    
-    if (!token) {
-      setStatus('error')
-      setMessage('Invalid verification link')
-      return
-    }
-
-    const verifyEmail = async () => {
-      try {
-        const { data } = await api.post('/auth/identity/email/verify', { token })
-        setStatus('success')
-        setMessage(data.message || 'Email verified successfully!')
-        
-        // Redirect to account page after 3 seconds
-        setTimeout(() => {
-          router.push('/account')
-        }, 3000)
-      } catch (error: any) {
-        setStatus('error')
-        setMessage(error.response?.data?.message || 'Failed to verify email')
+  // Sent on the click, never on load (components/MailLinkPage.tsx).
+  const confirm = async () => {
+    setStatus('loading')
+    try {
+      const response = await fetch('/v1/auth/identity/email/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ token }),
+      })
+      if (!response.ok) throw new Error('verify failed')
+      const data = (await response.json()) as Verified
+      // The tab the sign-up was sent from still holds the application the
+      // person was going to; this one continues at the plain pages.
+      if (data.set_password_token) {
+        setNext({
+          href: `/reset-password?token=${encodeURIComponent(data.set_password_token)}`,
+          label: 'mail.verify.setPassword',
+          text: 'mail.verify.done.setPassword',
+        })
+      } else {
+        setNext({
+          href: '/login',
+          label: 'mail.verify.signIn',
+          text: isChange ? 'mail.verify.done.changed' : 'mail.verify.done.kept',
+        })
       }
+      setStatus('done')
+    } catch {
+      setStatus('failed')
     }
+  }
 
-    verifyEmail()
-  }, [searchParams, router])
+  const done = status === 'done' && next
+  const title = done
+    ? t('mail.verify.done.title')
+    : status === 'failed'
+      ? t('mail.verify.failed.title')
+      : t('mail.verify.title')
+  const body = done
+    ? t(next.text)
+    : status === 'failed'
+      ? t(token ? 'mail.verify.failed.body' : 'mail.verify.missing')
+      : t('mail.verify.body')
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-4">
-      {/* Animated background */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-violet-500/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-fuchsia-500/20 rounded-full blur-3xl animate-pulse delay-1000" />
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="relative bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-12 border border-slate-700/50 shadow-2xl max-w-md w-full text-center"
-      >
-        {status === 'loading' && (
-          <>
-            <div className="w-20 h-20 bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <Loader2 className="w-10 h-10 text-violet-400 animate-spin" />
-            </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Verifying Email</h1>
-            <p className="text-slate-400">Please wait while we verify your email address...</p>
-          </>
-        )}
-
-        {status === 'success' && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <div className="w-20 h-20 bg-gradient-to-br from-emerald-500 to-green-500 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-emerald-500/25">
-              <CheckCircle2 className="w-10 h-10 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Email Verified!</h1>
-            <p className="text-slate-400 mb-6">{message}</p>
-            <p className="text-sm text-slate-500">Redirecting to your account...</p>
-          </motion.div>
-        )}
-
-        {status === 'error' && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <div className="w-20 h-20 bg-gradient-to-br from-red-500 to-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-red-500/25">
-              <XCircle className="w-10 h-10 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Verification Failed</h1>
-            <p className="text-red-400 mb-6">{message}</p>
-            <button
-              onClick={() => router.push('/login')}
-              className="px-6 py-3 bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white rounded-xl hover:from-violet-600 hover:to-fuchsia-600 transition"
-            >
-              Go to Login
-            </button>
-          </motion.div>
-        )}
-      </motion.div>
-    </div>
+    <MailLinkPage
+      status={status}
+      title={title}
+      body={body}
+      cta={t('mail.verify.cta')}
+      loadingLabel={t('mail.verify.loading')}
+      onConfirm={confirm}
+    >
+      <a href={done ? next.href : '/login'} className={linkClass}>
+        {t(done ? next.label : 'mail.verify.signIn')}
+      </a>
+    </MailLinkPage>
   )
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-violet-400 animate-spin" />
-      </div>
-    }>
+    <Suspense fallback={<AuthPageFallback />}>
       <VerifyEmailContent />
     </Suspense>
   )
 }
-
-
-

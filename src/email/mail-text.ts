@@ -51,3 +51,80 @@ export function displayName(name: string | null | undefined): string | null {
 export function plainLabel(value: string | null | undefined, fallback: string): string {
   return displayName(value) ?? fallback;
 }
+
+const ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#x27;': "'",
+  '&#x3D;': '=',
+  '&nbsp;': ' ',
+};
+
+/** Blocks whose content is not text for a reader. */
+const UNREAD_BLOCKS = ['style', 'head', 'title', 'script'];
+
+/**
+ * The markup of `html` taken out one character at a time: everything from a
+ * `<` to the next `>` goes, and so does the content of the blocks nobody
+ * reads. `tag` is called for each tag and returns what stands in its place.
+ * No `<` or `>` of the input reaches the output.
+ */
+function withoutTags(html: string, tag: (name: string, raw: string) => string): string {
+  let out = '';
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf('<', at);
+    if (open < 0) return out + html.slice(at).split('>').join('');
+    out += html.slice(at, open).split('>').join('');
+    if (html.startsWith('<!--', open)) {
+      const end = html.indexOf('-->', open);
+      if (end < 0) return out;
+      at = end + 3;
+      continue;
+    }
+    const close = html.indexOf('>', open);
+    if (close < 0) return out;
+    const raw = html.slice(open + 1, close);
+    const name = (/^\/?[a-z0-9]+/i.exec(raw)?.[0] ?? '').toLowerCase();
+    at = close + 1;
+    if (UNREAD_BLOCKS.includes(name)) {
+      const end = html.toLowerCase().indexOf(`</${name}`, at);
+      if (end < 0) return out;
+      at = end;
+      continue;
+    }
+    out += tag(name, raw);
+  }
+  return out;
+}
+
+const LINE_AFTER = new Set(['/p', '/div', '/h1', '/h2', '/h3', '/h4', '/h5', '/h6', '/li', '/tr', '/table', 'br']);
+
+/**
+ * The plain-text part of a mail, from its HTML. Links keep their target in
+ * brackets, blocks become lines. Enough for the short transactional mails
+ * of this service; not a general converter.
+ */
+export function htmlToText(html: string): string {
+  // A link is marked while its tags are walked, and written once its label is known.
+  const walked = withoutTags(html.replace(/[\uE000-\uE002]/g, ''), (name, raw) => {
+    if (name === 'a') return `\uE000${/href="([^"]*)"/i.exec(raw)?.[1] ?? ''}\uE001`;
+    if (name === '/a') return '\uE002';
+    return LINE_AFTER.has(name) ? '\n' : '';
+  });
+  return walked
+    .replace(/\uE000([^\uE001]*)\uE001([^\uE002]*)\uE002/g, (_m, target: string, label: string) => {
+      const shown = label.trim();
+      return shown === target || target.startsWith('mailto:') ? shown : `${shown} [ ${target} ]`;
+    })
+    .replace(/[\uE000-\uE002]/g, '')
+    .replace(/&(amp|lt|gt|quot|#39|#x27|#x3D|nbsp);/g, (entity) => ENTITIES[entity] ?? entity)
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

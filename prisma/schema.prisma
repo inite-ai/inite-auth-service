@@ -802,3 +802,29 @@ model SecurityEvent {
   @@index([door, ts(sort: Desc)], map: "security_events_door_ts_idx")
   @@map("security_events")
 }
+
+/// An address this server does not mail while nobody has proven it
+/// (src/common/mail-budget/mail-suppression.service.ts). One row per mailbox:
+/// `addressHash` is the SHA-256 of the canonical form (mail-address.ts), so
+/// every spelling of one mailbox meets the same row. An address a verified
+/// account has is never looked up here.
+model MailSuppression {
+  id          String    @id @default(uuid()) @db.Uuid
+  addressHash String    @unique @map("addressHash")
+  /// The address as it was mailed, lower-cased: what an operator, or a mail
+  /// provider's bounce and complaint reports, are matched against.
+  address     String
+  /// not_me | bounce | complaint | unsubscribe | operator
+  reason      String
+  /// Where the row came from: page | provider | operator
+  source      String
+  /// How many times the owner has let mail through again from the sign-up
+  /// page. The page lifts a `not_me` row once; after that it stays.
+  lifts       Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("createdAt")
+  /// Null = until lifted. A row past this moment no longer holds mail back.
+  expiresAt   DateTime? @map("expiresAt")
+
+  @@index([expiresAt], map: "mail_suppressions_expiresAt_idx")
+  @@map("mail_suppressions")
+}

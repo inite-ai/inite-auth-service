@@ -22,7 +22,7 @@ function fakeRedis() {
   };
 }
 
-function build(env: Record<string, string> = {}, verified: string[] = []) {
+function build(env: Record<string, string> = {}, verified: string[] = [], suppressed: string[] = []) {
   const redis = fakeRedis();
   const prisma = {
     user: {
@@ -31,7 +31,9 @@ function build(env: Record<string, string> = {}, verified: string[] = []) {
       ),
     },
   };
-  const service = new MailBudgetService(prisma as never, redis as never, fakeSettings(env));
+  const service = new MailBudgetService(prisma as never, redis as never, fakeSettings(env), {
+    isSuppressed: async (address: string) => suppressed.includes(canonicalAddress(address)),
+  } as never);
   const admit = async (to: string, door: MailDoor = 'magic-link') => !!(await service.admit({ to, door }));
   return { service, redis, admit };
 }

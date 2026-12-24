@@ -6,6 +6,25 @@ import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { EmailTemplateContext } from "./email.config";
 import { recipientDomain } from "../common/mail-budget/mail-address";
+import { htmlToText } from "./mail-text";
+
+/**
+ * Every mail of this service is a one-off answer to something done at a
+ * sign-in or account page, never a list mailing:
+ *  - `Auto-Submitted: auto-generated` (RFC 3834) says a program wrote it, so
+ *    vacation responders and other automatic repliers stay silent;
+ *  - `X-Auto-Response-Suppress: All` asks the same of Exchange, which does
+ *    not read the RFC header.
+ * There is deliberately no `List-Unsubscribe`: it promises a subscription
+ * that does not exist, and RFC 8058 one-click is for mail a person
+ * subscribed to. The way to stop mail to an address nobody proved is the
+ * "this wasn't me" link in the body. No `Precedence: bulk` either: that
+ * header marks list mail and gets transactional mail filed as such.
+ */
+export const TRANSACTIONAL_HEADERS: Readonly<Record<string, string>> = {
+  'Auto-Submitted': 'auto-generated',
+  'X-Auto-Response-Suppress': 'All',
+};
 
 export interface SendTemplatedEmailInput {
   templateName: string;
@@ -196,6 +215,10 @@ export class EmailTransport {
         to: data.to,
         subject: data.subject,
         html: data.html,
+        // A plain-text part next to the HTML: what text-only readers show,
+        // and what receivers expect of mail written for a person.
+        text: htmlToText(data.html),
+        headers: TRANSACTIONAL_HEADERS,
       };
 
       // Neither the address nor the subject is logged: one is personal

@@ -229,7 +229,8 @@ export async function createAuthorizationCode(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
-    throw new Error(error.message || 'Failed to create authorization code')
+    // An OAuth-shaped refusal (e.g. the e-mail is not verified yet) says why.
+    throw new Error(error.error_description || error.message || 'Failed to create authorization code')
   }
 
   const data = await response.json()

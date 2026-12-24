@@ -7,6 +7,7 @@ import {
   UseGuards,
   Req,
   Res,
+  Optional,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
@@ -18,6 +19,7 @@ import { LoginEmailThrottlerGuard } from './guards/login-throttler.guard';
 import { IpFloodGuard } from './guards/ip-flood.guard';
 import { LoginSubnetGuard } from './guards/login-subnet.guard';
 import { LoggerService } from '../common/logger.service';
+import { IdentityEmailService } from '../identity/identity-email.service';
 import { swallow } from '../common/fire-and-forget';
 import { RegisterWithPasswordDto } from './dto/register-with-password.dto';
 import { LoginWithPasswordDto } from './dto/login-with-password.dto';
@@ -34,6 +36,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
+    @Optional() private readonly identityEmail?: IdentityEmailService,
   ) {
     this.logger.setContext('AuthController');
     this.sessionSecret = configService.get<string>('SESSION_SECRET') ||
@@ -53,6 +56,8 @@ export class AuthController {
       body.password,
       body.name,
     );
+    // Without the link the account is issued no token (verified-email.ts).
+    await this.identityEmail?.sendVerificationBestEffort(result.user.id);
 
     // Set userId in session for SSO
     if (req.session) {

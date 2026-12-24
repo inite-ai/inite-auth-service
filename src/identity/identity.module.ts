@@ -21,6 +21,6 @@ import { EmailModule } from '../email/email.module';
     DidService,
   ],
   controllers: [IdentityController],
-  exports: [IdentityService, DidService],
+  exports: [IdentityService, DidService, IdentityEmailService],
 })
 export class IdentityModule {}

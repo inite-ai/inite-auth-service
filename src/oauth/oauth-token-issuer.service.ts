@@ -34,6 +34,7 @@ import { FieldCrypto } from '../common/field-crypto';
 import { RefreshGrant } from './refresh-grant';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
+import { refuseUnverifiedToken } from '../auth/verified-email';
 
 export interface GenerateTokensInput {
   user: User;
@@ -133,6 +134,9 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // Every user grant passes here (code, refresh, device): a demo persona
     // gets its tokens from the demo grant alone (demo-boundary.ts).
     if (isDemoPersonaUser(asked.user)) throw demoNoGrant();
+    // The same valve for a password account with an unverified address: a code
+    // or refresh token it got earlier buys nothing (verified-email.ts).
+    refuseUnverifiedToken(this.settings, asked.user);
     const sctx = this.signingContext();
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
     const act = await this.agents?.actFor(asked.user.id, asked.clientId, asked.authorizationDetails);

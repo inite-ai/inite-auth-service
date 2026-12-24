@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { PrismaService } from '../prisma/prisma.service';
 import { refuseDemoPersona } from '../auth/demo-boundary';
+import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { SettingsService } from '../common/settings/settings.service';
 
 /** Dynamically registered clients: third parties by construction. */
 const DCR_PREFIX = 'dcr_';
@@ -34,7 +36,10 @@ export interface ConnectedApp {
  */
 @Injectable()
 export class ConsentService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly settings?: SettingsService,
+  ) {}
 
   static isFirstParty(client: { clientId: string; firstParty?: boolean | null }): boolean {
     return !!client.firstParty && !client.clientId.startsWith(DCR_PREFIX);
@@ -67,6 +72,8 @@ export class ConsentService {
   async record(userId: string, clientId: string, scope: string): Promise<void> {
     // A demo persona approves nothing (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, userId);
+    // Nor does a password account with an unverified address (verified-email.ts).
+    await refuseUnverifiedEmail(this.prisma, this.settings, userId);
     const scopes = ConsentService.scopesOf(scope);
     const existing = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId, clientId } },

@@ -386,8 +386,9 @@ export class OAuthSessionController {
 
     try {
       const payload = await this.authService.verifyToken(token);
-      const userId =
-        typeof payload.userId === 'string' ? payload.userId : undefined;
+      // A demo token never becomes a browser session here (demo-boundary.ts).
+      await this.oauthService.refuseDemoSession(payload);
+      const userId = typeof payload.userId === 'string' ? payload.userId : undefined;
 
       if (req.session) {
         req.session.userId = userId;

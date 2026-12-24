@@ -7,6 +7,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { OAuthClient, DeviceAuthorization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
+import { refuseDemoPersona } from '../auth/demo-boundary';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -170,6 +171,8 @@ export class DeviceFlowService {
     userCode: string;
     userId: string;
   }): Promise<DeviceAuthorization> {
+    // A demo persona approves no device (demo-boundary.ts).
+    await refuseDemoPersona(this.prisma, opts.userId);
     const normalised = opts.userCode.trim().toUpperCase();
     const row = await this.findByUserCode(normalised);
     if (!row) {

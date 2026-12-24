@@ -604,6 +604,38 @@ describe('OAuthService', () => {
       );
     });
 
+    // A demo token was accepted as an ordinary sign-in by Auth's own
+    // endpoints; a code redeemed at /token turned it into an ordinary grant.
+    describe('a demo persona', () => {
+      const ask = {
+        userId: 'u-demo',
+        clientId: 'test-app',
+        redirectUri: 'https://app.example.com/callback',
+        scope: 'openid profile',
+        codeChallenge: 'challenge',
+        codeChallengeMethod: 'S256',
+      };
+
+      it.each([
+        ['marked isDemo', { email: 'x@example.com', metadata: { isDemo: true } }],
+        ['a seeded persona address', { email: 'ana@demo.invalid', metadata: null }],
+      ])('gets no authorization code (%s)', async (_name, user) => {
+        mockPrisma.user.findUnique.mockResolvedValue(user);
+        await expect(service.createAuthorizationCode(ask)).rejects.toMatchObject({
+          response: { error: 'access_denied' },
+        });
+        expect(mockPrisma.authorizationCode.create).not.toHaveBeenCalled();
+      });
+
+      it('refuseDemoSession: a demo claim, or a persona behind the token, is 401/403; a person passes', async () => {
+        await expect(service.refuseDemoSession({ userId: 'u-1', demo: true })).rejects.toMatchObject({ status: 401 });
+        mockPrisma.user.findUnique.mockResolvedValue({ email: 'carla@demo.invalid', metadata: null });
+        await expect(service.refuseDemoSession({ userId: 'u-demo' })).rejects.toMatchObject({ status: 403 });
+        mockPrisma.user.findUnique.mockResolvedValue({ email: 'a@example.com', metadata: null });
+        await expect(service.refuseDemoSession({ userId: 'u-1' })).resolves.toBeUndefined();
+      });
+    });
+
     describe('a grant on the person’s wallet', () => {
       const walletGrant = [{ type: 'inite_wallet', limits: { currency: 'USD', per_payment: '10', daily: '20', monthly: '50' } }];
       const request = (amr: string[]) =>

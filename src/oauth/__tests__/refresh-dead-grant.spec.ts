@@ -101,3 +101,64 @@ describe('a dead refresh token answers invalid_grant', () => {
     );
   });
 });
+
+/**
+ * A demo token was accepted as an ordinary sign-in by Auth's own endpoints,
+ * and so became refresh tokens of a demo persona. None of them is a grant:
+ * not a live one, not a replayed one, and the issuer mints no pair for a
+ * persona on any grant.
+ */
+describe('a demo persona holds no refreshable grant', () => {
+  const persona = { id: 'u-demo', did: 'did:inite:manager', email: 'bruno@demo.invalid', metadata: { isDemo: true } };
+  const prisma = {
+    oAuthClient: { findUnique: jest.fn().mockResolvedValue({ companyId: null }) },
+    membership: { findMany: jest.fn().mockResolvedValue([]) },
+    refreshToken: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      create: jest.fn(),
+    },
+    $transaction: (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+  };
+  const sign = jest.fn().mockReturnValue('signed.jwt');
+  const issuer = new OAuthTokenIssuerService(
+    prisma as unknown as PrismaService,
+    { sign } as unknown as JwtService,
+    { get: (k: string, d?: string) => (k === 'REFRESH_TOKEN_HMAC_SECRET' ? 'test-secret' : (d ?? '')) } as unknown as ConfigService,
+    fakeSettings({}),
+  );
+  const stored = (over: Record<string, unknown>) => ({
+    id: 'rt-demo',
+    clientId: 'some-app',
+    userId: persona.id,
+    companyId: null,
+    scope: 'openid email offline_access',
+    revoked: false,
+    expiresAt: new Date(Date.now() + 60_000),
+    user: persona,
+    ...over,
+  });
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    ['a live refresh token', {}],
+    ['a rotated one, replayed', { revoked: true, revokedAt: new Date() }],
+    ['one of a persona known by address alone', { user: { ...persona, metadata: null } }],
+  ])('%s is answered invalid_grant, and nothing is issued', async (_name, over) => {
+    prisma.refreshToken.findUnique.mockResolvedValue(stored(over));
+    await expect(issuer.refreshAccessToken('raw', 'some-app')).rejects.toMatchObject({
+      response: { error: 'invalid_grant' },
+    });
+    expect(sign).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+
+  it('the issuer mints no token pair for a persona, whatever the grant', async () => {
+    await expect(
+      issuer.generateTokens({ user: persona as never, clientId: 'some-app', scope: 'openid' }),
+    ).rejects.toMatchObject({ response: { error: 'invalid_grant' } });
+    expect(sign).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
+});

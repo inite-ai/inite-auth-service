@@ -13,6 +13,7 @@ describe('DeviceFlowService', () => {
       update: jest.Mock;
       delete: jest.Mock;
     };
+    user: { findUnique: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -38,6 +39,7 @@ describe('DeviceFlowService', () => {
         ),
         delete: jest.fn(),
       },
+      user: { findUnique: jest.fn().mockResolvedValue({ email: 'a@example.com', metadata: null }) },
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -203,6 +205,23 @@ describe('DeviceFlowService', () => {
           data: { status: 'approved', userId: 'u-1' },
         }),
       );
+    });
+
+    it('a demo persona approves no device, and the row stays pending', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        email: 'bruno@demo.invalid',
+        metadata: { isDemo: true },
+      });
+      prisma.deviceAuthorization.findUnique.mockResolvedValue({
+        id: 'd-1',
+        userCode: 'ABCD-EFGH',
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await expect(svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-demo' })).rejects.toMatchObject({
+        response: { error: 'access_denied' },
+      });
+      expect(prisma.deviceAuthorization.update).not.toHaveBeenCalled();
     });
 
     it('throws for non-existent user_code', async () => {

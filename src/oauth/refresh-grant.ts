@@ -10,6 +10,7 @@ import type { GenerateTokensInput } from './oauth-token-issuer.service';
 import type { IssuedTokens } from './token-support';
 import { hashRefreshToken } from './refresh-token-secret';
 import { deadRefreshToken, refreshBounds, type RefreshBoundClient } from './refresh-bounds';
+import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import {
   canKeepPairs,
   claimRotation,
@@ -94,6 +95,10 @@ export class RefreshGrant {
     if (!matchedToken || matchedToken.clientId !== clientId) {
       throw deadRefreshToken('Invalid refresh token');
     }
+
+    // Before the replay path, which answers a kept pair without the issuer:
+    // a demo persona's refresh token is dead, whenever it was stored.
+    if (isDemoPersonaUser(matchedToken.user)) throw demoNoGrant();
 
     if (matchedToken.revoked) return this.replayed(matchedToken);
 

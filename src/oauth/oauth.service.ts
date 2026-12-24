@@ -20,6 +20,7 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
+import { refuseDemoPersona, refuseDemoSession } from '../auth/demo-boundary';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -85,6 +86,12 @@ export class OAuthService {
   }
 
   /**
+   * GET /oauth/session: neither a token that says `demo` nor a token of a
+   * demo persona becomes a browser session (demo-boundary.ts).
+   */
+  refuseDemoSession = (payload: Record<string, unknown>) => refuseDemoSession(this.prisma, payload);
+
+  /**
    * Create authorization code.
    *
    * `nonce` is the OIDC nonce parameter (core §3.1.2.1) and gets
@@ -96,6 +103,9 @@ export class OAuthService {
   async createAuthorizationCode(
     input: CreateAuthorizationCodeInput,
   ): Promise<string> {
+    // The single valve again: no code-issuing path (authorize, create-code,
+    // Telegram) hands a demo persona a code to redeem (demo-boundary.ts).
+    await refuseDemoPersona(this.prisma, input.userId);
     const code = crypto.randomBytes(32).toString('base64url');
 
     const expiresAt = new Date();

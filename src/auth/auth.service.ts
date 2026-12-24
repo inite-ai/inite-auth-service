@@ -14,6 +14,10 @@ import { HibpService } from './hibp.service';
 import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { isDemoPersonaUser } from './demo-boundary';
+
+/** What a first-party token is signed from; `metadata` marks a demo persona. */
+type TokenSubject = Pick<User, 'id' | 'did' | 'email' | 'emailVerified' | 'name'> & { metadata?: unknown };
 
 @Injectable()
 export class AuthService {
@@ -309,14 +313,16 @@ export class AuthService {
   /**
    * Generate JWT access token (internal)
    */
-  private generateAccessToken(user: Pick<User, 'id' | 'did' | 'email' | 'emailVerified' | 'name'>): string {
+  private generateAccessToken(user: TokenSubject): string {
     return this.generateTokenForUser(user);
   }
 
   /**
    * Generate JWT access token for user (public - for session-based auth)
    */
-  generateTokenForUser(user: Pick<User, 'id' | 'did' | 'email' | 'emailVerified' | 'name'>): string {
+  generateTokenForUser(user: TokenSubject): string {
+    // No sign-in path may end in a token for a demo persona (demo-boundary.ts).
+    if (isDemoPersonaUser(user)) throw new UnauthorizedException();
     const payload = {
       sub: user.did,
       userId: user.id,

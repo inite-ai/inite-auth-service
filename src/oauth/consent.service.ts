@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { PrismaService } from '../prisma/prisma.service';
+import { refuseDemoPersona } from '../auth/demo-boundary';
 
 /** Dynamically registered clients: third parties by construction. */
 const DCR_PREFIX = 'dcr_';
@@ -64,6 +65,8 @@ export class ConsentService {
 
   /** Remember an approval, adding its scopes to any given before. */
   async record(userId: string, clientId: string, scope: string): Promise<void> {
+    // A demo persona approves nothing (demo-boundary.ts).
+    await refuseDemoPersona(this.prisma, userId);
     const scopes = ConsentService.scopesOf(scope);
     const existing = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId, clientId } },

@@ -103,6 +103,7 @@ export class AuthService {
     // the operator enabled HIBP. No-op when disabled.
     await this.enforceHibp(password);
 
+    await this.signupPolicy.countSignup();
     let user = await this.identityService.createIdentity(email, name);
 
     const passwordHash = await bcrypt.hash(password, 10);

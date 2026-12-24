@@ -1,6 +1,5 @@
 import { OtpService } from '../otp.service';
-import { SignupPolicyService } from '../../../common/signup/signup-policy.service';
-import { fakeSettings } from '../../../common/settings/settings.test-fixture';
+import { fakeSignupPolicy } from '../../../common/signup/signup-policy.test-fixture';
 
 /**
  * Unit coverage for the OTP factor core. A tiny in-memory fake stands in for
@@ -69,7 +68,7 @@ function setup(opts: { smsEnabled?: boolean } = {}) {
     email as unknown as ConstructorParameters<typeof OtpService>[2],
     identityService as unknown as ConstructorParameters<typeof OtpService>[3],
     sms as unknown as ConstructorParameters<typeof OtpService>[4],
-    new SignupPolicyService(fakeSettings({})),
+    fakeSignupPolicy(),
   );
   return { service, redis, email, sms, prisma, getCode: () => captured };
 }

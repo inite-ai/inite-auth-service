@@ -1,11 +1,8 @@
 import { AuthService } from '../auth.service';
 import { MagicLinkService } from '../magic-link.service';
 import { OtpService } from '../otp/otp.service';
-import {
-  SignupPolicyService,
-  SIGNUP_REFUSED_MESSAGE,
-} from '../../common/signup/signup-policy.service';
-import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { SIGNUP_REFUSED_MESSAGE } from '../../common/signup/signup-policy.service';
+import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 
 /**
  * Every door that creates an account from an address the caller typed
@@ -13,7 +10,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
  * the sign-in link. Blocking only one of them would move the abuse to the
  * next. An account that already exists keeps signing in.
  */
-const policy = () => new SignupPolicyService(fakeSettings({}));
+const policy = () => fakeSignupPolicy();
 
 function authService(existing: unknown = null) {
   const prisma = { user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
@@ -125,5 +122,149 @@ describe('no account is created on a disposable e-mail domain', () => {
     const { service, mail } = otpService(null);
     await service.requestEmailLoginCode('someone@example.com');
     expect(mail.sendOtpCode).toHaveBeenCalled();
+  });
+});
+
+/**
+ * The per-network registration limit counts accounts actually created, by
+ * every e-mail door together, right before the account is made.
+ */
+describe('every e-mail door counts a new account against the network', () => {
+  const counting = () => {
+    const signup = { ...policyStub(), countSignup: jest.fn(async () => undefined) };
+    return signup;
+  };
+  const policyStub = () => ({
+    isRefusedEmail: () => false,
+    assertEmailAllowed: () => undefined,
+  });
+  const refusing = () => ({
+    ...policyStub(),
+    countSignup: jest.fn(async () => {
+      throw Object.assign(new Error('Too many registrations'), { status: 429 });
+    }),
+  });
+
+  it('password registration counts once, and creates nothing when the network is over its limit', async () => {
+    const ok = counting();
+    const identity = { createIdentity: jest.fn(async () => ({ id: 'u1', email: 'a@example.com' })) };
+    const prisma = {
+      user: {
+        findUnique: jest.fn(async () => null),
+        update: jest.fn(async () => ({ id: 'u1', did: 'did:x', email: 'a@example.com', name: null })),
+      },
+    };
+    const build = (signup: unknown) =>
+      new AuthService(
+        prisma as never,
+        identity as never,
+        {} as never,
+        { sendWelcome: jest.fn(async () => true) } as never,
+        { sign: () => 'jwt' } as never,
+        { get: () => '' } as never,
+        { assertNotBreached: jest.fn() } as never,
+        {} as never,
+        {} as never,
+        signup as never,
+      );
+    await build(ok).registerWithPassword('a@example.com', 'correct horse battery');
+    expect(ok.countSignup).toHaveBeenCalledTimes(1);
+    expect(identity.createIdentity).toHaveBeenCalledTimes(1);
+
+    await expect(
+      build(refusing()).registerWithPassword('b@example.com', 'correct horse battery'),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(identity.createIdentity).toHaveBeenCalledTimes(1);
+  });
+
+  it('an existing address does not use up the network’s share', async () => {
+    const ok = counting();
+    const service = new AuthService(
+      { user: { findUnique: jest.fn(async () => ({ id: 'u1' })) } } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      ok as never,
+    );
+    await expect(service.registerWithPassword('a@example.com', 'pw')).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(ok.countSignup).not.toHaveBeenCalled();
+  });
+
+  it('the sign-in link counts only when it creates the account', async () => {
+    const link = (userId: string | null) => ({
+      id: 'm1',
+      email: 'a@example.com',
+      userId,
+      expiresAt: new Date(Date.now() + 60_000),
+      oauthParams: null,
+    });
+    const user = { id: 'u1', emailVerified: true };
+    const prisma = (userId: string | null) => ({
+      magicLink: { findFirst: jest.fn(async () => link(userId)), update: jest.fn() },
+      user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
+    });
+    const identity = { createIdentity: jest.fn(async () => user) };
+
+    const ok = counting();
+    await new MagicLinkService(prisma(null) as never, identity as never, ok as never).verifyMagicLink('t');
+    expect(ok.countSignup).toHaveBeenCalledTimes(1);
+
+    const existing = counting();
+    await new MagicLinkService(prisma('u1') as never, identity as never, existing as never).verifyMagicLink('t');
+    expect(existing.countSignup).not.toHaveBeenCalled();
+
+    identity.createIdentity.mockClear();
+    await expect(
+      new MagicLinkService(prisma(null) as never, identity as never, refusing() as never).verifyMagicLink('t'),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(identity.createIdentity).not.toHaveBeenCalled();
+  });
+
+  it('the e-mail code counts only when it creates the account', async () => {
+    const run = async (existing: unknown, signup: unknown) => {
+      const store = new Map<string, string>();
+      const redis = {
+        set: async (k: string, v: string) => void store.set(k, v),
+        get: async (k: string) => store.get(k) ?? null,
+        del: async (k: string) => void store.delete(k),
+        setIfAbsent: async (k: string, v: string) => !store.has(k) && !!store.set(k, v),
+      };
+      let code = '';
+      const mail = { sendOtpCode: async (_to: string, c: string) => ((code = c), true) };
+      const user = { id: 'u1', emailVerified: true };
+      const identity = { createIdentity: jest.fn(async () => user) };
+      const prisma = {
+        user: { findUnique: jest.fn(async () => existing), update: jest.fn(async () => user) },
+      };
+      const otp = new OtpService(
+        prisma as never,
+        redis as never,
+        mail as never,
+        identity as never,
+        { enabled: false } as never,
+        signup as never,
+      );
+      await otp.requestEmailLoginCode('a@example.com');
+      return { result: otp.verifyEmailLoginCode('a@example.com', code), identity };
+    };
+
+    const ok = counting();
+    await (await run(null, ok)).result;
+    expect(ok.countSignup).toHaveBeenCalledTimes(1);
+
+    const existing = counting();
+    await (await run({ id: 'u1', emailVerified: true, name: null }, existing)).result;
+    expect(existing.countSignup).not.toHaveBeenCalled();
+
+    const over = await run(null, refusing());
+    await expect(over.result).rejects.toMatchObject({ status: 429 });
+    expect(over.identity.createIdentity).not.toHaveBeenCalled();
   });
 });

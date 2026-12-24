@@ -1,8 +1,8 @@
 import { domainList, emailDomain, isDisposableEmail } from '../disposable-email';
 import { DISPOSABLE_EMAIL_DOMAINS } from '../disposable-email-domains';
-import { SignupPolicyService, SIGNUP_REFUSED_MESSAGE } from '../signup-policy.service';
-import { fakeSettings } from '../../settings/settings.test-fixture';
+import { SIGNUP_REFUSED_MESSAGE } from '../signup-policy.service';
 import { settingDef } from '../../settings/settings.registry';
+import { fakeSignupPolicy } from '../signup-policy.test-fixture';
 
 /**
  * A disposable mailbox proves nothing about a person, so no account is
@@ -69,7 +69,7 @@ describe('disposable e-mail domains are refused at sign-up', () => {
     expect(settingDef('SIGNUP_BLOCKED_EMAIL_DOMAINS')?.type).toBe('csv');
     expect(settingDef('SIGNUP_ALLOWED_EMAIL_DOMAINS')?.type).toBe('csv');
     const env: Record<string, string | undefined> = {};
-    const policy = new SignupPolicyService(fakeSettings(env));
+    const policy = fakeSignupPolicy(env);
     expect(policy.isRefusedEmail('a@corp.example')).toBe(false);
     env.SIGNUP_BLOCKED_EMAIL_DOMAINS = 'corp.example';
     expect(policy.isRefusedEmail('a@corp.example')).toBe(true);

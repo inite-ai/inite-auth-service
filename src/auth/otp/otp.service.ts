@@ -266,6 +266,7 @@ export class OtpService {
       return { user: existing, isNewUser: false };
     }
     this.signupPolicy.assertEmailAllowed(email);
+    await this.signupPolicy.countSignup();
     const created = await this.identityService.createIdentity(email);
     const verified = await this.prisma.user.update({
       where: { id: created.id },

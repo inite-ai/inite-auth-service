@@ -83,6 +83,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Count one event in a fixed window and return the count so far. The
+   * window starts at the first event (`SET NX EX`) and INCR leaves the TTL
+   * alone, so a caller that keeps knocking does not push its own expiry out.
+   * One round-trip.
+   */
+  async incrWithTtl(key: string, ttlSeconds: number): Promise<number> {
+    const results = await this.client
+      .multi()
+      .set(key, '0', 'EX', ttlSeconds, 'NX')
+      .incr(key)
+      .exec();
+    const count = results?.[1]?.[1];
+    return typeof count === 'number' ? count : 0;
+  }
+
+  /**
    * Conditional set with TTL. Returns true if the key was set (didn't
    * exist), false if it already existed. Used for "do this thing at
    * most once per N seconds" debouncing — e.g. admin notifications

@@ -17,6 +17,7 @@ const fieldCryptoProvider = {
 };
 import { EvmSignatureService } from './evm-signature.service';
 import { SignupPolicyService } from './signup/signup-policy.service';
+import { SubnetRateLimiter } from './signup/subnet-rate-limiter.service';
 
 @Global()
 @Module({
@@ -31,6 +32,7 @@ import { SignupPolicyService } from './signup/signup-policy.service';
     SettingsService,
     EvmSignatureService,
     SignupPolicyService,
+    SubnetRateLimiter,
   ],
   exports: [
     LoggerService,
@@ -43,6 +45,7 @@ import { SignupPolicyService } from './signup/signup-policy.service';
     SettingsService,
     EvmSignatureService,
     SignupPolicyService,
+    SubnetRateLimiter,
   ],
 })
 export class CommonModule {}

@@ -88,6 +88,7 @@ export class MagicLinkService {
     } else {
       // A link issued before the address's domain was blocked creates nothing.
       this.signupPolicy.assertEmailAllowed(magicLink.email);
+      await this.signupPolicy.countSignup();
       user = await this.identityService.createIdentity(magicLink.email);
       isNewUser = true;
     }

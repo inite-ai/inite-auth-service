@@ -119,6 +119,46 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
       'Domains exempt from the disposable-mail block: an entry here wins over the bundled ' +
       'list and over the extra blocked domains. Subdomains match.',
   },
+  {
+    key: 'SIGNUP_SUBNET_LIMIT',
+    type: 'text',
+    group: 'Sign-up protection',
+    label: 'New accounts per network',
+    description:
+      'How many accounts may be created from one network (IPv4 /24, IPv6 /64) inside ' +
+      'SIGNUP_SUBNET_WINDOW, by password, e-mail code or sign-in link together. ' +
+      'A whole number; 0 turns the limit off.',
+    default: '10',
+  },
+  {
+    key: 'SIGNUP_SUBNET_WINDOW',
+    type: 'duration',
+    group: 'Sign-up protection',
+    label: 'New accounts per network: window',
+    description: 'The window SIGNUP_SUBNET_LIMIT counts in (e.g. 1h).',
+    default: '1h',
+    maxSeconds: 86400,
+  },
+  {
+    key: 'LOGIN_SUBNET_LIMIT',
+    type: 'text',
+    group: 'Sign-up protection',
+    label: 'Password sign-in attempts per network',
+    description:
+      'How many password sign-in attempts one network (IPv4 /24, IPv6 /64) may make inside ' +
+      'LOGIN_SUBNET_WINDOW, on top of the per-address and per-account limits. ' +
+      'A whole number; 0 turns the limit off.',
+    default: '100',
+  },
+  {
+    key: 'LOGIN_SUBNET_WINDOW',
+    type: 'duration',
+    group: 'Sign-up protection',
+    label: 'Password sign-in attempts per network: window',
+    description: 'The window LOGIN_SUBNET_LIMIT counts in (e.g. 10m).',
+    default: '10m',
+    maxSeconds: 86400,
+  },
   // --- Tokens ---
   {
     key: 'RBAC_TOKEN_CLAIMS_ENABLED',

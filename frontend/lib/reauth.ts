@@ -10,14 +10,23 @@
 type Prompt = () => Promise<boolean>
 
 let prompt: Prompt | null = null
+let declined: (() => string) | null = null
 let pending: Promise<boolean> | null = null
 
 /** Registered by the mounted prompt; returns the function that unregisters it. */
-export function setReauthPrompt(next: Prompt): () => void {
+export function setReauthPrompt(next: Prompt, declinedMessage?: () => string): () => void {
   prompt = next
+  declined = declinedMessage ?? null
   return () => {
-    if (prompt === next) prompt = null
+    if (prompt !== next) return
+    prompt = null
+    declined = null
   }
+}
+
+/** What to tell the person whose change did not go through because they closed the prompt. */
+export function reauthDeclinedMessage(): string | undefined {
+  return declined?.()
 }
 
 /** Resolves true once the person confirmed, false when they declined or no prompt is mounted. */

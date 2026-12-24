@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { closeDb, db } from './support/db';
-import { ISSUER } from './support/env';
+import { ISSUER, mailUrl } from './support/env';
 import { mailTo, pkce, REDIRECT_URI, signedInPerson, unique } from './support/flows';
 import { claims, Visitor, type Reply } from './support/http';
 import { ageSession } from './support/session-store';
@@ -85,6 +85,30 @@ describe('a change to credentials needs a recent sign-in', () => {
     expect(verified.status).toBe(200);
     const after = await visitor.post('/v1/auth/identity/2fa/setup', { bearer, json: {} });
     expect(after.status).toBeLessThan(300);
+  });
+
+  it('mails that code only to an address the account has proven', async () => {
+    const visitor = new Visitor();
+    const who = await signedInPerson(visitor);
+    await db().user.update({ where: { id: who.userId }, data: { emailVerified: false } });
+
+    const inbox = async (): Promise<number> => {
+      const res = await fetch(`${mailUrl()}/messages?to=${encodeURIComponent(who.email)}`);
+      return ((await res.json()) as unknown[]).length;
+    };
+    const before = await inbox();
+
+    const bearer = who.accessToken;
+    // The request has no field for an address: one that is sent is refused.
+    const elsewhere = await visitor.post('/v1/auth/otp/mfa/request', {
+      bearer,
+      json: { channel: 'email', email: `elsewhere-${unique()}@e2e.test` },
+    });
+    expect(elsewhere.status).toBe(400);
+    const unproven = await visitor.post('/v1/auth/otp/mfa/request', { bearer, json: { channel: 'email' } });
+    expect(unproven.status).toBe(400);
+    expect(unproven.body.error).toBe('email_not_verified');
+    expect(await inbox()).toBe(before);
   });
 
   it('is accepted again after a new sign-in', async () => {

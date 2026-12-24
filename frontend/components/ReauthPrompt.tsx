@@ -14,8 +14,17 @@ import { Button, Input, Sheet } from '@/components/ui'
  * because the sign-in is not recent (lib/reauth.ts). Three ways to answer:
  * a passkey of this account, a code mailed to its address, or signing in
  * again. The first two raise this session in place, and the request that was
- * refused is then repeated by the API client.
+ * refused is then repeated by the API client. Only the ways this account has
+ * are offered: one with no passkey and no confirmed address signs in again.
  */
+const auth = () => {
+  const token = authStorage.getValidToken()
+  return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+}
+
+type Ways = { passkey: boolean; code: boolean }
+const SIGN_IN = '/login?account=login'
+
 export function ReauthPrompt() {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -23,7 +32,12 @@ export function ReauthPrompt() {
   const [codeSent, setCodeSent] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // null while the account's sign-in methods are being read.
+  const [ways, setWays] = useState<Ways | null>(null)
   const answer = useRef<((confirmed: boolean) => void) | null>(null)
+
+  const declined = useRef('')
+  declined.current = t('reauth.declined')
 
   useEffect(
     () =>
@@ -36,9 +50,26 @@ export function ReauthPrompt() {
             setError(null)
             setOpen(true)
           }),
+        () => declined.current,
       ),
     [],
   )
+
+  useEffect(() => {
+    if (!open) return
+    let current = true
+    setWays(null)
+    api
+      .get('/auth/identity/security-status', auth())
+      .then(({ data }) => {
+        if (current) setWays({ passkey: data.passkeysCount > 0, code: !!data.emailVerified })
+      })
+      // Unknown: offer both, each says so itself when it cannot be used.
+      .catch(() => current && setWays({ passkey: true, code: true }))
+    return () => {
+      current = false
+    }
+  }, [open])
 
   const finish = useCallback((confirmed: boolean) => {
     setOpen(false)
@@ -46,11 +77,6 @@ export function ReauthPrompt() {
     answer.current?.(confirmed)
     answer.current = null
   }, [])
-
-  const auth = () => {
-    const token = authStorage.getValidToken()
-    return token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
-  }
 
   const withPasskey = async () => {
     setBusy('passkey')
@@ -98,19 +124,25 @@ export function ReauthPrompt() {
       open={open}
       onClose={() => finish(false)}
       title={t('reauth.title')}
-      subtitle={t('reauth.subtitle')}
       width="sm"
     >
       <div className="space-y-4">
-        <p className="text-sm text-[var(--text-muted)]">{t('reauth.body')}</p>
-        <Button
-          onClick={withPasskey}
-          disabled={busy !== null}
-          icon={<Fingerprint className="w-4 h-4" />}
-        >
-          {busy === 'passkey' ? t('reauth.passkey.waiting') : t('reauth.passkey')}
-        </Button>
-        {codeSent ? (
+        <p className="text-sm text-[var(--text)]">{t('reauth.subtitle')}</p>
+        {ways && (
+          <p className="text-sm text-[var(--text-muted)]">
+            {ways.passkey || ways.code ? t('reauth.body') : t('reauth.none')}
+          </p>
+        )}
+        {ways?.passkey && (
+          <Button
+            onClick={withPasskey}
+            disabled={busy !== null}
+            icon={<Fingerprint className="w-4 h-4" />}
+          >
+            {busy === 'passkey' ? t('reauth.passkey.waiting') : t('reauth.passkey')}
+          </Button>
+        )}
+        {!ways?.code ? null : codeSent ? (
           <form onSubmit={verifyCode} className="space-y-3">
             <p className="text-sm text-[var(--text-muted)]">{t('reauth.code.sent')}</p>
             <Input
@@ -129,7 +161,7 @@ export function ReauthPrompt() {
           </form>
         ) : (
           <Button
-            variant="secondary"
+            variant={ways.passkey ? 'secondary' : 'primary'}
             onClick={sendCode}
             disabled={busy !== null}
             icon={<Mail className="w-4 h-4" />}
@@ -142,12 +174,16 @@ export function ReauthPrompt() {
             {error}
           </p>
         )}
-        <a
-          href="/login?account=login"
-          className="block text-center text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
-        >
-          {t('reauth.signInAgain')}
-        </a>
+        {ways && !ways.passkey && !ways.code ? (
+          <Button onClick={() => window.location.assign(SIGN_IN)}>{t('reauth.signInAgain')}</Button>
+        ) : (
+          <a
+            href={SIGN_IN}
+            className="block text-center text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            {t('reauth.signInAgain')}
+          </a>
+        )}
       </div>
     </Sheet>
   )

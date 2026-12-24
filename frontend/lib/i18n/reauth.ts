@@ -14,6 +14,9 @@ export const enReauth = {
   'reauth.code.confirm': 'Confirm',
   'reauth.code.invalid': 'That code is not right or has expired.',
   'reauth.signInAgain': 'Sign in again',
+  'reauth.declined': 'Nothing was changed: the confirmation was not completed.',
+  'reauth.none':
+    'This account has no passkey and no confirmed email address to confirm with. Sign in again, then repeat the change.',
 } as const
 
 type Reauth = { readonly [K in keyof typeof enReauth]: string }
@@ -33,6 +36,9 @@ export const ruReauth: Partial<Reauth> = {
   'reauth.code.confirm': 'Подтвердить',
   'reauth.code.invalid': 'Код неверный или устарел.',
   'reauth.signInAgain': 'Войти заново',
+  'reauth.declined': 'Ничего не изменено: подтверждение не завершено.',
+  'reauth.none':
+    'У аккаунта нет passkey и подтверждённой почты. Войдите заново и повторите изменение.',
 }
 
 export const esReauth: Partial<Reauth> = {
@@ -50,6 +56,9 @@ export const esReauth: Partial<Reauth> = {
   'reauth.code.confirm': 'Confirmar',
   'reauth.code.invalid': 'El código no es correcto o caducó.',
   'reauth.signInAgain': 'Iniciar sesión de nuevo',
+  'reauth.declined': 'No se cambió nada: la confirmación no se completó.',
+  'reauth.none':
+    'Esta cuenta no tiene passkey ni correo confirmado. Inicia sesión de nuevo y repite el cambio.',
 }
 
 export const ptReauth: Partial<Reauth> = {
@@ -67,4 +76,7 @@ export const ptReauth: Partial<Reauth> = {
   'reauth.code.confirm': 'Confirmar',
   'reauth.code.invalid': 'O código está incorreto ou expirou.',
   'reauth.signInAgain': 'Entrar novamente',
+  'reauth.declined': 'Nada foi alterado: a confirmação não foi concluída.',
+  'reauth.none':
+    'Esta conta não tem passkey nem email confirmado. Entre novamente e repita a alteração.',
 }

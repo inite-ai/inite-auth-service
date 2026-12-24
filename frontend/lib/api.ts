@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { authStorage } from './authStorage'
-import { isReauthRequired, requestReauth } from './reauth'
+import { isReauthRequired, reauthDeclinedMessage, requestReauth } from './reauth'
 
 // Backend mounted everything app-level under /v1 (URI versioning).
 // Spec-pinned endpoints (.well-known/*, /health, /ready, /metrics)
@@ -25,7 +25,12 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as Retried | undefined
   if (!config || config.reauthRetried) throw error
   if (!isReauthRequired(error.response?.status, error.response?.data)) throw error
-  if (!(await requestReauth())) throw error
+  if (!(await requestReauth())) {
+    // Callers show `message`; without one they would report a network error.
+    const message = reauthDeclinedMessage()
+    if (message) (error.response!.data as { message?: string }).message = message
+    throw error
+  }
   config.reauthRetried = true
   // A passkey confirmation hands out a new token; a request that carried one takes it.
   const token = authStorage.getValidToken()

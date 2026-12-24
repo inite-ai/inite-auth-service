@@ -11,6 +11,7 @@ import { agentDid, isSelfAgent } from './self-agent';
 import { isRegisteredResource } from './resource-registry';
 import { isDynamicClientId } from './oauth-scopes.registry';
 import { expirySeconds } from './token-expiry';
+import { exchangeableScopes } from './admin-scopes';
 
 /** RFC 8693 token-type identifiers we accept/issue for Token Exchange. */
 const TOKEN_TYPE_ACCESS = 'urn:ietf:params:oauth:token-type:access_token';
@@ -152,7 +153,9 @@ export class OAuthM2mService {
     }
 
     const subject = this.verifyExchangeToken(input.subjectToken);
-    const subjectScopes = this.claimScopes(subject);
+    // A person's token passes admin-level scopes on only if it says the
+    // person administers its org or the platform (admin-scopes.ts).
+    const subjectScopes = exchangeableScopes(subject, this.claimScopes(subject));
     const grantedScopes = this.resolveExchangeScopes(
       input.requestedScope,
       subjectScopes,
@@ -268,6 +271,10 @@ export class OAuthM2mService {
     for (const key of ['org', 'org_id', 'roles']) {
       if (subject[key] !== undefined) carried[key] = subject[key];
     }
+    // The one value the issuer ever writes: a resource server tells an INITE
+    // operator from a tenant admin by it, across the exchange as well. The
+    // subject token is ours and verified, so the claim is ours too.
+    if (subject.platform_role === 'superadmin') carried.platform_role = 'superadmin';
     return carried;
   }
 

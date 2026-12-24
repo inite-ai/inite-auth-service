@@ -15,6 +15,7 @@ import { currentDeviceMetadata } from '../common/device-metadata';
 import { AgentsService } from './agents.service';
 import { hashRefreshToken, refreshTokenSecret } from './refresh-token-secret';
 import { platformRoleClaim } from './platform-role-claim';
+import { userScope } from './admin-scopes';
 import { type RefreshBoundClient } from './refresh-bounds';
 import { isDemoOrganization } from '../organizations/demo-tenant';
 import { orgClaims, type OrgContext } from './org-claims';
@@ -126,11 +127,16 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * (RefreshGateRefused): the rotation claim, which also keeps the pair for
    * the reuse grace (refresh-grace.ts).
    */
-  async generateTokens(input: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
+  async generateTokens(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
     const sctx = this.signingContext();
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
-    const act = await this.agents?.actFor(input.user.id, input.clientId, input.authorizationDetails);
-    const orgCtx = { ...(await this.resolveOrgContext(input)), act };
+    const act = await this.agents?.actFor(asked.user.id, asked.clientId, asked.authorizationDetails);
+    const orgCtx = { ...(await this.resolveOrgContext(asked)), act };
+    // Admin-level scopes are per person: only an owner/admin of the org the
+    // token names, or a platform operator, keeps them (admin-scopes.ts).
+    // Every user grant and every rotation passes here, so the access token,
+    // the response's `scope` and the stored refresh token all say the same.
+    const input = { ...asked, scope: userScope(asked.scope, { user: asked.user, orgRole: orgCtx.orgRole }) };
 
     const accessToken = this.buildAccessToken(input, sctx, orgCtx);
     // id_token only: the access token goes to resource servers, which never need it.

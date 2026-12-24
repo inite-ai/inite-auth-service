@@ -18,7 +18,9 @@ export const STANDARD_SCOPES = ['openid', 'profile', 'email', 'offline_access'] 
 
 /**
  * inite-brain-service (audience `brain`). Mirrors `BrainScope` in the brain
- * repo (src/auth/api-key.types.ts) — keep the two lists in sync.
+ * repo (src/auth/api-key.types.ts) — keep the two lists in sync. The
+ * admin-level ones are named in ADMIN_LEVEL_SCOPES (admin-scopes.ts): a user
+ * token carries them only for an owner/admin of its org.
  */
 export const BRAIN_SCOPES = [
   'brain:read',

@@ -36,3 +36,17 @@ export function orgClaims(ctx: OrgClaimsInput): Record<string, unknown> {
     ...(ctx.demo ? { demo: true } : {}),
   };
 }
+
+/**
+ * What RFC 7662 introspection says about roles: `roles` as before, plus the
+ * org the role is held in (`org_role`) and the one platform signal, so an
+ * introspecting resource server does not have `roles` alone to decide by
+ * (docs/ROLES-CLAIMS.md).
+ */
+export function introspectedRoleClaims(payload: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...(payload.roles ? { roles: payload.roles } : {}),
+    ...(payload.org_role ? { org_role: payload.org_role } : {}),
+    ...(payload.platform_role === 'superadmin' ? { platform_role: 'superadmin' } : {}),
+  };
+}

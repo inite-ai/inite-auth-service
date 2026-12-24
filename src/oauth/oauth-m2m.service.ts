@@ -268,7 +268,10 @@ export class OAuthM2mService {
     subject: Record<string, unknown>,
   ): Record<string, unknown> {
     const carried: Record<string, unknown> = {};
-    for (const key of ['org', 'org_id', 'roles']) {
+    // org_role says which org the role is held in, and `demo` that the org is
+    // the read-only demo tenant: without them the target had `roles` alone
+    // to go by, an array that names no org (issued-roles.ts).
+    for (const key of ['org', 'org_id', 'org_role', 'org_slug', 'demo', 'roles']) {
       if (subject[key] !== undefined) carried[key] = subject[key];
     }
     // The one value the issuer ever writes: a resource server tells an INITE

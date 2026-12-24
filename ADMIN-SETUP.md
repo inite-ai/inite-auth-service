@@ -19,7 +19,7 @@ Change the password after the first sign-in.
 
 ## Admin API Endpoints
 
-All endpoints require JWT authentication with `admin` role.
+All endpoints require JWT authentication as a platform superadmin (`users.metadata.isSuperadmin: true` or the `superadmin` role); a company admin (`admin` + `companyId`) reaches only its tenant's organizations, API keys, SAML connections, SSF streams and audit log. `admin` alone, with no `companyId`, opens nothing. See [docs/ROLES-CLAIMS.md](docs/ROLES-CLAIMS.md).
 
 ### Dashboard Stats
 ```bash
@@ -98,7 +98,7 @@ curl https://auth.inite.ai/v1/admin/stats \
 1. **Change the bootstrap password** after the first sign-in
 2. Admin role is stored in `user.metadata.roles` array
 3. Admin flag is also set in `user.metadata.isAdmin`
-4. All admin endpoints use `AdminGuard` which checks for admin role
+4. Platform routes use `SuperadminGuard`: the superadmin signal is `user.metadata.isSuperadmin` (or the `superadmin` role), read from the database, never from a token or an organisation membership
 5. OAuth client secrets are **never exposed** in API responses
 
 ---

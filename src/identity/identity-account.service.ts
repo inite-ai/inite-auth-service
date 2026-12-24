@@ -117,7 +117,16 @@ export class IdentityAccountService {
     const user = await this.identityService.getIdentityById(userId);
     // Never let a client escalate privilege by writing isAdmin/roles into
     // its own metadata — those are managed by the admin path only.
-    const safeMetadata = omit(metadata, ['isAdmin', 'roles']);
+    // isSuperadmin and companyId decide the admin scope (admin-scope.ts) and
+    // the platform_role claim; isDemo/persona mark a demo account.
+    const safeMetadata = omit(metadata, [
+      'isAdmin',
+      'isSuperadmin',
+      'roles',
+      'companyId',
+      'isDemo',
+      'persona',
+    ]);
     return await this.prisma.user.update({
       where: { id: userId },
       data: {

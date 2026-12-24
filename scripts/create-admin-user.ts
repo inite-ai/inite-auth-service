@@ -59,8 +59,11 @@ async function createAdminUser() {
       name: adminName,
       passwordHash,
       metadata: {
-        roles: ['user', 'admin'],
+        roles: ['user', 'admin', 'superadmin'],
         isAdmin: true,
+        // The platform signal (src/admin/admin-scope.ts): `admin` alone, with
+        // no companyId, opens nothing.
+        isSuperadmin: true,
       },
     },
   });

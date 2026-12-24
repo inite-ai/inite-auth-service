@@ -35,6 +35,7 @@ import { AgentsService } from './agents.service';
 import { resolvePostLogoutRedirect } from './logout-redirect';
 import { authorizationIssuer } from './authorize-redirect';
 import { assertS256Method } from './pkce-method';
+import { introspectedRoleClaims } from './org-claims';
 
 
 @ApiTags('oauth')
@@ -129,7 +130,7 @@ export class OAuthSessionController {
         // Tenant/role context so an introspecting RS resolves the same
         // principal as a local JWT verify (org→tenant, sub→user).
         ...(payload.org ? { org: payload.org, org_id: payload.org_id } : {}),
-        ...(payload.roles ? { roles: payload.roles } : {}),
+        ...introspectedRoleClaims(payload),
         // RFC 9449 §6.1: surface the JWK thumbprint so an RS that
         // happens to call introspect (rare for M2M, but legal) can
         // also verify sender-constraint.

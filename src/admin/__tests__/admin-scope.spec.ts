@@ -34,16 +34,38 @@ describe('admin-scope', () => {
       expect(scope).toEqual({ kind: 'scoped', companyId: 'co_beta' });
     });
 
-    it('treats legacy admins without companyId as superadmin (back-compat)', () => {
-      const scope = resolveAdminScope({ metadata: { isAdmin: true } });
-      expect(scope).toEqual({ kind: 'superadmin' });
+    // `admin` is a company's word. With no company it used to be read as the
+    // platform's operator; it now resolves to nothing (fail closed).
+    it('gives an admin without companyId no scope at all', () => {
+      expect(resolveAdminScope({ metadata: { isAdmin: true } })).toBeNull();
+      expect(resolveAdminScope({ metadata: { roles: ['admin'] } })).toBeNull();
     });
 
-    it('ignores empty-string companyId on a scoped admin', () => {
+    it('gives an admin with an empty-string companyId no scope at all', () => {
       const scope = resolveAdminScope({
         metadata: { isAdmin: true, companyId: '' },
       });
-      expect(scope).toEqual({ kind: 'superadmin' });
+      expect(scope).toBeNull();
+    });
+
+    it('never reads an organisation role off the principal', () => {
+      // What a self-registered owner's or another org's admin's token says.
+      const stranger = {
+        kind: 'user',
+        metadata: { didPublicKey: 'k' },
+        roles: ['owner', 'admin', 'superadmin'],
+        org_role: 'owner',
+        platform_role: 'superadmin',
+        scope: new Set(['admin']),
+      };
+      expect(resolveAdminScope(stranger)).toBeNull();
+    });
+
+    it('refuses the admin scope on a self-registered or exchanged machine token', () => {
+      const scope = new Set(['admin']);
+      expect(resolveAdminScope({ kind: 'machine', scope, dynamicClient: true })).toBeNull();
+      expect(resolveAdminScope({ kind: 'machine', scope, delegated: true })).toBeNull();
+      expect(resolveAdminScope({ kind: 'machine', scope })).toEqual({ kind: 'superadmin' });
     });
   });
 

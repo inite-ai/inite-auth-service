@@ -4,10 +4,14 @@
  * Two admin tiers, distinguished by JWT metadata:
  *
  *   - **Superadmin**: `metadata.roles` includes `"superadmin"`, OR
- *     `metadata.isSuperadmin === true`. Sees all tenants.
+ *     `metadata.isSuperadmin === true`. Sees all tenants. This is the one
+ *     platform signal: nothing else in this file ever resolves to it.
  *   - **Scoped admin**: regular admin (`metadata.isAdmin` or
  *     `metadata.roles: ["admin"]`) with `metadata.companyId` set. Only
  *     sees that company.
+ *   - **Neither**: `admin` with no `companyId` is no scope at all. It used
+ *     to be read as superadmin "for back-compat", which made the word for a
+ *     company's admin the word for the platform's operator.
  *
  * Returning `{ companyId: undefined }` means "no filter" (superadmin).
  * Returning `{ companyId: string }` means scoped admin.
@@ -33,6 +37,10 @@ export interface AdminScopePrincipal {
   scope?: unknown;
   companyId?: string | null;
   metadata?: Record<string, unknown> | null;
+  /** Machine only: the token's client registered itself (RFC 7591). */
+  dynamicClient?: boolean;
+  /** Machine only: the token came out of a token exchange (it has `act`). */
+  delegated?: boolean;
 }
 
 export function resolveAdminScope(
@@ -53,6 +61,9 @@ export function resolveAdminScope(
 function resolveMachineScope(user: AdminScopePrincipal): AdminScope | null {
   const scope = user.scope instanceof Set ? user.scope : new Set<string>();
   if (!scope.has('admin')) return null;
+  // A self-registered client and a token exchanged from somebody else's
+  // (it has no client of its own behind it) never administer anything here.
+  if (user.dynamicClient === true || user.delegated === true) return null;
   if (typeof user.companyId === 'string' && user.companyId.length > 0) {
     return { kind: 'scoped', companyId: user.companyId };
   }
@@ -76,10 +87,8 @@ function resolveUserScope(
     return { kind: 'scoped', companyId: metadata.companyId };
   }
 
-  // Legacy admins without companyId stamping are treated as
-  // superadmin for back-compat. Once admin provisioning sets
-  // companyId universally, this branch can be removed.
-  return { kind: 'superadmin' };
+  // Fail closed: an admin of nothing in particular is not the platform's.
+  return null;
 }
 
 /**

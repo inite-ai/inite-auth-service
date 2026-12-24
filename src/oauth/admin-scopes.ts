@@ -24,6 +24,30 @@ export const ORG_ADMIN_ROLES: readonly string[] = ['owner', 'admin'];
 
 const ADMIN_LEVEL = new Set(ADMIN_LEVEL_SCOPES);
 
+/**
+ * `admin` is this server's own admin scope (AdminGuard reads it on a machine
+ * token) and the bare word a resource server is most likely to read as "may
+ * do everything". Owning an organisation does not earn it: in a person's
+ * token it is issued to a platform operator only.
+ */
+export const PLATFORM_SCOPES: readonly string[] = ['admin'];
+
+/**
+ * Scopes that open this server's service doors (SCIM, the partner role door,
+ * app organisations, storefront organisations). Each door admits a machine
+ * token only, so a person's token never carries one, whoever they are.
+ */
+export const MACHINE_ONLY_SCOPES: readonly string[] = [
+  'scim:read',
+  'scim:write',
+  'roles:partner',
+  'orgs:manage',
+  'customer-lane:orgs',
+];
+
+const PLATFORM = new Set(PLATFORM_SCOPES);
+const MACHINE_ONLY = new Set(MACHINE_ONLY_SCOPES);
+
 export function isAdminLevelScope(scope: string): boolean {
   return ADMIN_LEVEL.has(scope);
 }
@@ -56,13 +80,22 @@ export function holdsAdminScopes(holder: ScopeHolder): boolean {
  * response's `scope` says what was granted).
  *
  * A person's own personal workspace makes them its owner, so they keep
- * administering their own tenant. Machine tokens (client_credentials) have
+ * administering their own tenant. Owning a tenant is not operating the
+ * platform: the bare `admin` scope ({@link PLATFORM_SCOPES}) goes to an
+ * operator only, and a scope that opens one of this server's machine doors
+ * ({@link MACHINE_ONLY_SCOPES}) to no person at all. Machine tokens (client_credentials) have
  * no person and stay bounded by the client's allow-list alone.
  */
 export function userScope(scope: string | null | undefined, holder: ScopeHolder): string {
-  const scopes = (scope ?? '').split(/\s+/).filter(Boolean);
-  if (holdsAdminScopes(holder)) return scopes.join(' ');
-  return scopes.filter((s) => !isAdminLevelScope(s)).join(' ');
+  const operator = platformRoleClaim(holder.user).platform_role === 'superadmin';
+  const tenantAdmin = holdsAdminScopes(holder);
+  return (scope ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((s) => !MACHINE_ONLY.has(s))
+    .filter((s) => operator || !PLATFORM.has(s))
+    .filter((s) => tenantAdmin || !isAdminLevelScope(s))
+    .join(' ');
 }
 
 /**
@@ -73,8 +106,11 @@ export function userScope(scope: string | null | undefined, holder: ScopeHolder)
  */
 export function exchangeableScopes(subject: Record<string, unknown>, scopes: string[]): string[] {
   if (typeof subject.userId !== 'string') return scopes;
+  const operator = subject.platform_role === 'superadmin';
   const orgAdmin =
     typeof subject.org_role === 'string' && ORG_ADMIN_ROLES.includes(subject.org_role);
-  if (orgAdmin || subject.platform_role === 'superadmin') return scopes;
-  return scopes.filter((s) => !isAdminLevelScope(s));
+  return scopes
+    .filter((s) => !MACHINE_ONLY.has(s))
+    .filter((s) => operator || !PLATFORM.has(s))
+    .filter((s) => operator || orgAdmin || !isAdminLevelScope(s));
 }

@@ -174,6 +174,15 @@ export const ADMIN_MACHINE_SCOPES = [
 ] as const;
 
 /**
+ * Machine scope of the monitoring scraper: opens `GET /metrics`
+ * (common/metrics-scrape.guard.ts) and nothing else. Held only by a
+ * first-party client_credentials client that carries the `machineOperator`
+ * mark (oauth/operator-client.ts); not in {@link supportedScopes}, so it is
+ * not advertised and an org API key cannot be minted with it.
+ */
+export const METRICS_SCOPE = 'metrics:read';
+
+/**
  * Machine scope of a product backend that puts the partner roles on a
  * person's account (POST /v1/service/users/partner-role,
  * src/service-roles/partner-role.ts): `partner` and `partner:<code>`, never

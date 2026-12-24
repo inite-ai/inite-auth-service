@@ -284,6 +284,8 @@ describe('a stranger cannot use this server’s admin or service routes', () => 
     const names = ADMIN_SURFACE.map((c) => c.name);
     for (const expected of [
       'AdminController',
+      'AdminClientsController',
+      'AdminAuditController',
       'SettingsAdminController',
       'FederationAdminController',
       'ApiKeysAdminController',

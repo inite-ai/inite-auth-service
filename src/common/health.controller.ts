@@ -1,14 +1,15 @@
 import { metadataDocumentsEnabled } from '../oauth/client-metadata-policy';
 import { DPOP_SIGNING_ALGS } from '../oauth/dpop.service';
-import { Controller, Get, Header, HttpStatus, HttpException, NotFoundException, Req, Res, VERSION_NEUTRAL } from '@nestjs/common';
+import { Controller, Get, Header, HttpStatus, HttpException, Res, UseGuards, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { JwksService } from './jwks.service';
 import { DbHealthService } from './db-health.service';
 import { RedisService } from './redis.service';
 import { MetricsService } from './metrics.service';
 import { resolveAuthorizationDetailsTypes } from '../oauth/authorization-details.config';
-import { supportedScopes } from '../oauth/oauth-scopes.registry';
+import { METRICS_SCOPE, supportedScopes } from '../oauth/oauth-scopes.registry';
+import { MetricsScrapeGuard } from './metrics-scrape.guard';
 import { SettingsService } from './settings/settings.service';
 import { SERVICE_VERSION } from './service-version';
 import { Access } from '../access/access.decorator';
@@ -26,16 +27,14 @@ export class HealthController {
   ) {}
 
   /**
-   * Prometheus scrape, for the monitoring network only. Alloy scrapes the
-   * container directly; anything that came through Traefik carries a
-   * forwarded header (Traefik always sets X-Forwarded-For), so it is an
-   * outside caller and gets a 404, as if the route did not exist. Found public
-   * on auth-api.inite.ai in the family security baseline (H11, 29.10.2026).
+   * Prometheus scrape. Answered to a machine token holding `metrics:read`,
+   * and never through the reverse proxy (metrics-scrape.guard.ts). Found
+   * public on the API host in the family security baseline (H11, 29.10.2026).
    */
-  @Access.public('monitoring network only: the handler answers 404 to anything that came through the proxy')
+  @Access.machine(METRICS_SCOPE)
   @Get('metrics')
-  async metricsEndpoint(@Req() req: Request, @Res() res: Response): Promise<void> {
-    if (cameThroughProxy(req)) throw new NotFoundException();
+  @UseGuards(MetricsScrapeGuard)
+  async metricsEndpoint(@Res() res: Response): Promise<void> {
     const { contentType, body } = await this.metrics.expose();
     res.setHeader('Content-Type', contentType);
     res.send(body);
@@ -302,11 +301,4 @@ export class HealthController {
       ...mtls,
     };
   }
-}
-
-const FORWARDED_HEADERS = ['x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'cf-connecting-ip'];
-
-/** True when a reverse proxy (Traefik, Cloudflare) handed us the request. */
-export function cameThroughProxy(req: Pick<Request, 'headers'>): boolean {
-  return FORWARDED_HEADERS.some((h) => req.headers[h] !== undefined);
 }

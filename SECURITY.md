@@ -341,6 +341,36 @@ is its owner. Machine tokens (client_credentials) are bounded by the client
 alone. Token exchange applies the same rule to a person's subject token and
 carries `platform_role` across.
 
+## Metrics scrape
+
+`GET /metrics` (Prometheus text format) is answered to a machine only: a
+`client_credentials` token that holds `metrics:read`. The scope is issued
+only to a first-party client an operator marked as a machine operator
+(Admin → OAuth clients; `allowedGrants: client_credentials`,
+`allowedScopes: metrics:read`), never to a self-registered client and never
+in a person's token, and it is not advertised in discovery. The scraper
+fetches the token itself; in Alloy or Prometheus that is the `oauth2` block
+of the scrape job:
+
+```alloy
+prometheus.scrape "auth" {
+  targets      = [{ __address__ = "inite-auth-service:3002" }]
+  metrics_path = "/metrics"
+  oauth2 {
+    client_id          = "<the monitoring client>"
+    client_secret_file = "<path to its secret>"
+    token_url          = "http://inite-auth-service:3002/v1/oauth/token"
+    scopes             = ["metrics:read"]
+  }
+}
+```
+
+The route is not routed by the reverse proxy, and a request that carries a
+forwarded header is still answered 404 before any token is read. The check
+is the token alone (no database read), so a scrape answers while the
+database is down; a client that loses the scope is out when its token
+expires.
+
 ## Which token opens what
 
 Auth's own endpoints accept only tokens made for Auth; a machine operator is

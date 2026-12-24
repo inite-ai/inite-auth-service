@@ -2,6 +2,8 @@ import { BadRequestException, ExecutionContext, ForbiddenException } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { OAuthClient } from '@prisma/client';
+import { AdminAuditController } from '../admin-audit.controller';
+import { AdminClientsController } from '../admin-clients.controller';
 import { AdminController } from '../admin.controller';
 import { SettingsAdminController } from '../settings-admin.controller';
 import { admitMachineOperator } from '../machine-operator-admission';
@@ -68,10 +70,10 @@ describe('a marked machine operator at the admin API', () => {
     ['GET /admin/stats', AdminController, 'getStats', 'admin:stats:read'],
     ['GET /admin/users', AdminController, 'getAllUsers', 'admin:users:read'],
     ['GET /admin/users/:id', AdminController, 'getUserById', 'admin:users:read'],
-    ['GET /admin/oauth-clients', AdminController, 'getAllOAuthClients', 'admin:clients:read'],
-    ['GET /admin/oauth-clients/:id', AdminController, 'getOAuthClientById', 'admin:clients:read'],
-    ['GET /admin/audit-log', AdminController, 'getAuditLog', 'admin:audit:read'],
-    ['GET /admin/audit-log/export', AdminController, 'exportAuditLog', 'admin:audit:read'],
+    ['GET /admin/oauth-clients', AdminClientsController, 'getAllOAuthClients', 'admin:clients:read'],
+    ['GET /admin/oauth-clients/:id', AdminClientsController, 'getOAuthClientById', 'admin:clients:read'],
+    ['GET /admin/audit-log', AdminAuditController, 'getAuditLog', 'admin:audit:read'],
+    ['GET /admin/audit-log/export', AdminAuditController, 'exportAuditLog', 'admin:audit:read'],
     ['GET /admin/settings', SettingsAdminController, 'list', 'admin:settings:read'],
   ];
 
@@ -105,10 +107,10 @@ describe('a marked machine operator at the admin API', () => {
   const WRITES: Array<[string, { prototype: object }, string]> = [
     ['PUT /admin/settings/:key (OPERATOR_REQUIRES_PASSKEY, lifetimes, limits)', SettingsAdminController, 'set'],
     ['DELETE /admin/settings/:key', SettingsAdminController, 'reset'],
-    ['POST /admin/oauth-clients', AdminController, 'createOAuthClient'],
-    ['PUT /admin/oauth-clients/:id (its own mark and scopes too)', AdminController, 'updateOAuthClient'],
-    ['POST /admin/oauth-clients/:id/rotate-secret', AdminController, 'rotateClientSecret'],
-    ['DELETE /admin/oauth-clients/:id', AdminController, 'deleteOAuthClient'],
+    ['POST /admin/oauth-clients', AdminClientsController, 'createOAuthClient'],
+    ['PUT /admin/oauth-clients/:id (its own mark and scopes too)', AdminClientsController, 'updateOAuthClient'],
+    ['POST /admin/oauth-clients/:id/rotate-secret', AdminClientsController, 'rotateClientSecret'],
+    ['DELETE /admin/oauth-clients/:id', AdminClientsController, 'deleteOAuthClient'],
     ['PUT /admin/users/:id/roles', AdminController, 'updateUserRoles'],
   ];
   it.each(WRITES)('%s: no scope opens it, every scope held at once', async (_n, ctrl, h) => {
@@ -121,7 +123,7 @@ describe('a marked machine operator at the admin API', () => {
   });
 
   const scope = 'admin:clients:read';
-  const route = () => ctx(AdminController, 'getAllOAuthClients');
+  const route = () => ctx(AdminClientsController, 'getAllOAuthClients');
   it.each([
     ['not marked', row({ machineOperator: false })],
     ['marked but not first-party', row({ firstParty: false })],

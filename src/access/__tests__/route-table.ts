@@ -17,7 +17,9 @@ import { SuperadminGuard } from '../../auth/guards/superadmin.guard';
 import { ORGS_SCOPE } from '../../customer-lane/storefront-orgs';
 import { StorefrontOrgsGuard } from '../../customer-lane/storefront-orgs.guard';
 import { OrgRbacGuard } from '../../rbac/org-rbac.guard';
+import { METRICS_SCOPE } from '../../oauth/oauth-scopes.registry';
 import { ScimGuard } from '../../scim/scim.guard';
+import { MetricsScrapeGuard } from '../../common/metrics-scrape.guard';
 import { PARTNER_ROLE_SCOPE } from '../../service-roles/partner-role';
 import { PartnerRoleGuard } from '../../service-roles/partner-role.guard';
 import { type AccessPolicy, declaredAccess, describeAccess } from '../access.decorator';
@@ -48,6 +50,7 @@ const MACHINE_DOORS = new Map<unknown, (method: string) => string>([
   [PartnerRoleGuard, () => PARTNER_ROLE_SCOPE],
   [AppOrgsGuard, () => APP_ORGS_SCOPE],
   [StorefrontOrgsGuard, () => ORGS_SCOPE],
+  [MetricsScrapeGuard, () => METRICS_SCOPE],
 ]);
 const PRINCIPAL_GUARDS: unknown[] = [
   JwtAuthGuard,

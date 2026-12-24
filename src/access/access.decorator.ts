@@ -34,7 +34,7 @@ import 'reflect-metadata';
  *    person. In the vocabulary so that it has a name; no route uses it and
  *    no guard stands for it.
  *  - `Access.machine(scope)`: a client_credentials token holding `scope`, at
- *    one of the machine doors (`ScimGuard`, `PartnerRoleGuard`,
+ *    one of the machine doors (`ScimGuard`, `PartnerRoleGuard`, `MetricsScrapeGuard`,
  *    `AppOrgsGuard`, `StorefrontOrgsGuard`).
  *  - `Access.operator(scope, { machine })`: an operator of this server.
  *    `platform` is the platform's own (`SuperadminGuard`); `tenant` also

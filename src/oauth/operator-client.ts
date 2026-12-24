@@ -1,4 +1,4 @@
-import { ADMIN_MACHINE_SCOPES, isSelfRegisteredClientId } from './oauth-scopes.registry';
+import { ADMIN_MACHINE_SCOPES, METRICS_SCOPE, isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**
  * Which clients may carry operator power over THIS server. Two
@@ -6,8 +6,8 @@ import { ADMIN_MACHINE_SCOPES, isSelfRegisteredClientId } from './oauth-scopes.r
  * honoured for a self-registered (`dcr_*`) client:
  *
  *  - `machineOperator`: a first-party client_credentials client may hold the
- *    scopes below: the granular admin scopes (admin/machine-operator.ts) and
- *    SCIM provisioning. Product scopes (Brain, Billing, customer lane, app
+ *    scopes below: the granular admin scopes (admin/machine-operator.ts),
+ *    SCIM provisioning and the metrics scrape. Product scopes (Brain, Billing, customer lane, app
  *    orgs, partner roles) are not touched by this mark and stay exactly as
  *    the client's `allowedScopes` say.
  *  - `operatorClaims`: a token issued to this client for an operator's
@@ -24,6 +24,7 @@ export const MACHINE_OPERATOR_SCOPES: readonly string[] = [
   ...ADMIN_MACHINE_SCOPES,
   'scim:read',
   'scim:write',
+  METRICS_SCOPE,
 ];
 const PERSON_ONLY_SCOPE = 'admin';
 

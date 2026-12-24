@@ -34,7 +34,7 @@ export const PLATFORM_SCOPES: readonly string[] = ['admin'];
 
 /**
  * Scopes that open this server's service doors (SCIM, the partner role door,
- * app organisations, storefront organisations). Each door admits a machine
+ * app organisations, storefront organisations, the metrics scrape). Each door admits a machine
  * token only, so a person's token never carries one, whoever they are.
  */
 export const MACHINE_ONLY_SCOPES: readonly string[] = [
@@ -43,6 +43,7 @@ export const MACHINE_ONLY_SCOPES: readonly string[] = [
   'roles:partner',
   'orgs:manage',
   'customer-lane:orgs',
+  'metrics:read',
 ];
 
 const PLATFORM = new Set(PLATFORM_SCOPES);

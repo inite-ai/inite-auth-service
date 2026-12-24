@@ -49,7 +49,9 @@ export class AuthAccountController {
    * Get current user from session (SSO)
    * Returns user data and access token if session is valid
    */
-  @Access.session()
+  @Access.public(
+    'no guard: the handler reads the browser session itself, hands that session its own token, and answers authenticated:false without one',
+  )
   @Get('session/me')
   async getSessionUser(@Req() req: Request) {
     const userId = req.session?.userId;

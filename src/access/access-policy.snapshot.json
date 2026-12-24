@@ -10,8 +10,8 @@
     "guards": "machine scope=scim:write"
   },
   "DELETE /v1/admin/oauth-clients/:clientId": {
-    "handler": "AdminController.deleteOAuthClient",
-    "access": null,
+    "handler": "AdminClientsController.deleteOAuthClient",
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "DELETE /v1/admin/organizations/:orgId": {
@@ -36,7 +36,7 @@
   },
   "DELETE /v1/admin/users/:userId": {
     "handler": "AdminController.deleteUser",
-    "access": null,
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "DELETE /v1/app-orgs/:slug/invites/:id": {
@@ -121,8 +121,8 @@
   },
   "GET /metrics": {
     "handler": "HealthController.metricsEndpoint",
-    "access": "public: monitoring network only: the handler answers 404 to anything that came through the proxy",
-    "guards": "none"
+    "access": "machine scope=metrics:read",
+    "guards": "machine scope=metrics:read"
   },
   "GET /ready": {
     "handler": "HealthController.ready",
@@ -170,13 +170,13 @@
     "guards": "operator tenant"
   },
   "GET /v1/admin/audit-log": {
-    "handler": "AdminController.getAuditLog",
-    "access": null,
+    "handler": "AdminAuditController.getAuditLog",
+    "access": "operator tenant machine=admin:audit:read",
     "guards": "operator tenant machine=admin:audit:read"
   },
   "GET /v1/admin/audit-log/export": {
-    "handler": "AdminController.exportAuditLog",
-    "access": null,
+    "handler": "AdminAuditController.exportAuditLog",
+    "access": "operator tenant machine=admin:audit:read",
     "guards": "operator tenant machine=admin:audit:read"
   },
   "GET /v1/admin/federation": {
@@ -185,13 +185,13 @@
     "guards": "operator platform"
   },
   "GET /v1/admin/oauth-clients": {
-    "handler": "AdminController.getAllOAuthClients",
-    "access": null,
+    "handler": "AdminClientsController.getAllOAuthClients",
+    "access": "operator platform machine=admin:clients:read",
     "guards": "operator platform machine=admin:clients:read"
   },
   "GET /v1/admin/oauth-clients/:clientId": {
-    "handler": "AdminController.getOAuthClientById",
-    "access": null,
+    "handler": "AdminClientsController.getOAuthClientById",
+    "access": "operator platform machine=admin:clients:read",
     "guards": "operator platform machine=admin:clients:read"
   },
   "GET /v1/admin/organizations": {
@@ -231,17 +231,17 @@
   },
   "GET /v1/admin/stats": {
     "handler": "AdminController.getStats",
-    "access": null,
+    "access": "operator platform machine=admin:stats:read",
     "guards": "operator platform machine=admin:stats:read"
   },
   "GET /v1/admin/users": {
     "handler": "AdminController.getAllUsers",
-    "access": null,
+    "access": "operator platform machine=admin:users:read",
     "guards": "operator platform machine=admin:users:read"
   },
   "GET /v1/admin/users/:userId": {
     "handler": "AdminController.getUserById",
-    "access": null,
+    "access": "operator platform machine=admin:users:read",
     "guards": "operator platform machine=admin:users:read"
   },
   "GET /v1/app-orgs": {
@@ -351,7 +351,7 @@
   },
   "GET /v1/auth/session/me": {
     "handler": "AuthAccountController.getSessionUser",
-    "access": "session",
+    "access": "public: no guard: the handler reads the browser session itself, hands that session its own token, and answers authenticated:false without one",
     "guards": "none"
   },
   "GET /v1/auth/telegram/bots": {
@@ -465,13 +465,13 @@
     "guards": "operator platform"
   },
   "POST /v1/admin/oauth-clients": {
-    "handler": "AdminController.createOAuthClient",
-    "access": null,
+    "handler": "AdminClientsController.createOAuthClient",
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "POST /v1/admin/oauth-clients/:clientId/rotate-secret": {
-    "handler": "AdminController.rotateClientSecret",
-    "access": null,
+    "handler": "AdminClientsController.rotateClientSecret",
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "POST /v1/admin/oauth-clients/resume": {
@@ -516,7 +516,7 @@
   },
   "POST /v1/admin/users/:userId/revoke-sessions": {
     "handler": "AdminController.revokeUserSessions",
-    "access": null,
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "POST /v1/app-orgs/:slug/invites": {
@@ -825,8 +825,8 @@
     "guards": "operator platform"
   },
   "PUT /v1/admin/oauth-clients/:clientId": {
-    "handler": "AdminController.updateOAuthClient",
-    "access": null,
+    "handler": "AdminClientsController.updateOAuthClient",
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "PUT /v1/admin/organizations/:orgId/roles/:slug": {
@@ -841,12 +841,12 @@
   },
   "PUT /v1/admin/users/:userId": {
     "handler": "AdminController.updateUser",
-    "access": null,
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "PUT /v1/admin/users/:userId/roles": {
     "handler": "AdminController.updateUserRoles",
-    "access": null,
+    "access": "operator platform",
     "guards": "operator platform"
   },
   "PUT /v1/app-orgs/:slug": {

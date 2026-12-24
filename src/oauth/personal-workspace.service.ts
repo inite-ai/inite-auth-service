@@ -35,6 +35,22 @@ export class PersonalWorkspaceService {
     private readonly settings: SettingsService,
   ) {}
 
+  /** True when the account has an e-mail address it has verified. Fails closed. */
+  private async hasProvenContact(userId: string): Promise<boolean> {
+    try {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true, emailVerified: true },
+      });
+      return Boolean(user?.email) && user?.emailVerified === true;
+    } catch (err) {
+      this.logger.warn(
+        `personal workspace: contact check failed for user ${userId}: ${(err as Error).message}`,
+      );
+      return false;
+    }
+  }
+
   /**
    * The workspace for this user, creating it (and an owner membership)
    * when the flag and the requested scopes both call for it. Returns null
@@ -58,6 +74,15 @@ export class PersonalWorkspaceService {
       this.settings.value('PERSONAL_WORKSPACE_CLIENTS', DEFAULT_PERSONAL_WORKSPACE_CLIENTS),
     );
     if (!requestsProvisioningVertical(request.scope, request.clientId, clients)) return null;
+    // A workspace is a tenant in the products behind it, with whatever they
+    // meter. It goes to an account that has proven a contact address, not to
+    // one that only exists: PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL.
+    if (
+      this.settings.flag('PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL') &&
+      !(await this.hasProvenContact(userId))
+    ) {
+      return null;
+    }
 
     const companyId = personalWorkspaceCompanyId(userId);
     try {

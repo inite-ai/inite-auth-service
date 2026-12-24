@@ -17,6 +17,9 @@ import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { ClientAuthService } from './client-auth.service';
 import { RequestObjectService } from './request-object.service';
 import { JwtOrSessionGuard } from '../auth/guards/jwt-or-session.guard';
+import { clientIp } from '../common/client-ip';
+import { ConsentService } from './consent.service';
+import { DeviceRequestGuard } from './device-request-guard.service';
 import { sessionAuthn } from '../auth/session/session-authn';
 import { ParService } from './par.service';
 import { DeviceFlowService } from './device-flow.service';
@@ -50,6 +53,7 @@ export class OAuthRequestController {
     private readonly deviceFlow: DeviceFlowService,
     private readonly clientAuth: ClientAuthService,
     private readonly requestObject: RequestObjectService,
+    private readonly deviceGuard: DeviceRequestGuard,
   ) {}
 
   /**
@@ -128,12 +132,18 @@ export class OAuthRequestController {
     const client = await this.clientRegistry.validateClient(clientId);
     this.clientRegistry.validateGrantType(client, DeviceFlowService.GRANT_TYPE);
 
-    return await this.deviceFlow.issue({
+    // Per network, so the pool of live user codes stays small (device-request-guard.service.ts).
+    const ip = clientIp(req);
+    await this.deviceGuard.admitRequest(ip);
+    const issued = await this.deviceFlow.issue({
       client,
       scope: body?.scope,
       resource: body?.resource,
       verificationUri: deviceVerificationUri(req),
     });
+    // Shown to whoever is asked to approve: where this request came from.
+    await this.deviceGuard.rememberOrigin(issued.user_code, ip);
+    return issued;
   }
 
   /**
@@ -149,17 +159,26 @@ export class OAuthRequestController {
    * can render the consent screen + POST approval back.
    */
   @Get('device')
-  async deviceVerify(@Query('user_code') userCode: string) {
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  async deviceVerify(@Query('user_code') userCode: string, @Req() req: Request) {
     if (!userCode) throw new BadRequestException('user_code is required');
+    // RFC 8628 §5.1: the short code is only safe with a cap on guesses.
+    const ip = clientIp(req);
+    await this.deviceGuard.assertMayTry(ip);
     const row = await this.deviceFlow.findByUserCode(userCode);
     if (!row) {
+      await this.deviceGuard.noteMiss(ip);
       throw new BadRequestException('Invalid or expired user_code');
     }
-    const client = await this.clientRegistry.getClientInfo(row.clientId).catch(() => null);
+    const client = await this.clientRegistry.validateClient(row.clientId).catch(() => null);
     return {
       user_code: row.userCode,
       client_id: row.clientId,
       client_name: client?.name ?? null,
+      // Anything this deployment did not register as its own is shown as unverified.
+      client_verified: !!client && ConsentService.isFirstParty(client),
+      // Where the device request was started, for the person to compare with their own device.
+      requested_from: await this.deviceGuard.originOf(row.userCode),
       resource: row.resource ?? null,
       scope: row.scope ?? null,
       status: row.status,
@@ -183,6 +202,12 @@ export class OAuthRequestController {
     @Req() req: Request,
   ) {
     if (!body?.user_code) throw new BadRequestException('user_code is required');
+    const ip = clientIp(req);
+    await this.deviceGuard.assertMayTry(ip);
+    if (!(await this.deviceFlow.findByUserCode(body.user_code))) {
+      await this.deviceGuard.noteMiss(ip);
+      throw new BadRequestException('Invalid or expired user_code');
+    }
     if (body.decision === 'deny') {
       await this.deviceFlow.deny(body.user_code);
       return { status: 'denied' };

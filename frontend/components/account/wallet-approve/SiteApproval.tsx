@@ -1,5 +1,6 @@
 'use client';
 
+import { safeExternalHref } from '@/lib/safeUrl';
 import { useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, Store, WalletCards } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -103,7 +104,7 @@ export function SiteApproval({
   const checkoutOn = p.checkout === 'active';
   const allowed = !!p.allowed;
   const sessionOpen = p.session && p.session.status === 'created';
-  const back = returnTo && /^https:\/\//.test(returnTo) ? returnTo : null;
+  const back = safeExternalHref(returnTo);
 
   const payNow = () =>
     run('pay', async () => {

@@ -40,10 +40,15 @@ import { ClientIdThrottlerGuard } from './client-throttler.guard';
 import { DemoGrantService } from './demo-grant.service';
 import { DemoGrantThrottlerGuard } from './demo-grant-throttler.guard';
 
+import { OAuthConsentController } from './oauth-consent.controller';
+import { ConsentTicketService } from './consent-ticket.service';
+import { DeviceRequestGuard } from './device-request-guard.service';
 @Module({
   imports: [IdentityModule, EmailModule, forwardRef(() => AuthModule)],
   providers: [
     OAuthService,
+    ConsentTicketService,
+    DeviceRequestGuard,
     CustomerLaneService,
     OAuthClientRegistryService,
     OAuthTokenIssuerService,
@@ -80,6 +85,7 @@ import { DemoGrantThrottlerGuard } from './demo-grant-throttler.guard';
     OAuthController,
     OAuthRequestController,
     OAuthSessionController,
+    OAuthConsentController,
     TokenController,
     OAuthRegisterController,
   ],

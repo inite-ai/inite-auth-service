@@ -1,5 +1,6 @@
 'use client'
 
+import { safeExternalHref } from '@/lib/safeUrl'
 import {
   Edit2,
   Trash2,
@@ -92,9 +93,9 @@ export function ClientsTable({
                 <td className="px-3 py-2.5 min-w-0">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-7 h-7 rounded-md bg-[var(--bg-overlay)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] shrink-0">
-                      {client.logoUrl ? (
+                      {safeExternalHref(client.logoUrl) ? (
                         <img
-                          src={client.logoUrl}
+                          src={safeExternalHref(client.logoUrl) ?? undefined}
                           alt=""
                           className="w-full h-full rounded-md object-cover"
                         />

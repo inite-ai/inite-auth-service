@@ -31,12 +31,16 @@ function DeviceVerifyContent() {
   const searchParams = useSearchParams()
 
   const [userCode, setUserCode] = useState(searchParams.get('user_code') ?? '')
+  // Approve stays off until the person confirms the code against their device.
+  const [confirmed, setConfirmed] = useState(false)
   const [lookupBusy, setLookupBusy] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
   const [device, setDevice] = useState<{
     user_code: string
     client_id: string
     client_name?: string | null
+    client_verified?: boolean
+    requested_from?: string | null
     scope: string | null
     resource?: string | null
     status: string
@@ -235,6 +239,14 @@ function DeviceVerifyContent() {
                 <span className="font-semibold">{device.client_name || device.client_id}</span>{' '}
                 {t('device.wants')}
               </p>
+              {!device.client_verified && (
+                <p className="text-xs text-amber-300 mt-2">{t('device.unverified')}</p>
+              )}
+              {device.requested_from && (
+                <p className="text-xs text-slate-400 mt-2 break-all">
+                  {t('device.requestedFrom', { address: device.requested_from })}
+                </p>
+              )}
               <p className="text-xs text-slate-500 mt-3 mb-2">{t('device.permissions')}</p>
               <ScopeList scope={device.scope} />
               {device.resource && (
@@ -243,6 +255,20 @@ function DeviceVerifyContent() {
                 </p>
               )}
             </div>
+
+            {/* RFC 8628 §5.4: a link or code someone else sent must not be one click from approval. */}
+            <p className="text-xs text-amber-200 bg-amber-900/30 border border-amber-800 rounded-xl p-3">
+              {t('device.warning')}
+            </p>
+            <label className="flex items-start gap-2 text-sm text-slate-300">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              <span>{t('device.confirm', { code: device.user_code })}</span>
+            </label>
 
             <div className="flex gap-2">
               <button
@@ -254,7 +280,7 @@ function DeviceVerifyContent() {
               </button>
               <button
                 onClick={() => decide('approve')}
-                disabled={actionBusy}
+                disabled={actionBusy || !confirmed}
                 className="flex-1 px-4 py-3 bg-emerald-500 text-white rounded-xl hover:bg-emerald-400 transition disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {actionBusy && <Loader2 className="w-4 h-4 animate-spin" />}

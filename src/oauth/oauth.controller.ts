@@ -19,10 +19,9 @@ import { RequestObjectService } from './request-object.service';
 import { StepUpService } from './step-up.service';
 import { sessionAuthn } from '../auth/session/session-authn';
 import { ConsentService } from './consent.service';
-import { rawHasWalletGrant, withWalletAcr, withWalletScopeGrant } from './wallet-grant';
 import { AccountChoice, accountChoiceFor } from './account-choice';
 import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
-import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
+import { checkAuthorizationRequest } from './authorization-request';
 import { type LaneOrg } from './customer-lane';
 import { mergePushed, queryToParams } from './authorize-params';
 import { authorizeErrors } from './oauth-error.interceptor';
@@ -111,27 +110,11 @@ export class OAuthController {
     // Order matters: validate the basics, then the client, then PKCE —
     // preserving the original error precedence.
     this.assertAuthorizeBasics(p);
-    const client = await this.clientRegistry.validateClient(p.clientId);
-    if (!this.clientRegistry.validateRedirectUri(client, p.redirectUri)) {
-      throw new BadRequestException('Invalid redirect_uri');
-    }
-    this.clientRegistry.validateGrantType(client, 'authorization_code');
-    // RFC 8707: refuse a resource this client may not bind to before the
-    // person signs in, not after (resource-registry.ts; the token endpoint
-    // checks again in resolveCodeAudience).
-    assertResourceNamed(client, p.resource);
-    assertResourceAllowed(client, p.resource);
-    // Customer lane (customer-lane.ts): a bad org hint is refused here, before
-    // the person signs in, like a bad resource.
-    const laneOrg = await this.oauthService.customerLaneOrg(client, p);
-    const grantedScope = this.oauthService.normalizeScope(p.scope || '', client);
-    this.assertPkce(p);
-
-    // `wallet:pay` is the wallet grant with its default limits.
-    p.authorizationDetails = withWalletScopeGrant(grantedScope, p.authorizationDetails);
-    // A request for the person's wallet is approved with a passkey: ask for
-    // it before the consent screen, through the ordinary step-up.
-    if (rawHasWalletGrant(p.authorizationDetails)) p.acrValues = withWalletAcr(p.acrValues);
+    // The rest is shared with the consent endpoints (authorization-request.ts).
+    const { grantedScope, laneOrg } = await checkAuthorizationRequest(
+      { clientRegistry: this.clientRegistry, oauthService: this.oauthService },
+      p,
+    );
     return { p, grantedScope, laneOrg };
   }
 
@@ -186,17 +169,6 @@ export class OAuthController {
     }
     if (!p.redirectUri) {
       throw new BadRequestException('redirect_uri is required');
-    }
-  }
-
-  private assertPkce(p: ResolvedAuthorizeParams): void {
-    if (!p.codeChallenge) {
-      throw new BadRequestException('code_challenge is required (PKCE)');
-    }
-    // We advertise S256-only in the OIDC discovery document, so reject the
-    // weaker `plain` method instead of silently accepting it.
-    if (p.codeChallengeMethod && p.codeChallengeMethod !== 'S256') {
-      throw new BadRequestException('Only the S256 code_challenge_method is supported');
     }
   }
 

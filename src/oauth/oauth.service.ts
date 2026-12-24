@@ -15,7 +15,7 @@ import { AuthorizationDetailsService } from './authorization-details.service';
 import { AuthorizationDetail } from './contracts/authorization-detail';
 import { grantableScope, type ScopeBoundClient } from './oauth-scopes.registry';
 import { StepUpService } from './step-up.service';
-import { WALLET_ACR, hasWalletGrant } from './wallet-grant';
+import { WALLET_ACR, hasWalletGrant, withWalletScopeGrant } from './wallet-grant';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
@@ -125,7 +125,11 @@ export class OAuthService {
     // PKCE is S256 only, on every code-issuing path (the create-code one
     // stored `plain` before): the single valve again.
     assertS256Method(input.codeChallengeMethod);
-    const details = this.authorizationDetails.parse(input.authorizationDetails);
+    // `wallet:pay` is the wallet grant with its default limits on every path
+    // into this valve, not only GET /authorize: a code never carries the bare
+    // scope without the grant, so the passkey rule below cannot be skipped by
+    // entering the flow somewhere else.
+    const details = this.authorizationDetails.parse(withWalletScopeGrant(input.scope, input.authorizationDetails));
     // Money: an agent gets the person's wallet only on a passkey-approved
     // consent. The single valve again — both code-issuance paths pass here.
     if (hasWalletGrant(details) && STEP_UP.sessionRank(input.amr ?? []) < 3) {

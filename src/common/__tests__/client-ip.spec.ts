@@ -114,6 +114,6 @@ describe('client IP resolution', () => {
     ).resolves.toBe(`oauth:token:user:${REAL}`);
     await expect(
       (client as unknown as { getTracker(r: Request): Promise<string> }).getTracker(req),
-    ).resolves.toBe(`oauth:ip:${REAL}`);
+    ).resolves.toBe('oauth:ip:203.0.113.0/24');
   });
 });

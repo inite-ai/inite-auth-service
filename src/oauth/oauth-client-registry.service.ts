@@ -7,6 +7,7 @@ import { RegisterClientDto } from './dto/register-client.dto';
 import { validateDcrClientKeys } from './dcr-jwks.util';
 import { dcrSupportedScopes } from './oauth-scopes.registry';
 import { dcrError } from './oauth-errors';
+import { assertDcrDisplayUris, displayUriOrNull, redirectUriProblem } from './client-uri-policy';
 import { ClientMetadataDocuments, isMetadataDocumentClientId, MetadataDocumentError } from './client-metadata-document';
 import type { SafeFetchOptions } from '../common/safe-fetch';
 
@@ -197,9 +198,10 @@ export class OAuthClientRegistryService {
     return {
       clientId: client.clientId,
       name: client.name,
-      logoUrl: client.logoUrl,
-      privacyPolicyUrl: client.privacyPolicyUrl,
-      termsOfServiceUrl: client.termsOfServiceUrl,
+      // Only what the consent screen may render: https, whatever the row holds.
+      logoUrl: displayUriOrNull(client.logoUrl),
+      privacyPolicyUrl: displayUriOrNull(client.privacyPolicyUrl),
+      termsOfServiceUrl: displayUriOrNull(client.termsOfServiceUrl),
     };
   }
 
@@ -276,6 +278,7 @@ export class OAuthClientRegistryService {
     const allowedGrants = this.sanitizeGrants(meta.grant_types, isPublic);
     const allowedScopes = this.sanitizeScopes(meta.scope);
     const redirectUris = this.sanitizeRedirectUris(meta.redirect_uris, allowedGrants);
+    assertDcrDisplayUris(meta);
     const clientId = 'dcr_' + crypto.randomBytes(16).toString('hex');
     // private_key_jwt clients are confidential but authenticate by key, so
     // they get no usable plaintext secret (keyless like public clients).
@@ -335,6 +338,11 @@ export class OAuthClientRegistryService {
     }
     if (list.length > DCR_MAX_REDIRECT_URIS) {
       throw dcrError('invalid_redirect_uri', `redirect_uris cannot exceed ${DCR_MAX_REDIRECT_URIS} entries`);
+    }
+    // https, or http on a loopback; no fragment, no credentials (client-uri-policy.ts).
+    for (const uri of list) {
+      const problem = redirectUriProblem(uri);
+      if (problem) throw dcrError('invalid_redirect_uri', `a redirect_uri ${problem}`);
     }
     return list;
   }

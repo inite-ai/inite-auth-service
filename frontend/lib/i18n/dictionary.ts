@@ -111,6 +111,9 @@ export const en = {
   'consent.wallet.merchants': 'Only on: {sites}',
   'consent.wallet.anywhere': 'On any site that accepts USDC on Base',
   'consent.wallet.note': 'Payments are in USDC on Base. You approve this with your passkey; you can change the limits or disconnect the app in your INITE ID account at any time.',
+  'consent.unverified': 'Unverified application: INITE has not checked who runs it',
+  'consent.sentTo': 'You will be sent to {host}',
+  'consent.resourceFor': 'Access is for {resource}',
   'consent.allow': 'Allow',
   'consent.allowing': 'Authorizing…',
   'consent.footer':
@@ -144,6 +147,11 @@ export const en = {
   'device.permissions': 'If you approve, it will be able to:',
   'device.resource': 'Only for use at {resource}',
   'device.deny': 'Deny',
+  'device.unverified': 'Unverified application: INITE has not checked who runs it',
+  'device.requestedFrom': 'Requested from the address {address}',
+  'device.warning':
+    'Only approve if you started this yourself, just now, on your own device. Anyone who sent you this link or code gets access to your account if you approve.',
+  'device.confirm': 'I started this on my own device and the code shown there is {code}',
   'device.approve': 'Approve',
   'device.approved.title': 'Device approved',
   'device.approved.body': 'You can close this tab. The device will finish signing in shortly.',

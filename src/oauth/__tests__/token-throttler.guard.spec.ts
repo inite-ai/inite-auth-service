@@ -24,7 +24,22 @@ describe('TokenEndpointThrottlerGuard.getTracker', () => {
       ip: '10.0.0.1',
     } as unknown as Request;
     const key = await guard.getTracker(req);
-    expect(key).toBe('oauth:token:cc:smart-chat-brain');
+    expect(key).toBe('oauth:token:cc:10.0.0.0/24:smart-chat-brain');
+  });
+
+  // The client_id is read before any secret is checked, so alone it must not
+  // choose a bucket: a caller elsewhere naming a client cannot spend its budget.
+  it('gives the same client_id a separate bucket per calling network', async () => {
+    const guard = makeGuard();
+    const from = (ip: string) =>
+      guard.getTracker({
+        body: { grant_type: 'client_credentials', client_id: 'inite-billing' },
+        headers: {},
+        ip,
+      } as unknown as Request);
+    expect(await from('198.51.100.9')).not.toBe(await from('203.0.113.7'));
+    // One /64 is one caller, whatever address it picks inside it.
+    expect(await from('2001:db8:1:2::1')).toBe(await from('2001:db8:1:2:ffff::9'));
   });
 
   it('falls back to IP for authorization_code grants', async () => {

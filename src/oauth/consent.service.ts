@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { PrismaService } from '../prisma/prisma.service';
 import { refuseDemoPersona } from '../auth/demo-boundary';
@@ -66,6 +66,15 @@ export class ConsentService {
     if (!consent) return true;
     const approved = new Set(consent.scopes);
     return ConsentService.scopesOf(q.scope).some((s) => !approved.has(s));
+  }
+
+  /** For a path that cannot show the screen: refuse what would need it (OIDC `consent_required`). */
+  async assertNothingToAsk(q: ConsentQuestion): Promise<void> {
+    if (!(await this.isRequired(q))) return;
+    throw new ForbiddenException({
+      error: 'consent_required',
+      error_description: 'This request needs the consent screen',
+    });
   }
 
   /** Remember an approval, adding its scopes to any given before. */

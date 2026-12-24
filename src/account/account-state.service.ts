@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis.service';
@@ -12,6 +12,8 @@ import {
   isAdministrativeLock,
 } from './account-state';
 import { setAccountMetadataKey } from '../identity/user-metadata';
+import { SsfEmitterService } from '../ssf/ssf-emitter.service';
+import { CAEP_EVENTS } from '../ssf/caep-event-types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,11 +44,32 @@ export interface AccountActor {
  */
 @Injectable()
 export class AccountStateService {
+  private readonly logger = new Logger(AccountStateService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     @Optional() private readonly audit?: OAuthAuditService,
   ) {}
+
+  // Property injection: the unit fixtures build this service without it.
+  @Optional() @Inject(SsfEmitterService) private readonly ssf?: SsfEmitterService;
+
+  /**
+   * Tell the relying parties (Shared Signals). They hold what this server
+   * cannot end: their own copy of the person and the keys they issued to
+   * them. The subject is the DID, the `sub` of every token. Awaited so the
+   * event is in the stream's queue before the operator is answered; a
+   * failure is logged and never undoes the change of state.
+   */
+  private async signal(eventType: string, did: string | null | undefined, reason: string): Promise<void> {
+    if (!this.ssf || !did) return;
+    try {
+      await this.ssf.emit({ eventType, subject: did, claims: { reason } });
+    } catch (err) {
+      this.logger.warn(`Security event ${eventType} not queued: ${(err as Error)?.message}`);
+    }
+  }
 
   /**
    * End what is signed in as this account: refresh tokens (and the pair the
@@ -147,6 +170,7 @@ export class AccountStateService {
       },
     });
     const ended = await this.endAccess(userId);
+    await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
     await this.audit?.record({
       event: 'admin.user.disabled',
       sub: user.did,
@@ -173,6 +197,7 @@ export class AccountStateService {
         ...(hasBanMarker(user) ? { passwordHash: null } : {}),
       },
     });
+    await this.signal(CAEP_EVENTS.accountEnabled, user.did, 'admin_enable');
     await this.audit?.record({
       event: 'admin.user.enabled',
       sub: user.did,

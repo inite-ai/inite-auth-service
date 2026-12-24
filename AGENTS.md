@@ -104,7 +104,7 @@ on **6381**, which `.env.example` does not match yet (issue #245). Override in
 
 ## Commands
 
-The PR gates are `.github/workflows/ci.yml` (jobs `build-test`, `frontend`,
+The PR gates are `.github/workflows/ci.yml` (jobs `build-test`, `e2e`, `frontend`,
 `docker`, `migrations`), `security.yml` (gitleaks), `codeql.yml`,
 `dependency-review.yml`, `pr-title.yml`, and `devcontainer.yml` (builds the
 Codespaces container when `.devcontainer/`, lockfiles or migrations change).
@@ -115,9 +115,10 @@ Codespaces container when `.devcontainer/`, lockfiles or migrations change).
 | Dev server (needs Postgres + Redis) | `npm run start:dev` | — |
 | Lint (type-aware, size/complexity gates; **runs `--fix`**, so it may rewrite files) | `npm run lint` | yes |
 | Build / typecheck backend | `npm run build` | yes |
-| Unit tests (no DB needed, ~15 s) | `npm test` | yes |
+| Unit tests (no DB needed, ~15 s) | `npm test` | yes (as `test:cov`) |
 | One test file | `npm test -- src/oauth/__tests__/refresh-keeps-audience.spec.ts` | — |
-| Coverage (ratchet floor in `jest.config.js`) | `npm run test:cov` | — |
+| Coverage (ratchet floor in `jest.config.js`) | `npm run test:cov` | yes |
+| End-to-end tests (real Postgres + Redis, [docs/E2E-TESTS.md](docs/E2E-TESTS.md)) | `npm run test:e2e:up && npm run test:e2e` | yes (`e2e` job) |
 | Format the files you touched | `npx prettier --write <files>` | — |
 | Secret scan | `gitleaks detect --source . --config .gitleaks.toml --redact -v` | yes |
 | Apply migrations (needs DB) | `npm run migrate` | yes (`migrations` job) |
@@ -129,8 +130,7 @@ Codespaces container when `.devcontainer/`, lockfiles or migrations change).
 | Frontend dev server (port 3003) | `cd frontend && npm run dev` | — |
 | SDK packages | `cd packages/sdk && npm ci && npm run typecheck && npm run build` (same for `packages/resource`) | no |
 
-Known gaps — do not rely on them: `npm run test:e2e` points at a
-`test/jest-e2e.json` that does not exist (issue #244); `frontend`'s
+Known gaps — do not rely on them: `frontend`'s
 `npm run lint` (`next lint`) no longer exists in Next 16 and is not a gate;
 Prettier is not enforced in CI and the tree is not fully formatted, so never
 run `npm run format` across the repo (it rewrites ~180 files) — format only

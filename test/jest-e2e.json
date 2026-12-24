@@ -1,0 +1,19 @@
+{
+  "rootDir": "..",
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "testEnvironment": "node",
+  "testRegex": "test/e2e/.*\\.e2e-spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": [
+      "ts-jest",
+      { "diagnostics": false, "tsconfig": "<rootDir>/test/e2e/tsconfig.json" }
+    ]
+  },
+  "transformIgnorePatterns": ["node_modules/(?!(jose)/)"],
+  "moduleNameMapper": { "^@/(.*)$": "<rootDir>/src/$1" },
+  "globalSetup": "<rootDir>/test/e2e/setup/global-setup.ts",
+  "globalTeardown": "<rootDir>/test/e2e/setup/global-teardown.ts",
+  "maxWorkers": 1,
+  "testTimeout": 30000,
+  "forceExit": true
+}

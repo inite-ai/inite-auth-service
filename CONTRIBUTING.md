@@ -58,8 +58,8 @@ usually means the onboarding docs are wrong. Don't suffer in silence.
 ### 1. Tests pass
 
 ```bash
-npm test            # unit suite (~20 spec files)
-npm run test:e2e    # end-to-end — currently broken, see #244
+npm test            # unit suite under src/**/__tests__ (no database needed)
+npm run test:e2e    # end-to-end, against a real Postgres and Redis — docs/E2E-TESTS.md
 ```
 
 Touching token issuance, refresh rotation, PKCE, session handling, or anything

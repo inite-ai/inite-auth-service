@@ -1,0 +1,190 @@
+import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createWriteStream, mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import Redis from 'ioredis';
+import { Client } from 'pg';
+import {
+  assertThrowawayDatabase,
+  E2E_DATABASE_URL,
+  E2E_REDIS_HOST,
+  E2E_REDIS_PASSWORD,
+  E2E_REDIS_PORT,
+  FRONTEND,
+  ISSUER,
+  RESOURCE_SERVER,
+} from '../support/env';
+import { startMailSink } from '../support/mail-sink';
+
+const ROOT = resolve(__dirname, '../../..');
+
+/** An empty schema: every migration then has to apply from nothing. */
+async function emptyDatabase(): Promise<void> {
+  const db = new Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query('DROP SCHEMA IF EXISTS public CASCADE');
+    await db.query('CREATE SCHEMA public');
+  } finally {
+    await db.end();
+  }
+}
+
+/**
+ * The one counter in Redis that is not per visitor: the sign-ups of everyone
+ * in the hour (SIGNUP_GLOBAL_HOURLY_LIMIT). The database starts empty on
+ * every run and so must this count, or a few runs in one hour refuse the
+ * suite's own sign-ups. Everything else in Redis is keyed by a session, an
+ * account or a visitor's address, all new on each run, and is left alone.
+ */
+async function forgetEarlierSignUps(): Promise<void> {
+  const redis = new Redis({
+    host: E2E_REDIS_HOST,
+    port: Number(E2E_REDIS_PORT),
+    password: E2E_REDIS_PASSWORD || undefined,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+  });
+  try {
+    await redis.connect();
+    await redis.del('signup:global');
+  } finally {
+    redis.disconnect();
+  }
+}
+
+function run(label: string, args: string[], env: NodeJS.ProcessEnv): void {
+  const out = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8' });
+  if (out.status !== 0) {
+    throw new Error(`${label} failed (exit ${out.status}):\n${out.stdout}\n${out.stderr}`);
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const probe = createServer();
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => done(port));
+    });
+  });
+}
+
+/**
+ * The environment of the app under test. Production mode, so the suite sees
+ * the production defaults (RS256, required secrets). Every secret is made
+ * here for one run and never written anywhere.
+ */
+function appEnvironment(port: number, smtpPort: number): Record<string, string> {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  const secret = () => randomBytes(32).toString('hex');
+  return {
+    NODE_ENV: 'production',
+    PORT: String(port),
+    DATABASE_URL: E2E_DATABASE_URL,
+    REDIS_HOST: E2E_REDIS_HOST,
+    REDIS_PORT: E2E_REDIS_PORT,
+    REDIS_PASSWORD: E2E_REDIS_PASSWORD,
+    JWT_PRIVATE_KEY: privateKey,
+    JWT_PUBLIC_KEY: publicKey,
+    JWT_SECRET: secret(),
+    SESSION_SECRET: secret(),
+    REFRESH_TOKEN_HMAC_SECRET: secret(),
+    FIELD_ENCRYPTION_KEY: secret(),
+    JWT_ISSUER: ISSUER,
+    OIDC_ISSUER: ISSUER,
+    FRONTEND_URL: FRONTEND,
+    CORS_ORIGINS: FRONTEND,
+    RP_ID: 'login.e2e.test',
+    RP_ORIGIN: FRONTEND,
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: String(smtpPort),
+    SMTP_USER: 'e2e',
+    SMTP_PASS: 'e2e',
+    SMTP_FROM: 'noreply@e2e.test',
+    // The resource server the test clients name (src/oauth/resource-registry.ts).
+    OAUTH_RESOURCE_REGISTRY: RESOURCE_SERVER,
+    DEMO_GRANT_ENABLED: 'true',
+    OTEL_SDK_DISABLED: 'true',
+    // dotenv (src/main.ts) reads this path instead of a developer's .env.
+    DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),
+  };
+}
+
+/**
+ * The app logs every request and every mapped route to stdout, which buries
+ * the test report (Jest writes that to stderr). The app's stdout goes to a
+ * file instead; E2E_APP_LOGS=1 leaves it on the terminal.
+ */
+function sendAppLogsToFile(): void {
+  if (process.env.E2E_APP_LOGS === '1') return;
+  const path = process.env.E2E_APP_LOG_FILE ?? join(tmpdir(), 'inite-auth-e2e-app.log');
+  const file = createWriteStream(path, { flags: 'w' });
+  process.stdout.write = ((chunk: string | Uint8Array): boolean =>
+    file.write(chunk)) as typeof process.stdout.write;
+  process.stderr.write(`e2e: application log in ${path}\n`);
+}
+
+async function waitForHealth(base: string): Promise<void> {
+  const deadline = Date.now() + 90_000;
+  let last = 'no answer';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${base}/health`);
+      if (res.ok) return;
+      last = `HTTP ${res.status}`;
+    } catch (e: unknown) {
+      last = e instanceof Error ? e.message : String(e);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`the app did not answer /health within 90 s (${last})`);
+}
+
+export default async function globalSetup(): Promise<void> {
+  assertThrowawayDatabase(E2E_DATABASE_URL);
+  await emptyDatabase();
+  await forgetEarlierSignUps();
+
+  const sink = await startMailSink();
+  const port = await freePort();
+  const env = appEnvironment(port, sink.smtpPort);
+  const childEnv = { ...process.env, ...env };
+
+  // The repo's one migration path; on an empty database it is
+  // `prisma migrate deploy` over every migration in order.
+  run('scripts/migrate.js', ['scripts/migrate.js'], childEnv);
+  // The demo organisation and its personas, written by the script operators use.
+  run(
+    'seed-demo-org',
+    [
+      '-r',
+      'ts-node/register',
+      '-r',
+      'tsconfig-paths/register',
+      'scripts/seed-demo-org.ts',
+      '--apply',
+    ],
+    { ...childEnv, DEMO_ORG_SEED: '1', TS_NODE_TRANSPILE_ONLY: '1' },
+  );
+
+  Object.assign(process.env, env);
+  process.env.E2E_BASE_URL = `http://127.0.0.1:${port}`;
+  process.env.E2E_MAIL_URL = sink.httpUrl;
+
+  sendAppLogsToFile();
+  // ConfigModule reads `.env` from the working directory, and a development
+  // boot would write openapi.json there: boot from an empty directory.
+  process.chdir(mkdtempSync(join(tmpdir(), 'inite-auth-e2e-')));
+  // src/main.ts boots on import, exactly as `node dist/main` does.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('../../../src/main');
+  await waitForHealth(process.env.E2E_BASE_URL);
+}

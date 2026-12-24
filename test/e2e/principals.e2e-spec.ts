@@ -71,16 +71,22 @@ describe('a demo token', () => {
   });
 
   it('cannot be turned into a code, a device approval or a refresh token', async () => {
-    const code = await visitor.post('/v1/oauth/create-code', {
+    const code = await visitor.post('/v1/oauth/consent/request', {
       bearer: demoToken,
       json: { clientId: 'inite-cli', redirectUri: REDIRECT_URI, codeChallenge: 'x'.repeat(43) },
     });
-    expect(code.status).toBeGreaterThanOrEqual(400);
-    expect(code.body.code).toBeUndefined();
+    expect(code.status).toBe(401);
+    expect(code.body.redirect_to).toBeUndefined();
+    expect(code.body.ticket).toBeUndefined();
 
+    const asked = await visitor.post('/v1/oauth/device/request', {
+      bearer: demoToken,
+      json: { user_code: 'ZZZZ-ZZZZ' },
+    });
+    expect(asked.status).toBe(401);
     const approve = await visitor.post('/v1/oauth/device/approve', {
       bearer: demoToken,
-      json: { user_code: 'ZZZZ-ZZZZ', decision: 'approve' },
+      json: { ticket: 'x'.repeat(43), decision: 'approve' },
     });
     expect(approve.status).toBe(401);
 

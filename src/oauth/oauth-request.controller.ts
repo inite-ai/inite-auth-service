@@ -1,4 +1,3 @@
-import { requirePersonId } from '../auth/require-person';
 import {
   Controller,
   Get,
@@ -6,7 +5,6 @@ import {
   Query,
   Body,
   Req,
-  UseGuards,
   BadRequestException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -15,11 +13,9 @@ import { Request } from 'express';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { ClientAuthService } from './client-auth.service';
 import { RequestObjectService } from './request-object.service';
-import { JwtOrSessionGuard } from '../auth/guards/jwt-or-session.guard';
 import { clientIp } from '../common/client-ip';
 import { ConsentService } from './consent.service';
 import { DeviceRequestGuard } from './device-request-guard.service';
-import { sessionAuthn } from '../auth/session/session-authn';
 import { ParService } from './par.service';
 import { DeviceFlowService } from './device-flow.service';
 import { AuthorizeQuery } from './dto/oauth-requests';
@@ -155,9 +151,9 @@ export class OAuthRequestController {
    * resolve the user_code, then bounce the browser into the
    * /authorize-style consent flow with a synthetic auth code.
    *
-   * In this codebase the actual consent UI lives on the frontend;
-   * this endpoint returns the resolved client + scope so the SPA
-   * can render the consent screen + POST approval back.
+   * Answers what a code stands for. The approval itself is asked and
+   * answered through oauth-device-approval.controller.ts, which needs the
+   * browser session.
    */
   @Access.public('RFC 8628: the user code is the proof, and guesses are capped')
   @Get('device')
@@ -186,46 +182,5 @@ export class OAuthRequestController {
       status: row.status,
       expires_at: row.expiresAt,
     };
-  }
-
-  /**
-   * Device verification — approval step.
-   * POST /v1/oauth/device/approve  body: { user_code, decision }
-   *
-   * Requires an authenticated browser session. decision = 'approve'
-   * flips the device row to approved, attaching the user; 'deny'
-   * marks denied so the device's next poll returns access_denied.
-   */
-  @Access.session()
-  @Post('device/approve')
-  @UseGuards(JwtOrSessionGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  async deviceApprove(
-    @Body() body: { user_code: string; decision: 'approve' | 'deny' },
-    @Req() req: Request,
-  ) {
-    if (!body?.user_code) throw new BadRequestException('user_code is required');
-    const ip = clientIp(req);
-    await this.deviceGuard.assertMayTry(ip);
-    if (!(await this.deviceFlow.findByUserCode(body.user_code))) {
-      await this.deviceGuard.noteMiss(ip);
-      throw new BadRequestException('Invalid or expired user_code');
-    }
-    if (body.decision === 'deny') {
-      await this.deviceFlow.deny(body.user_code);
-      return { status: 'denied' };
-    }
-    // JwtOrSessionGuard sets req.user from either the JWT principal or a bare
-    // { userId } derived from the session; we read only userId here.
-    const updated = await this.deviceFlow.approve({
-      userCode: body.user_code,
-      // JwtOrSessionGuard guarantees req.user carries a userId.
-      userId: requirePersonId(req.user),
-      // The approving session's passkey ceremony (or the one the approving
-      // token states): the device's tokens get no more than it (issue #363).
-      passkeyAt:
-        sessionAuthn(req.session).passkeyAt ?? (req.user as { passkeyAt?: Date | null }).passkeyAt,
-    });
-    return { status: updated.status };
   }
 }

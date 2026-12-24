@@ -171,7 +171,6 @@ describe('a person’s access token issued to a suspended client', () => {
         {} as never,
         {} as never,
         {} as never,
-        {} as never,
       );
     const principal = { kind: 'user', userId: 'u1', clientId: 'partner-app', scope: new Set(['openid']) } as never;
     await expect(controller(false).userinfo(principal)).resolves.toEqual({ sub: person.did });

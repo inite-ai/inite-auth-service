@@ -28,17 +28,11 @@ import { AcceptsAnyAccessToken } from '../auth/token-use';
 import { requirePersonId } from '../auth/require-person';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { LoggerService } from '../common/logger.service';
-import { CreateCodeInput } from './dto/create-code.input';
 import { BackchannelLogoutService } from './backchannel-logout.service';
-import { StepUpService } from './step-up.service';
-import { sessionAuthn } from '../auth/session/session-authn';
 import { ApiKeysService } from './api-keys.service';
 import { ConsentService } from './consent.service';
 import { AgentsService } from './agents.service';
 import { resolvePostLogoutRedirect } from './logout-redirect';
-import { authorizationIssuer } from './authorize-redirect';
-import { assertS256Method } from './pkce-method';
-import { withWalletScopeGrant } from './wallet-grant';
 import { clearSessionCookies } from '../common/session-cookie';
 import { introspectedRoleClaims } from './org-claims';
 import { Access } from '../access/access.decorator';
@@ -58,7 +52,6 @@ export class OAuthSessionController {
     private readonly origins: OAuthOriginsService,
     private readonly authService: AuthService,
     private readonly backchannelLogout: BackchannelLogoutService,
-    private readonly stepUp: StepUpService,
     private readonly apiKeys: ApiKeysService,
     private readonly consent: ConsentService,
     private readonly agents: AgentsService,
@@ -267,93 +260,6 @@ export class OAuthSessionController {
   async clientInfo(@Query('client_id') clientId: string) {
     if (!clientId) throw new BadRequestException('client_id is required');
     return await this.clientRegistry.getClientInfo(clientId);
-  }
-
-  /**
-   * Create authorization code (for frontend flows)
-   */
-  @Post('create-code')
-  @UseGuards(JwtOrSessionGuard)
-  async createCode(@Req() req: Request, @Body() input: CreateCodeInput) {
-    // The session's person or the first-party token's: never a machine, never
-    // nobody (require-person.ts).
-    const userId = requirePersonId(req.user);
-    const client = await this.clientRegistry.validateClient(input.clientId);
-
-    if (!this.clientRegistry.validateRedirectUri(client, input.redirectUri)) {
-      throw new BadRequestException('Invalid redirect_uri');
-    }
-
-    if (!input.codeChallenge) {
-      throw new BadRequestException('code_challenge is required (PKCE)');
-    }
-    // Same rule as /authorize: S256 only, refused before a code exists.
-    assertS256Method(input.codeChallengeMethod);
-
-    const grantedScope = this.oauthService.normalizeScope(input.scope || '', client);
-
-    // Step-up: record the acr the session ACTUALLY achieved (from amr), not the
-    // client-requested value — an RP requiring aal2 then rejects an id_token
-    // whose acr is only aal1. When acr_values is supplied and unmet, refuse the
-    // code outright so a client can't skip the /authorize step-up gate.
-    const { amr, passkeyAt } = sessionAuthn(req.session);
-    this.stepUp.assertSatisfied(amr, input.acrValues);
-
-    // This path only serves requests with nothing to ask (INITE's own
-    // application, scopes already approved). A consent is asked, answered and
-    // recorded through the consent endpoints (oauth-consent.controller.ts),
-    // never as a side effect of calling this one.
-    const authorizationDetails = withWalletScopeGrant(grantedScope, input.authorizationDetails);
-    await this.consent.assertNothingToAsk({ userId, clientId: input.clientId, scope: grantedScope, authorizationDetails });
-
-    const code = await this.oauthService.createAuthorizationCode({
-      userId,
-      clientId: input.clientId,
-      redirectUri: input.redirectUri,
-      scope: grantedScope,
-      codeChallenge: input.codeChallenge,
-      codeChallengeMethod: input.codeChallengeMethod || 'S256',
-      nonce: input.nonce,
-      acrValues: this.stepUp.achievedAcr(amr) ?? input.acrValues,
-      amr,
-      passkeyAt,
-      resource: input.resource,
-      authorizationDetails: input.authorizationDetails,
-      // Customer lane: the org hint the login screen carried (customer-lane.ts).
-      organization: input.organization,
-      customer: input.customer,
-    });
-
-
-    this.logger.oauth('Code created', { clientId: input.clientId, userId });
-    // RFC 9207: the consent screen appends `iss` to the redirect it builds.
-    return { code, iss: authorizationIssuer() };
-  }
-
-  /**
-   * Whether the consent screen has anything to ask. The screen calls this
-   * on load and, when the answer is no, approves by itself — sign-in paths
-   * (password, passkey, wallet) all land on /consent directly.
-   */
-  // eslint-disable-next-line max-params -- NestJS route handler (parameters are @Body/@Req/@Res/@Param/@Query)
-  @Get('consent-check')
-  @UseGuards(JwtOrSessionGuard)
-  async consentCheck(
-    @Req() req: Request,
-    @Query('client_id') clientId: string,
-    @Query('scope') scope?: string,
-    @Query('authorization_details') authorizationDetails?: string,
-  ) {
-    if (!clientId) throw new BadRequestException('client_id is required');
-    const userId = requirePersonId(req.user);
-    const client = await this.clientRegistry.validateClient(clientId);
-    const required = await this.consent.isRequired({
-      userId,
-      clientId,
-      scope: this.oauthService.normalizeScope(scope || '', client),
-      authorizationDetails: authorizationDetails || undefined,
-    });
-    return { required, iss: authorizationIssuer() };
   }
 
   /** The applications the signed-in person has let in. */

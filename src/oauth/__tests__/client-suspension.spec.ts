@@ -287,7 +287,6 @@ describe('introspection (RFC 7662) and a suspended client', () => {
       {} as never,
       verifying as never,
       {} as never,
-      {} as never,
       apiKeys as never,
       {} as never,
       {} as never,

@@ -157,7 +157,6 @@ describe('POST /oauth/introspect with a demo token', () => {
       origins as never,
       verifying,
       {} as never,
-      {} as never,
       { introspectionClaims: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       {} as never,

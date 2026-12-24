@@ -167,7 +167,6 @@ describe('which routes take which token', () => {
     assertTokenAcceptedHere(c, u, { machines });
 
   const OWN: Array<[string, { prototype: object }, string]> = [
-    ['POST /oauth/create-code', OAuthSessionController, 'createCode'],
     ['GET /oauth/consents', OAuthSessionController, 'listConsents'],
     ['DELETE /oauth/consents/:clientId', OAuthSessionController, 'revokeConsent'],
     ['POST /auth/passkey/registration/options', PasskeyController, 'generateRegistrationOptions'],
@@ -204,7 +203,7 @@ describe('which routes take which token', () => {
   });
 
   it('a machine passes only a guard that says it takes machines', () => {
-    const c = ctx(OAuthSessionController, 'createCode');
+    const c = ctx(OAuthSessionController, 'listConsents');
     expect(check(c, machine, true)).not.toThrow();
     expect(check(c, machine, false)).toThrow(UnauthorizedException);
   });
@@ -249,15 +248,11 @@ describe('the consent endpoints need a person', () => {
     const agents = { list: jest.fn(), revoke: jest.fn() };
     const none = {} as never;
     const controller = new OAuthSessionController(
-      none, none, none, none, none, none, none, none, consent as never, agents as never,
+      none, none, none, none, none, none, none, consent as never, agents as never,
     );
     const req = { user: { kind: 'machine', clientId: 'svc', scope: new Set() } } as never;
     await expect(controller.listConsents(req)).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(controller.revokeConsent(req, 'inite-shop')).rejects.toBeInstanceOf(UnauthorizedException);
-    await expect(controller.consentCheck(req, 'inite-shop')).rejects.toBeInstanceOf(UnauthorizedException);
-    await expect(controller.createCode(req, { clientId: 'inite-shop' } as never)).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
     for (const fn of [...Object.values(consent), ...Object.values(agents)]) expect(fn).not.toHaveBeenCalled();
   });
 });

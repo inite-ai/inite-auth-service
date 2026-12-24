@@ -47,7 +47,7 @@ const DEFAULT_SCOPE = 'openid profile email offline_access'
 
 /**
  * The one list of params that must survive every client-side hop of the flow
- * (/oauth/authorize -> /login -> /consent -> create-code), as
+ * (/oauth/authorize -> /login -> /consent -> consent/request), as
  * [query key, OAuthParams key].
  *
  * Every builder below reads this list rather than spelling the params out, so

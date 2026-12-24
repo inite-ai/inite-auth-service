@@ -194,37 +194,19 @@ describe('the consent decision is made by the server', () => {
   });
 });
 
-describe('create-code cannot stand in for the consent screen', () => {
-  function sessionController(s: ReturnType<typeof setup>) {
-    return new OAuthSessionController(
-      s.oauth as never,
-      s.registry as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      s.stepUp,
-      {} as never,
-      s.consent,
-      {} as never,
-    );
-  }
-
-  it('refuses a request that needs consent, mints no code and records no consent', async () => {
-    const s = setup();
-    await expect(sessionController(s).createCode(browser(), ASK)).rejects.toMatchObject({
-      status: 403,
-      response: { error: 'consent_required' },
-    });
-    expect(s.oauth.createAuthorizationCode).not.toHaveBeenCalled();
-    expect(s.prisma.oAuthConsent.upsert).not.toHaveBeenCalled();
-  });
-
-  it("still serves INITE's own applications, and never writes a consent", async () => {
-    const s = setup({ client: { ...THIRD_PARTY, clientId: 'inite-billing', firstParty: true } });
-    await expect(
-      sessionController(s).createCode(browser(), { ...ASK, clientId: 'inite-billing' }),
-    ).resolves.toMatchObject({ code: 'the-code' });
-    expect(s.prisma.oAuthConsent.upsert).not.toHaveBeenCalled();
+describe('the consent endpoints are the only way from a consent screen to a code', () => {
+  // The routes the login UI used before the ticket flow (`POST create-code`,
+  // `GET consent-check`) took the request from the page. Nothing first-party
+  // calls them any more, and they are gone.
+  it('the session controller has no route that makes a code or answers whether to ask', () => {
+    const routes = Object.getOwnPropertyNames(OAuthSessionController.prototype)
+      .map((name) => Reflect.getMetadata('path', (OAuthSessionController.prototype as never)[name]) as unknown)
+      .filter((path): path is string => typeof path === 'string');
+    expect(routes).toContain('consents');
+    expect(routes).not.toContain('create-code');
+    expect(routes).not.toContain('consent-check');
+    const proto = OAuthSessionController.prototype as unknown as Record<string, unknown>;
+    expect(proto.createCode).toBeUndefined();
+    expect(proto.consentCheck).toBeUndefined();
   });
 });

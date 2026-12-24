@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { validateDcrClientKeys } from "../oauth/dcr-jwks.util";
 import { sanitizeCustomClaims } from "../oauth/custom-claims";
 import { stripClientSecret } from "../common/sanitize";
+import { assertClientUris } from "../oauth/client-uri-policy";
 
 const AUTH_METHODS = ['client_secret_post', 'private_key_jwt', 'none'];
 
@@ -111,6 +112,8 @@ export class AdminClientsService {
     customClaims?: unknown;
     firstParty?: boolean;
   } & ClientAuthMethodInput) {
+    // No script, data or file URI is ever registered (client-uri-policy.ts).
+    assertClientUris(data);
     const clientSecret = crypto.randomBytes(32).toString('base64url');
     const clientSecretHash = await bcrypt.hash(clientSecret, 10);
 
@@ -164,6 +167,7 @@ export class AdminClientsService {
   ) {
     // Separate the auth-method inputs (validated + mapped) from the plain
     // column updates so the raw jwks/method values aren't written unchecked.
+    assertClientUris(data);
     const { tokenEndpointAuthMethod, jwks, jwksUri, customClaims, firstParty, ...rest } = data;
     const firstPartyFields = firstParty !== undefined ? { firstParty: firstPartyField(clientId, firstParty) } : {};
     const authFields = this.authMethodFields({ tokenEndpointAuthMethod, jwks, jwksUri });

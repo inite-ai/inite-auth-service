@@ -2,7 +2,8 @@ import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { validateEnv } from './common/env.validation';
 import { JwtModule } from '@nestjs/jwt';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { NetworkThrottlerGuard } from './common/network-throttler.guard';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
@@ -129,7 +130,8 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      // Per client address, IPv6 per /64 (network-throttler.guard.ts).
+      useClass: NetworkThrottlerGuard,
     },
   ],
 })

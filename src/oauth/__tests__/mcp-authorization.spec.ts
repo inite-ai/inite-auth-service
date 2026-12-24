@@ -322,7 +322,12 @@ describe('device verification', () => {
       }),
     };
     const registry = {
-      getClientInfo: jest.fn().mockResolvedValue({ clientId: 'inite-cli', name: 'INITE CLI' }),
+      validateClient: jest.fn().mockResolvedValue({ clientId: 'inite-cli', name: 'INITE CLI', firstParty: true }),
+    };
+    const deviceGuard = {
+      assertMayTry: jest.fn(),
+      noteMiss: jest.fn(),
+      originOf: jest.fn().mockResolvedValue('203.0.113.7'),
     };
     const controller = new OAuthRequestController(
       registry as unknown as OAuthClientRegistryService,
@@ -330,8 +335,11 @@ describe('device verification', () => {
       deviceFlow as unknown as DeviceFlowService,
       {} as ClientAuthService,
       {} as RequestObjectService,
+      deviceGuard as never,
     );
-    await expect(controller.deviceVerify('BCDF-GHJK')).resolves.toMatchObject({
+    await expect(controller.deviceVerify('BCDF-GHJK', { ip: '198.51.100.9' } as never)).resolves.toMatchObject({
+      client_verified: true,
+      requested_from: '203.0.113.7',
       client_id: 'inite-cli',
       client_name: 'INITE CLI',
       resource: MCP_RESOURCE,

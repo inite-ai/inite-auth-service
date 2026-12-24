@@ -2,6 +2,8 @@
 // reads DATABASE_URL in the PrismaService constructor (earlier than Prisma 6's
 // lazy $connect), so the env must be populated up front. No-op in production
 // where the container provides the vars; dotenv never overrides existing ones.
+import { CORS_OPTIONS, isCorsOriginAllowed } from './common/cors-policy';
+import { adoptLegacySessionCookie, completeLegacyAdoption, EMBED_SESSION_COOKIE, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from './common/session-cookie';
 import 'dotenv/config';
 
 // MUST be first (after env) — OTel auto-instrumentations need to load before
@@ -180,16 +182,14 @@ async function bootstrap() {
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      // Allow requests with no origin (server-to-server, curl, etc.)
-      if (!origin) return callback(null, true);
-      const allowed = await oauthService.getAllowedOrigins();
-      if (allowed.has(origin)) return callback(null, true);
+      // No Origin (server-to-server, curl) is not a cross-origin browser call;
+      // anything else must be on the allow-list, and `null` never is (cors-policy.ts).
+      if (isCorsOriginAllowed(origin, await oauthService.getAllowedOrigins())) return callback(null, true);
       callback(new Error(`CORS: ${origin} not allowed`));
     },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-    exposedHeaders: ['Set-Cookie'],
+    ...CORS_OPTIONS,
+    methods: [...CORS_OPTIONS.methods],
+    allowedHeaders: [...CORS_OPTIONS.allowedHeaders],
   });
 
   // Redis client for sessions
@@ -259,18 +259,13 @@ async function bootstrap() {
   } as const;
   const firstPartySession = session({
     ...sessionBase,
-    name: 'inite.sid',
-    cookie: {
-      secure: true,
-      httpOnly: true,
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      sameSite: 'lax',
-      path: '/',
-    },
+    // `__Host-`: only this exact host can set it (session-cookie.ts).
+    name: SESSION_COOKIE,
+    cookie: { ...SESSION_COOKIE_OPTIONS },
   });
   const embedSession = session({
     ...sessionBase,
-    name: 'inite.sid.embed',
+    name: EMBED_SESSION_COOKIE,
     cookie: {
       secure: true,
       httpOnly: true,
@@ -282,6 +277,9 @@ async function bootstrap() {
   const normalizedFrontendUrl = (
     configService.get<string>('FRONTEND_URL', '') ?? ''
   ).replace(/\/$/, '');
+  // Sessions held under the pre-`__Host-` name carry over (session-cookie.ts).
+  app.use(adoptLegacySessionCookie);
+  const finishAdoption = completeLegacyAdoption(sessionSecret);
   app.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
     if (origin) {
@@ -290,7 +288,7 @@ async function bootstrap() {
         return embedSession(req, res, next);
       }
     }
-    return firstPartySession(req, res, next);
+    return firstPartySession(req, res, (err?: unknown) => (err ? next(err) : finishAdoption(req, res, next)));
   });
   // A session authenticated before its account's cutoff ends here (session-cutoff.ts).
   app.use(sessionCutoffMiddleware(app.get(RedisService)));

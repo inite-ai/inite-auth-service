@@ -4,6 +4,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { WALLET_SCOPE } from './wallet-grant';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { OAuthClient, DeviceAuthorization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -86,6 +87,15 @@ export class DeviceFlowService {
     expires_in: number;
     interval: number;
   }> {
+    // The wallet is approved with a passkey on a screen that shows its limits
+    // (wallet-grant.ts). The device screen does neither, so the scope is
+    // refused here, not granted bare.
+    if ((opts.scope ?? '').split(/\s+/).includes(WALLET_SCOPE)) {
+      throw new BadRequestException({
+        error: 'invalid_scope',
+        error_description: `${WALLET_SCOPE} is not available through the device grant; use the authorization code flow`,
+      });
+    }
     const resource = DeviceFlowService.resolveResource(opts.client, opts.resource);
     const deviceCode = randomBytes(40).toString('base64url');
     const deviceCodeHash = hashDeviceCode(deviceCode);

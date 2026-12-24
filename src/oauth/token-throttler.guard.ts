@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { Request } from 'express';
 import { clientIp } from '../common/client-ip';
+import { networkOf } from '../common/ip-subnet';
 
 /**
  * Token-endpoint rate limit with per-client tracker.
@@ -31,8 +32,10 @@ export class TokenEndpointThrottlerGuard extends ThrottlerGuard {
     const clientId =
       typeof body?.client_id === 'string' ? body.client_id : '';
 
+    // (network, client), never the caller-written client_id alone: see
+    // client-throttler.guard.ts.
     if (grant === 'client_credentials' && clientId) {
-      return `oauth:token:cc:${clientId}`;
+      return `oauth:token:cc:${networkOf(clientIp(req))}:${clientId}`;
     }
     // Fall back to the client address for user-flow grants (req.ip, set by
     // clientIpMiddleware; never a header the caller wrote).

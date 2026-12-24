@@ -125,117 +125,96 @@ export function buildAuthorizeUrl(params: OAuthParams): string {
   return url.toString()
 }
 
-/**
- * RFC 9207: the issuer every authorization response names. The server says
- * it with the consent check and with each code; the redirects below add it.
- */
-let knownIssuer: string | null = null
-function rememberIssuer(data: { iss?: unknown }) {
-  if (typeof data?.iss === 'string' && data.iss) knownIssuer = data.iss
-}
-
-/**
- * Build redirect URL with authorization code
- */
-export function buildRedirectWithCode(redirectUri: string, code: string, state?: string | null): string {
-  const url = new URL(redirectUri)
-  url.searchParams.set('code', code)
-  if (state) url.searchParams.set('state', state)
-  if (knownIssuer) url.searchParams.set('iss', knownIssuer)
-  return url.toString()
-}
-
-/** The "person said no" redirect (RFC 6749 §4.1.2.1), with its state and issuer. */
-export function buildDeniedRedirect(redirectUri: string, state?: string | null): string {
-  const url = new URL(redirectUri)
-  url.searchParams.set('error', 'access_denied')
-  url.searchParams.set('error_description', 'User denied the request')
-  if (state) url.searchParams.set('state', state)
-  if (knownIssuer) url.searchParams.set('iss', knownIssuer)
-  return url.toString()
-}
-
-/**
- * Whether the consent screen has anything to ask: false for INITE's own
- * applications and for scopes the person already approved. On any failure
- * the answer is "ask" — showing the screen is always safe.
- */
-export async function isConsentRequired(accessToken: string, params: OAuthParams): Promise<boolean> {
-  const query = new URLSearchParams({ client_id: params.clientId ?? '' })
-  if (params.scope) query.set('scope', params.scope)
-  if (params.authorizationDetails) query.set('authorization_details', params.authorizationDetails)
-  try {
-    const response = await fetch(`/v1/oauth/consent-check?${query}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      credentials: 'include',
-    })
-    if (!response.ok) return true
-    const data = await response.json()
-    rememberIssuer(data)
-    return data.required !== false
-  } catch {
-    return true
+/** What the server says the consent screen should show (POST /v1/oauth/consent/request). */
+export interface ConsentScreen {
+  ticket: string
+  client: {
+    clientId: string
+    name: string
+    logoUrl?: string | null
+    privacyPolicyUrl?: string | null
+    termsOfServiceUrl?: string | null
+    verified: boolean
   }
+  redirectHost: string | null
+  resource: string | null
+  scope: string
+  authorizationDetails: string | null
 }
 
-/**
- * Every sign-in path lands on the consent screen. When there is nothing to
- * ask — one of INITE's own applications, or scopes this person already
- * approved — approve on their behalf and send them straight back, before
- * the screen renders. Returns false when the screen has to be shown.
- */
-export async function approveWithoutAsking(accessToken: string, params: OAuthParams): Promise<boolean> {
-  if (!params.clientId || !params.redirectUri) return false
-  if (await isConsentRequired(accessToken, params)) return false
-  try {
-    const code = await createAuthorizationCode(accessToken, params)
-    window.location.href = buildRedirectWithCode(params.redirectUri, code, params.state)
-    return true
-  } catch {
-    // The screen is still there: the person can approve by hand.
-    return false
-  }
-}
+export type ConsentAnswer =
+  | { kind: 'redirect'; redirectTo: string }
+  | { kind: 'ask'; screen: ConsentScreen }
+  | { kind: 'login' }
+  | { kind: 'step-up' }
 
-/**
- * Create authorization code via API
- */
-export async function createAuthorizationCode(
-  accessToken: string,
-  params: OAuthParams
-): Promise<string> {
-  const response = await fetch('/v1/oauth/create-code', {
+/** A refusal the server explained; `message` is shown as text, never as markup or a link. */
+class ConsentError extends Error {}
+
+async function postConsent(path: string, accessToken: string, body: unknown): Promise<Response> {
+  return fetch(`/v1/oauth/consent/${path}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${accessToken}`,
-    },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
     credentials: 'include',
-    body: JSON.stringify({
-      clientId: params.clientId,
-      redirectUri: params.redirectUri,
-      scope: params.scope,
-      state: params.state,
-      codeChallenge: params.codeChallenge,
-      codeChallengeMethod: params.codeChallengeMethod,
-      nonce: params.nonce,
-      acrValues: params.acrValues,
-      resource: params.resource,
-      authorizationDetails: params.authorizationDetails ?? undefined,
-      organization: params.organization ?? undefined,
-      customer: params.customer === '1' ? '1' : undefined,
-    }),
+    body: JSON.stringify(body),
   })
+}
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    // An OAuth-shaped refusal (e.g. the e-mail is not verified yet) says why.
-    throw new Error(error.error_description || error.message || 'Failed to create authorization code')
-  }
+async function refusal(response: Response): Promise<ConsentAnswer> {
+  const error = await response.json().catch(() => ({}))
+  if (error.error === 'login_required') return { kind: 'login' }
+  if (error.error === 'insufficient_user_authentication') return { kind: 'step-up' }
+  const message = error.error_description || error.message
+  throw new ConsentError(typeof message === 'string' ? message : 'Failed to process authorization')
+}
 
+/**
+ * Put the request to the server. It validates it (client, redirect URI,
+ * scope, resource, PKCE), decides whether there is anything to ask, and
+ * answers with either the finished redirect or what to show plus a single-use
+ * ticket. The page decides nothing and shows no button before this answers.
+ */
+export async function requestConsent(accessToken: string, params: OAuthParams): Promise<ConsentAnswer> {
+  const response = await postConsent('request', accessToken, {
+    clientId: params.clientId,
+    redirectUri: params.redirectUri,
+    scope: params.scope ?? undefined,
+    state: params.state ?? undefined,
+    codeChallenge: params.codeChallenge ?? undefined,
+    codeChallengeMethod: params.codeChallengeMethod ?? undefined,
+    nonce: params.nonce ?? undefined,
+    acrValues: params.acrValues ?? undefined,
+    resource: params.resource ?? undefined,
+    authorizationDetails: params.authorizationDetails ?? undefined,
+    organization: params.organization ?? undefined,
+    customer: params.customer === '1' ? '1' : undefined,
+  })
+  if (!response.ok) return refusal(response)
   const data = await response.json()
-  rememberIssuer(data)
-  return data.code
+  if (data.required === false) return { kind: 'redirect', redirectTo: data.redirect_to }
+  return {
+    kind: 'ask',
+    screen: {
+      ticket: data.ticket,
+      client: data.client,
+      redirectHost: data.redirect_host ?? null,
+      resource: data.resource ?? null,
+      scope: data.scope ?? '',
+      authorizationDetails: data.authorization_details ?? null,
+    },
+  }
+}
+
+/** The person's answer, with the ticket. The server builds the redirect. */
+export async function decideConsent(
+  accessToken: string,
+  ticket: string,
+  decision: 'approve' | 'deny',
+): Promise<ConsentAnswer> {
+  const response = await postConsent('decision', accessToken, { ticket, decision })
+  if (!response.ok) return refusal(response)
+  const data = await response.json()
+  return { kind: 'redirect', redirectTo: data.redirect_to }
 }
 
 /**

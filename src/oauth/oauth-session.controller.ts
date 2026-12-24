@@ -36,6 +36,8 @@ import { AgentsService } from './agents.service';
 import { resolvePostLogoutRedirect } from './logout-redirect';
 import { authorizationIssuer } from './authorize-redirect';
 import { assertS256Method } from './pkce-method';
+import { withWalletScopeGrant } from './wallet-grant';
+import { clearSessionCookies } from '../common/session-cookie';
 import { introspectedRoleClaims } from './org-claims';
 
 
@@ -161,7 +163,7 @@ export class OAuthSessionController {
     const userDid = userId ? await this.resolveUserDid(userId) : null;
 
     await this.destroySession(req);
-    res.clearCookie('inite.sid');
+    clearSessionCookies(res);
     if (userDid) this.fanOutBackchannel(userDid, sid);
 
     const target = await this.resolveLogoutRedirect(query);
@@ -284,6 +286,13 @@ export class OAuthSessionController {
     const { amr, passkeyAt } = sessionAuthn(req.session);
     this.stepUp.assertSatisfied(amr, input.acrValues);
 
+    // This path only serves requests with nothing to ask (INITE's own
+    // application, scopes already approved). A consent is asked, answered and
+    // recorded through the consent endpoints (oauth-consent.controller.ts),
+    // never as a side effect of calling this one.
+    const authorizationDetails = withWalletScopeGrant(grantedScope, input.authorizationDetails);
+    await this.consent.assertNothingToAsk({ userId, clientId: input.clientId, scope: grantedScope, authorizationDetails });
+
     const code = await this.oauthService.createAuthorizationCode({
       userId,
       clientId: input.clientId,
@@ -302,9 +311,6 @@ export class OAuthSessionController {
       customer: input.customer,
     });
 
-    // The person approved on the consent screen (or had nothing to be asked):
-    // remember it, so the screen does not come back for these scopes.
-    await this.consent.record(userId, input.clientId, grantedScope);
 
     this.logger.oauth('Code created', { clientId: input.clientId, userId });
     // RFC 9207: the consent screen appends `iss` to the redirect it builds.

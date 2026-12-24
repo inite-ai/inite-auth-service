@@ -5,12 +5,13 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Loader2, CheckCircle, XCircle, User, LogOut, ExternalLink, AppWindow } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { authStorage } from '@/lib/authStorage'
-import { extractOAuthParams, buildLoginUrl, createAuthorizationCode, buildRedirectWithCode, buildDeniedRedirect, parseAuthorizationDetails, approveWithoutAsking, OAuthParams } from '@/lib/oauthHelpers'
+import { extractOAuthParams, buildLoginUrl, buildAuthorizeUrl, parseAuthorizationDetails, requestConsent, decideConsent, ConsentAnswer, ConsentScreen, OAuthParams } from '@/lib/oauthHelpers'
+import { navigateToClient, safeExternalHref } from '@/lib/safeUrl'
+import { ConsentDestination } from '@/components/ConsentDestination'
 import { Button, Card } from '@/components/ui'
 import { AppHeader } from '@/components/AppHeader'
 import { ConsentGrants } from '@/components/ConsentGrants'
 import { ScopeList } from '@/components/ScopeList'
-import api from '@/lib/api'
 import { useT } from '@/lib/i18n'
 
 interface UserInfo {
@@ -19,12 +20,17 @@ interface UserInfo {
   name?: string
 }
 
-interface ClientInfo {
-  clientId: string
-  name: string
-  logoUrl?: string
-  privacyPolicyUrl?: string
-  termsOfServiceUrl?: string
+/** A fresh first-party token from the browser session, or null. */
+async function sessionToken(): Promise<string | null> {
+  try {
+    const response = await fetch('/v1/auth/session/me', { credentials: 'include' })
+    const data = await response.json()
+    if (!data.authenticated || !data.access_token) return null
+    authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
+    return data.access_token
+  } catch {
+    return null
+  }
 }
 
 function ConsentContent() {
@@ -34,7 +40,8 @@ function ConsentContent() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [user, setUser] = useState<UserInfo | null>(null)
-  const [clientInfo, setClientInfo] = useState<ClientInfo | null>(null)
+  // What the server said to show. Until it answers there is no screen and no button.
+  const [screen, setScreen] = useState<ConsentScreen | null>(null)
   const [oauthParams, setOauthParams] = useState<OAuthParams | null>(null)
 
   useEffect(() => {
@@ -42,42 +49,24 @@ function ConsentContent() {
     setOauthParams(params)
 
     const init = async () => {
-      // Load client info from API
-      if (params.clientId) {
-        try {
-          const res = await api.get(`/oauth/client-info?client_id=${encodeURIComponent(params.clientId)}`)
-          setClientInfo(res.data)
-        } catch {
-          setClientInfo({
-            clientId: params.clientId,
-            name: params.clientId,
-          })
-        }
-      }
-
       // Load user
-      let userId = authStorage.getUserId()
-      let token = authStorage.getValidToken()
-
-      if (!token) {
-        try {
-          const response = await fetch('/v1/auth/session/me', { credentials: 'include' })
-          const data = await response.json()
-          if (data.authenticated && data.access_token) {
-            authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
-            token = data.access_token
-            userId = data.user?.id
-          }
-        } catch { /* session refresh failed */ }
-      }
+      const token = authStorage.getValidToken() ?? (await sessionToken())
+      const userId = authStorage.getUserId()
 
       if (!userId || !token) {
         router.push(buildLoginUrl(params))
         return
       }
 
-      // Nothing to ask (own app, or scopes already approved): straight back.
-      if (await approveWithoutAsking(token, params)) return
+      // The server validates the request and decides whether to ask. Nothing
+      // to ask (own app, scopes already approved): straight back.
+      try {
+        const answer = await requestConsent(token, params)
+        if (!follow(answer, params)) return
+        if (answer.kind === 'ask') setScreen(answer.screen)
+      } catch (err: any) {
+        setError(err.message || 'Failed to process authorization')
+      }
 
       try {
         const payload = JSON.parse(atob(token.split('.')[1]))
@@ -90,54 +79,44 @@ function ConsentContent() {
     init()
   }, [searchParams, router])
 
-  // RFC 9396 fine-grained grants. Malformed JSON is shown as a warning
-  // and stripped before the code is created — never forwarded blind.
-  const rarDetails = parseAuthorizationDetails(oauthParams?.authorizationDetails)
-  const rarMalformed = !!oauthParams?.authorizationDetails && !rarDetails
-
-  const handleApprove = async () => {
-    if (!oauthParams?.clientId || !oauthParams?.redirectUri) {
-      setError('Missing required parameters')
-      return
+  /**
+   * Act on an answer that leaves the page. Returns true when the page stays.
+   * The redirect is the server's, built from a registered redirect URI, and
+   * still only followed when it is https (or a loopback).
+   */
+  const follow = (answer: ConsentAnswer, params: OAuthParams): boolean => {
+    if (answer.kind === 'redirect') navigateToClient(answer.redirectTo)
+    else if (answer.kind === 'login') {
+      // The stored token is not this browser session's: drop it, so the next
+      // one comes from the session and the two cannot disagree again.
+      authStorage.clear()
+      router.push(buildLoginUrl(params))
     }
+    // A stronger sign-in is needed first (a wallet grant asks for a passkey):
+    // /authorize runs the step-up and comes back here.
+    else if (answer.kind === 'step-up') window.location.href = buildAuthorizeUrl(params)
+    else return true
+    return false
+  }
 
+  // RFC 9396 fine-grained grants, as the server normalised them.
+  const rarDetails = parseAuthorizationDetails(screen?.authorizationDetails)
+  const rarMalformed = !!screen?.authorizationDetails && !rarDetails
+
+  const decide = async (decision: 'approve' | 'deny') => {
+    if (!oauthParams || !screen) return
     setLoading(true)
     try {
-      let token = authStorage.getValidToken()
-
-      if (!token) {
-        try {
-          const response = await fetch('/v1/auth/session/me', { credentials: 'include' })
-          const data = await response.json()
-          if (data.authenticated && data.access_token) {
-            authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
-            token = data.access_token
-          }
-        } catch { /* session refresh failed */ }
-      }
-
+      const token = authStorage.getValidToken() ?? (await sessionToken())
       if (!token) {
         router.push(buildLoginUrl(oauthParams))
         return
       }
-
-      const code = await createAuthorizationCode(token, {
-        ...oauthParams,
-        authorizationDetails: rarMalformed ? null : oauthParams.authorizationDetails,
-      })
-      window.location.href = buildRedirectWithCode(oauthParams.redirectUri, code, oauthParams.state)
+      follow(await decideConsent(token, screen.ticket, decision), oauthParams)
     } catch (err: any) {
       setError(err.message || 'Failed to process authorization')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleDeny = () => {
-    if (oauthParams?.redirectUri) {
-      window.location.href = buildDeniedRedirect(oauthParams.redirectUri, oauthParams.state)
-    } else {
-      router.push('/')
     }
   }
 
@@ -147,15 +126,6 @@ function ConsentContent() {
     const loginPath = buildLoginUrl(oauthParams)
     const fullLoginUrl = new URL(loginPath, window.location.origin).toString()
     window.location.href = `/oauth/logout?post_logout_redirect_uri=${encodeURIComponent(fullLoginUrl)}`
-  }
-
-  // Loading state
-  if (!user || !oauthParams) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)]">
-        <Loader2 className="w-12 h-12 text-blue-500 animate-spin" />
-      </div>
-    )
   }
 
   // Error state
@@ -171,6 +141,20 @@ function ConsentContent() {
     )
   }
 
+  // Loading state: nothing to press until the server has answered.
+  if (!user || !oauthParams || !screen) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <Loader2 className="w-12 h-12 text-blue-500 animate-spin" />
+      </div>
+    )
+  }
+
+  const clientInfo = screen.client
+  const logoUrl = safeExternalHref(clientInfo.logoUrl)
+  const privacyUrl = safeExternalHref(clientInfo.privacyPolicyUrl)
+  const termsUrl = safeExternalHref(clientInfo.termsOfServiceUrl)
+
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <AppHeader hideUserMenu context={t('consent.header')} />
@@ -184,8 +168,8 @@ function ConsentContent() {
           {/* Header */}
           <div className="text-center mb-8">
             <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg overflow-hidden">
-              {clientInfo?.logoUrl ? (
-                <img src={clientInfo.logoUrl} alt={clientInfo.name} className="w-full h-full object-cover" />
+              {logoUrl ? (
+                <img src={logoUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
               ) : (
                 <AppWindow className="w-10 h-10 text-white" />
               )}
@@ -194,9 +178,10 @@ function ConsentContent() {
               {t('consent.title')}
             </h1>
             <p className="text-gray-600 dark:text-gray-400">
-              <span className="font-semibold text-blue-600">{clientInfo?.name || oauthParams?.clientId}</span>
+              <span className="font-semibold text-blue-600">{clientInfo.name}</span>
               {' '}{t('consent.wantsAccess')}
             </p>
+            <ConsentDestination verified={clientInfo.verified} redirectHost={screen.redirectHost} resource={screen.resource} />
           </div>
 
           {/* User info */}
@@ -230,7 +215,7 @@ function ConsentContent() {
             <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
               {t('consent.permissions')}
             </h3>
-            <ScopeList scope={oauthParams.scope} />
+            <ScopeList scope={screen.scope} />
           </div>
 
           {/* Fine-grained agent grants (RFC 9396) */}
@@ -240,14 +225,14 @@ function ConsentContent() {
           <div className="flex gap-3">
             <Button
               variant="secondary"
-              onClick={handleDeny}
+              onClick={() => decide('deny')}
               disabled={loading}
               className="flex-1"
             >
               {t('common.cancel')}
             </Button>
             <Button
-              onClick={handleApprove}
+              onClick={() => decide('approve')}
               loading={loading}
               icon={!loading && <CheckCircle className="w-5 h-5" />}
               className="flex-1 from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
@@ -257,11 +242,11 @@ function ConsentContent() {
           </div>
 
           {/* Privacy / Terms links */}
-          {(clientInfo?.privacyPolicyUrl || clientInfo?.termsOfServiceUrl) && (
+          {(privacyUrl || termsUrl) && (
             <div className="flex items-center justify-center gap-4 mt-4 text-xs text-gray-500 dark:text-gray-400">
-              {clientInfo.privacyPolicyUrl && (
+              {privacyUrl && (
                 <a
-                  href={clientInfo.privacyPolicyUrl}
+                  href={privacyUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1 hover:text-blue-400 transition"
@@ -269,9 +254,9 @@ function ConsentContent() {
                   {t('consent.privacy')} <ExternalLink className="w-3 h-3" />
                 </a>
               )}
-              {clientInfo.termsOfServiceUrl && (
+              {termsUrl && (
                 <a
-                  href={clientInfo.termsOfServiceUrl}
+                  href={termsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1 hover:text-blue-400 transition"

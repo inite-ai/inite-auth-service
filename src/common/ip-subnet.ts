@@ -39,3 +39,8 @@ export function subnetOf(raw: string | undefined | null): string | null {
   if (isIP(ip) === 4) return `${ip.split('.').slice(0, 3).join('.')}.0/24`;
   return `${v6Prefix(ip)}::/64`;
 }
+
+/** The bucket key for an address: its network, or the raw value when it is not an address. */
+export function networkOf(ip: string): string {
+  return subnetOf(ip) ?? ip;
+}

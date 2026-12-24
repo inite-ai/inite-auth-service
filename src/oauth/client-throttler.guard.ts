@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { Request } from 'express';
 import { clientIp } from '../common/client-ip';
+import { networkOf } from '../common/ip-subnet';
 
 /**
  * Throttler that keys per client_id when one is present in the body,
@@ -19,10 +20,11 @@ export class ClientIdThrottlerGuard extends ThrottlerGuard {
     const body = req.body as Record<string, unknown> | undefined;
     const clientId =
       typeof body?.client_id === 'string' ? body.client_id : '';
-    if (clientId) {
-      return `oauth:client:${clientId}`;
-    }
-    const ip = clientIp(req);
-    return `oauth:ip:${ip}`;
+    // The client_id is whatever the caller wrote, before any secret is
+    // checked: on its own it would let anyone spend a named client's budget.
+    // The bucket is the pair (network, client): a fleet behind one egress
+    // still gets a bucket per client, and nobody elsewhere can fill it.
+    const network = networkOf(clientIp(req));
+    return clientId ? `oauth:client:${network}:${clientId}` : `oauth:ip:${network}`;
   }
 }

@@ -1,3 +1,4 @@
+import { SESSION_COOKIE } from '../../common/session-cookie';
 import { Request, Response } from 'express';
 import * as signature from 'cookie-signature';
 import { stampSession } from './session-cutoff';
@@ -31,7 +32,7 @@ export async function establishSession(
       session.save((saveErr: unknown) => {
         if (saveErr) return reject(saveErr);
         const signed = 's:' + signature.sign(session.id, bind.sessionSecret);
-        res.cookie('inite.sid', signed, {
+        res.cookie(SESSION_COOKIE, signed, {
           httpOnly: true,
           secure: true,
           sameSite: 'lax',

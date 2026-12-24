@@ -135,7 +135,7 @@ The IdP issues two session cookies depending on where the request comes from:
 
 | Cookie | SameSite | Set when | Sent to |
 |---|---|---|---|
-| `inite.sid` | `lax` | Request Origin is empty or equals `FRONTEND_URL` (the IdP frontend itself) | Same-origin only — protects the IdP from CSRF |
+| `__Host-inite.sid` | `lax` | Request Origin is empty or equals `FRONTEND_URL` (the IdP frontend itself) | Same-origin only — protects the IdP from CSRF |
 | `inite.sid.embed` | `none; Secure` | Request Origin is a registered partner | Cross-origin embedded sessions |
 
 You don't have to manage this — pick the recipe that fits your trust model and the SDK / browser handles cookie selection. If you store the bearer token explicitly (recipes 1 and 2), cookies are belt-and-braces, not required.

@@ -19,11 +19,11 @@ import {
 /**
  * Every route says who may call it, and its guards agree.
  *
- * A route used to get its guard by hand and nothing recorded that anyone had
- * thought about it: the audits of December 2026 found doors behind the wrong
- * guard and doors a machine could walk through, each of them green in CI.
- * This is the ratchet against the next one. It does not replace a guard; it
- * makes the choice of a guard a statement that is checked and reviewed.
+ * A route gets its guard by hand, and nothing else records that anyone
+ * thought about which one: a handler added with no guard, or behind the
+ * guard next to the right one, compiles and passes every other test. This
+ * is the ratchet against that. It does not replace a guard; it makes the
+ * choice of a guard a statement that is checked and reviewed.
  *
  *  - A handler with no `@Access` fails, unless the baseline lists it.
  *  - A handler whose guards do not amount to its `@Access` fails, unless the

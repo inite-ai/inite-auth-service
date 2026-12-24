@@ -1,15 +1,23 @@
+// The config wraps itself with the MDX plugin, which only the frontend installs.
+jest.mock('@next/mdx', () => () => (config: unknown) => config, { virtual: true });
+
+interface HeaderRule {
+  source: string;
+  headers: { key: string; value: string }[];
+}
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the frontend config is CommonJS
-const { securityHeaderRules } = require('../frontend/security-headers') as {
-  securityHeaderRules(dev?: boolean): { source: string; headers: { key: string; value: string }[] }[];
-};
+const nextConfig = require('../frontend/next.config.js') as { headers(): Promise<HeaderRule[]> };
 
 /**
  * The sign-in, consent, device-approval, account and admin pages are served
  * by Next.js, which the API's helmet does not cover: their framing and
- * content policy come from frontend/security-headers.js.
+ * content policy come from frontend/next.config.js.
  */
 describe('the sign-in UI is never framed by another site and loads script only from itself', () => {
-  const rules = securityHeaderRules(false);
+  let rules: HeaderRule[] = [];
+  beforeAll(async () => {
+    rules = await nextConfig.headers();
+  });
   const ruleFor = (path: string) => {
     const rule = rules.find((r) =>
       r.source === '/embed/:path*' ? path.startsWith('/embed/') : !path.startsWith('/embed/'),

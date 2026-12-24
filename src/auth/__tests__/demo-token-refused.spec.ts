@@ -8,6 +8,9 @@ import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { OAuthSessionController } from '../../oauth/oauth-session.controller';
 import { DEMO_ORG_ID, DEMO_PERSONAS } from '../../organizations/demo-tenant';
 
+/** A request under the Bearer scheme, as the strategy receives it. */
+const BEARER = { headers: { authorization: 'Bearer t' } } as never;
+
 /**
  * A demo token (demo-grant.ts) was accepted as an ordinary sign-in by Auth's
  * own endpoints. The property guarded here: neither a token that says `demo`
@@ -71,28 +74,28 @@ describe('JwtStrategy refuses a demo token on every bearer-guarded endpoint', ()
   const strategy = new JwtStrategy(authService, config, {} as JwksService);
 
   it('a demo token of a persona: 401', async () => {
-    await expect(strategy.validate(demoClaims)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy.validate(BEARER, demoClaims)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('a demo claim on an account that is not a persona: 401', async () => {
-    await expect(strategy.validate({ ...demoClaims, sub: person.did, userId: person.id })).rejects.toBeInstanceOf(
+    await expect(strategy.validate(BEARER, { ...demoClaims, sub: person.did, userId: person.id })).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
   });
 
   it('an exchanged demo token (no userId, act) is not read as a machine: 401', async () => {
     const exchanged = { sub: persona.did, client_id: 'inite-rent', act: { sub: 'inite-rent' }, scope: 'admin', demo: true };
-    await expect(strategy.validate(exchanged)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy.validate(BEARER, exchanged)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('a token of a persona that does not say demo: 401', async () => {
     const { demo: _demo, ...withoutClaim } = demoClaims;
-    await expect(strategy.validate(withoutClaim)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(strategy.validate(BEARER, withoutClaim)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('an ordinary person and an ordinary service still pass', async () => {
     await expect(
-      strategy.validate({
+      strategy.validate(BEARER, {
         sub: person.did,
         userId: person.id,
         aud: 'http://localhost:3002',
@@ -103,7 +106,7 @@ describe('JwtStrategy refuses a demo token on every bearer-guarded endpoint', ()
       userId: person.id,
     });
     await expect(
-      strategy.validate({ sub: 'svc', aud: 'svc', client_id: 'svc', token_use: 'client', scope: 'scim:read' }),
+      strategy.validate(BEARER, { sub: 'svc', aud: 'svc', client_id: 'svc', token_use: 'client', scope: 'scim:read' }),
     ).resolves.toMatchObject({
       kind: 'machine',
       delegated: false,

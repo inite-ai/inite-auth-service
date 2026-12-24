@@ -571,6 +571,9 @@ model RefreshToken {
   /// rotation: without it a refreshed MCP token fell back to the clientId
   /// audience and the resource server answered 401 on the next call.
   resource             String?   @map("resource")
+  /// RFC 9449 §5: thumbprint of the DPoP key a public client's refresh token
+  /// is bound to; copied by every rotation. Null = not bound.
+  dpopJkt              String?   @map("dpopJkt")
   expiresAt            DateTime  @map("expiresAt")
   /// When the sign-in behind this token family happened: set on the first
   /// token and copied by every rotation, so a grant ends by age however

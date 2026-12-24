@@ -17,7 +17,6 @@ import { PkceService } from './pkce.service';
 import { StepUpService } from './step-up.service';
 import { TokenEndpointThrottlerGuard } from './token-throttler.guard';
 import { BackchannelLogoutService } from './backchannel-logout.service';
-import { DpopService } from './dpop.service';
 import { ParService } from './par.service';
 import { DeviceFlowService } from './device-flow.service';
 import { SystemClientsSeeder } from './system-clients.seeder';
@@ -65,7 +64,6 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     DemoGrantThrottlerGuard,
     DemoGrantService,
     BackchannelLogoutService,
-    DpopService,
     ParService,
     DeviceFlowService,
     SystemClientsSeeder,
@@ -98,7 +96,6 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     OAuthOriginsService,
     StepUpService,
     BackchannelLogoutService,
-    DpopService,
     ParService,
     DeviceFlowService,
     AuthorizationDetailsService,

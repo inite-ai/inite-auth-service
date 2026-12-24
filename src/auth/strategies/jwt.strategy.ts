@@ -1,6 +1,7 @@
 import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import type { Request } from 'express';
+import { Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { JwksService } from '../../common/jwks.service';
@@ -9,6 +10,7 @@ import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { passkeyAtFromClaims } from '../operator-assurance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { accessTokenFromHeader, DpopRequestService } from '../../oauth/dpop-request.service';
 import {
   audienceIncludes,
   CLIENT_TOKEN_USE,
@@ -35,6 +37,7 @@ interface JwtPayload {
   auth_time?: unknown;
   token_use?: unknown;
   iat?: unknown;
+  cnf?: unknown;
 }
 
 @Injectable()
@@ -49,6 +52,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     jwksService: JwksService,
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly prisma?: PrismaService,
+    // Optional: unit fixtures build the strategy without it; a token bound
+    // to a key is then refused outright (assertSenderConstraint).
+    @Optional() private readonly dpop?: DpopRequestService,
   ) {
     const publicKey = configService.get<string>('JWT_PUBLIC_KEY');
     const secret = configService.get<string>('JWT_SECRET');
@@ -64,7 +70,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      // `Bearer`, or `DPoP` for a token bound to a key (RFC 9449 §7.1).
+      jwtFromRequest: accessTokenFromHeader,
+      passReqToCallback: true,
       ignoreExpiration: false,
       // Explicit allow-list — passport-jwt rejects any other alg
       // including "none". Single-entry list per environment so a
@@ -92,7 +100,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     this.issuer = configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
   }
 
-  async validate(payload: JwtPayload) {
+  async validate(req: Request, payload: JwtPayload) {
+    await this.assertSenderConstraint(req, payload);
+    return this.principalOf(payload);
+  }
+
+  /**
+   * RFC 9449 §7: a token bound to a key needs the DPoP scheme and a proof
+   * from that key; as a bearer token it is refused (§7.2).
+   */
+  private async assertSenderConstraint(req: Request, payload: JwtPayload): Promise<void> {
+    if (this.dpop) return this.dpop.assertResourceRequest(req, payload);
+    const bound = typeof (payload.cnf as { jkt?: unknown } | undefined)?.jkt === 'string';
+    if (bound || /^dpop\s/i.test(req.headers?.authorization ?? '')) {
+      throw new UnauthorizedException();
+    }
+  }
+
+  private async principalOf(payload: JwtPayload) {
     // A demo token is a pass for the products, never a sign-in here
     // (demo-boundary.ts). Refused before either branch: an exchanged demo
     // token has dropped its userId and would otherwise read as a machine.

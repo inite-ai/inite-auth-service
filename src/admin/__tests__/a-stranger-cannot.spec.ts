@@ -21,6 +21,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrgRbacGuard } from '../../rbac/org-rbac.guard';
 import { ScimGuard } from '../../scim/scim.guard';
 import { PartnerRoleGuard } from '../../service-roles/partner-role.guard';
+import { DpopRequestService } from '../../oauth/dpop-request.service';
 
 /**
  * A stranger cannot.
@@ -230,6 +231,9 @@ describe('a stranger cannot use this server’s admin or service routes', () => 
     const known = new Map<unknown, unknown>([
       [ConfigService, { get: (k: string, d?: string) => (k === 'JWT_SECRET' ? SECRET : k === 'NODE_ENV' ? 'test' : d) }],
       [JwksService, {}],
+      // The real sender-constraint check: none of these tokens is bound to a
+      // key, so it lets them through to the rules under test and calls nothing.
+      [DpopRequestService, new (DpopRequestService as unknown as new () => DpopRequestService)()],
       [SettingsService, fakeSettings({ SCIM_ENABLED: 'true' })],
       [
         AuthService,

@@ -6,7 +6,7 @@ import { ORGS_SCOPE, type LaneCaller } from './storefront-orgs';
 
 /** The token's own client_id: the bearer was verified by the JWT guard just before. */
 export function tokenClientId(authorization: string | undefined): string | null {
-  const jwt = /^Bearer\s+(\S+)$/i.exec(authorization ?? '')?.[1];
+  const jwt = /^(?:Bearer|DPoP)\s+(\S+)$/i.exec(authorization ?? '')?.[1];
   const payload = jwt?.split('.')[1];
   if (!payload) return null;
   try {

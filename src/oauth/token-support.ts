@@ -10,6 +10,8 @@ export interface IssuedTokens {
   refreshToken: string;
   idToken: string;
   scope: string;
+  /** RFC 9449 §5: set when the access token is bound to a DPoP key. */
+  tokenType?: 'DPoP';
 }
 
 /** RFC 8693 Token Exchange grant-type identifier. */

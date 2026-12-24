@@ -95,9 +95,9 @@ export class TokenController {
 
       switch (grantType) {
         case 'authorization_code':
-          return await this.grants.grantAuthorizationCode(body, client, ctx);
+          return await this.grants.grantAuthorizationCode({ req, body, client, ctx });
         case 'refresh_token':
-          return await this.grants.grantRefreshToken(body, client, ctx);
+          return await this.grants.grantRefreshToken({ req, body, client, ctx });
         case DeviceFlowService.GRANT_TYPE:
           return await this.grants.grantDeviceCode({ req, body, client, ctx });
         case 'client_credentials':

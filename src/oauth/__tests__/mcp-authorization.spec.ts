@@ -16,7 +16,7 @@ import { OAuthRequestController, deviceVerificationUri } from '../oauth-request.
 import { OAuthService } from '../oauth.service';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { MetricsService } from '../../common/metrics.service';
-import { DpopService } from '../dpop.service';
+import { DpopRequestService } from '../dpop-request.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { OAuthM2mService } from '../oauth-m2m.service';
 import { MtlsService } from '../mtls.service';
@@ -241,7 +241,7 @@ describe('device grant — RFC 8707 resource', () => {
         } as unknown as OAuthService,
         { record: jest.fn() } as unknown as OAuthAuditService,
         { tokensIssued: { inc: jest.fn() } } as unknown as MetricsService,
-        {} as DpopService,
+        { tokenRequestProof: jest.fn().mockResolvedValue({ honoured: true }) } as unknown as DpopRequestService,
         { pollForApproval: jest.fn().mockResolvedValue(approved) } as unknown as DeviceFlowService,
         { generateTokens } as unknown as OAuthTokenIssuerService,
         {} as OAuthM2mService,

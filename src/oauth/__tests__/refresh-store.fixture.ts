@@ -18,6 +18,7 @@ export interface Row {
   amr: string[];
   authorizationDetails: unknown;
   resource: string | null;
+  dpopJkt?: string | null;
   rotatedFrom: string | null;
   graceReplay: string | null;
   graceReplayUntil: Date | null;

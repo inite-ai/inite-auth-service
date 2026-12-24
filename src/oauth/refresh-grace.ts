@@ -119,6 +119,7 @@ export function openReplay(
     refreshToken,
     idToken,
     scope,
+    ...(sealed.tokenType ? { tokenType: sealed.tokenType } : {}),
     expiresIn: Math.max(0, sealed.expiresIn - elapsed),
   };
 }

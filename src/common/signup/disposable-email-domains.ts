@@ -3,6 +3,10 @@
  * proves nothing about a person: the inbox is public or lives for minutes, so
  * one caller can mint any number of "verified" accounts.
  *
+ * These are the entries kept in this repository; the larger part of the
+ * bundled list is the vendored snapshot in data/disposable-email-blocklist.json
+ * (disposable-email.ts joins the two).
+ *
  * Matching is by suffix (disposable-email.ts): `mailinator.com` also covers
  * `anything.mailinator.com`. The list is a floor, not the whole answer: an
  * operator adds domains at runtime with SIGNUP_BLOCKED_EMAIL_DOMAINS and
@@ -234,4 +238,6 @@ export const DISPOSABLE_EMAIL_DOMAINS: readonly string[] = [
   'firemailbox.club',
   'smailpro.com',
   'ethereal.email',
+  // Not in the vendored snapshot (data/disposable-email-blocklist.json)
+  'mail.cx',
 ];

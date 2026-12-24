@@ -78,7 +78,7 @@ export class IdentityEmailService {
       }
     }
 
-    this.signupPolicy.assertEmailAllowed(newEmail);
+    this.signupPolicy.assertEmailAllowed(newEmail, 'email-change');
 
     const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
     if (existingUser) {
@@ -312,7 +312,7 @@ export class IdentityEmailService {
     }
     // Asked again here: a change requested before the address was on the
     // list (or before the rule covered this path) does not complete.
-    this.signupPolicy.assertEmailAllowed(user.pendingEmail);
+    this.signupPolicy.assertEmailAllowed(user.pendingEmail, 'email-change');
     try {
       // Conditional on the hash, so a link completes one change once; the
       // unique index on `email` refuses an address registered in between.

@@ -25,6 +25,9 @@ export type SignInDoor =
 export type SignupDoor =
   'password' | 'email-code' | 'magic-link' | 'wallet' | 'telegram' | 'federation' | 'saml' | 'scim';
 
+/** Every door that asks whether an address may become an account's: the sign-up ones and the change of address. */
+export type EmailDoor = SignupDoor | 'email-change';
+
 export type SecurityEventOutcome = 'success' | 'failure' | 'refused';
 
 export type ActorKind =
@@ -69,6 +72,8 @@ export type SecurityEvent =
   | (Common & { event: 'signin.succeeded'; door: SignInDoor })
   | (Common & { event: 'signin.refused'; door: SignInDoor; reason: string })
   | (Common & { event: 'account.created'; door: SignupDoor; subjectUserId: string })
+  /** No account for this address, and none takes it: `details.emailDomain` says which domain, never whose mailbox. */
+  | (Common & { event: 'signup.refused'; door: EmailDoor; reason: string })
   | (Common & { event: 'account.disabled'; subjectUserId: string })
   | (Common & { event: 'account.enabled'; subjectUserId: string })
   | (Common & { event: 'token.issued'; grant: string })
@@ -115,6 +120,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'signin.succeeded': { outcome: 'success', class: 'volume' },
   'signin.refused': { outcome: 'refused', class: 'volume' },
   'account.created': { outcome: 'success', class: 'change' },
+  'signup.refused': { outcome: 'refused', class: 'volume', sampled: true },
   'account.disabled': { outcome: 'success', class: 'change' },
   'account.enabled': { outcome: 'success', class: 'change' },
   'token.issued': { outcome: 'success', class: 'volume' },

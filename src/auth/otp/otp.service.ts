@@ -74,7 +74,7 @@ export class OtpService {
     });
     // A code to a disposable-mail address would create the account on
     // verify. Nothing is sent; the caller's answer stays the generic one.
-    if (!user && this.signupPolicy.isRefusedEmail(email)) {
+    if (!user && this.signupPolicy.isRefusedEmail(email, 'email-code')) {
       this.logger.warn('OTP not sent: sign-up refused for this address');
       return;
     }
@@ -291,7 +291,7 @@ export class OtpService {
       }
       return { user: existing, isNewUser: false };
     }
-    this.signupPolicy.assertEmailAllowed(email);
+    this.signupPolicy.assertEmailAllowed(email, 'email-code');
     await this.signupPolicy.countSignup('email-code');
     const created = await this.identityService.createIdentity(email);
     logAccountCreated({ door: 'email-code', userId: created.id, contactProven: true });

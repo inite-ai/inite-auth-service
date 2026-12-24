@@ -1,5 +1,13 @@
 import type { SettingDef } from './settings.registry';
 
+/**
+ * Domains this deployment treats as ordinary mail whatever the vendored list
+ * says of them, now or after a refresh. Held as the default of the exceptions
+ * setting, so taking the upstream list changes nothing for them and an
+ * operator can still remove one.
+ */
+const SIGNUP_ALLOWED_EMAIL_DOMAINS_DEFAULT = 'maigz.com,hastana.com,raghim.com,mail.grokbot.com';
+
 /** The Sign-up protection group of SETTINGS_REGISTRY (settings.registry.ts). */
 export const SIGNUP_SETTINGS: readonly SettingDef[] = [
   {
@@ -15,14 +23,25 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     default: 'true',
   },
   {
+    key: 'SIGNUP_DISPOSABLE_LIST_ENABLED',
+    type: 'flag',
+    group: 'Sign-up protection',
+    label: 'Bundled list of disposable-mail domains',
+    description:
+      'No new account is created on, and no account takes as its address, a domain of the ' +
+      'bundled list of disposable-mail providers (a snapshot of the disposable-email-domains ' +
+      'project, src/common/signup/data, plus the entries kept in this repository). Off = only ' +
+      'SIGNUP_BLOCKED_EMAIL_DOMAINS is applied. Accounts that already exist keep signing in.',
+    default: 'true',
+  },
+  {
     key: 'SIGNUP_BLOCKED_EMAIL_DOMAINS',
     type: 'csv',
     group: 'Sign-up protection',
     label: 'Extra blocked e-mail domains',
     description:
       'Domains no new account may be created on, in addition to the bundled list of ' +
-      'disposable-mail providers (src/common/signup/disposable-email-domains.ts). ' +
-      'Subdomains match. Accounts that already exist keep signing in.',
+      'disposable-mail providers. Subdomains match. Accounts that already exist keep signing in.',
   },
   {
     key: 'SIGNUP_ALLOWED_EMAIL_DOMAINS',
@@ -31,7 +50,10 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     label: 'Allowed e-mail domains (exceptions)',
     description:
       'Domains exempt from the disposable-mail block: an entry here wins over the bundled ' +
-      'list and over the extra blocked domains. Subdomains match.',
+      'list and over the extra blocked domains. Subdomains match. The value replaces the ' +
+      'default as a whole: keep the default entries in it unless they are meant to be blocked ' +
+      '(for no exceptions at all, set a placeholder such as none.invalid).',
+    default: SIGNUP_ALLOWED_EMAIL_DOMAINS_DEFAULT,
   },
   {
     key: 'WALLET_SIGNUP_ENABLED',

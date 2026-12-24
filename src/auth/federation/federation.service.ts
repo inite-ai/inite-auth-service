@@ -238,7 +238,7 @@ export class FederationService {
    */
   private async admitNewAccount(profile: NormalizedProfile): Promise<SignupDoor> {
     const door: SignupDoor = profile.provider === TELEGRAM_PROVIDER ? 'telegram' : 'federation';
-    if (profile.emailVerified && profile.email) this.signupPolicy?.assertEmailAllowed(profile.email);
+    if (profile.emailVerified && profile.email) this.signupPolicy?.assertEmailAllowed(profile.email, door);
     await this.signupPolicy?.admit(door);
     return door;
   }

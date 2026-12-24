@@ -70,11 +70,13 @@ describe('disposable e-mail domains are refused at sign-up', () => {
     expect(settingDef('SIGNUP_ALLOWED_EMAIL_DOMAINS')?.type).toBe('csv');
     const env: Record<string, string | undefined> = {};
     const policy = fakeSignupPolicy(env);
-    expect(policy.isRefusedEmail('a@corp.example')).toBe(false);
+    expect(policy.isRefusedEmail('a@corp.example', 'password')).toBe(false);
     env.SIGNUP_BLOCKED_EMAIL_DOMAINS = 'corp.example';
-    expect(policy.isRefusedEmail('a@corp.example')).toBe(true);
-    expect(() => policy.assertEmailAllowed('a@corp.example')).toThrow(SIGNUP_REFUSED_MESSAGE);
+    expect(policy.isRefusedEmail('a@corp.example', 'password')).toBe(true);
+    expect(() => policy.assertEmailAllowed('a@corp.example', 'password')).toThrow(
+      SIGNUP_REFUSED_MESSAGE,
+    );
     env.SIGNUP_ALLOWED_EMAIL_DOMAINS = 'corp.example';
-    expect(() => policy.assertEmailAllowed('a@corp.example')).not.toThrow();
+    expect(() => policy.assertEmailAllowed('a@corp.example', 'password')).not.toThrow();
   });
 });

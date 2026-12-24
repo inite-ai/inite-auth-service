@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
-import { isRefusedEmailDomain } from './disposable-email';
+import { emailDomain, isRefusedEmailDomain } from './disposable-email';
+import { emitSecurityEvent } from '../../security-events/emit';
+import type { EmailDoor } from '../../security-events/catalogue';
 import { SubnetRateLimiter } from './subnet-rate-limiter.service';
 import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
@@ -10,6 +12,9 @@ import type { SignupDoor } from './account-created';
  * so the response does not teach a caller which rule to work around.
  */
 export const SIGNUP_REFUSED_MESSAGE = 'Registration is not available for this email address';
+
+/** The reason code of a refusal by the disposable-mail rule (`signup.refused`). */
+export const EMAIL_DOMAIN_REFUSED_REASON = 'email_domain_refused';
 
 /** The doors that create an account from a sign-in by somebody unknown, and their switches. */
 const DOOR_SWITCH: Partial<Record<SignupDoor, string>> = {
@@ -37,18 +42,26 @@ export class SignupPolicyService {
 
   /**
    * A disposable-mail address: no new account is created for it, and none
-   * that exists takes it as its address.
+   * that exists takes it as its address. A refusal is recorded once per
+   * asking, with the door and the domain; the address itself is not.
    */
-  isRefusedEmail(email: string): boolean {
-    return isRefusedEmailDomain(this.settings, email);
+  isRefusedEmail(email: string, door: EmailDoor): boolean {
+    if (!isRefusedEmailDomain(this.settings, email)) return false;
+    emitSecurityEvent({
+      event: 'signup.refused',
+      door,
+      reason: EMAIL_DOMAIN_REFUSED_REASON,
+      details: { emailDomain: emailDomain(email) },
+    });
+    return true;
   }
 
   /**
    * Throws the generic refusal when no account may be created for the
    * address, or take it as its own (an e-mail change, a provider's word).
    */
-  assertEmailAllowed(email: string): void {
-    if (this.isRefusedEmail(email)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  assertEmailAllowed(email: string, door: EmailDoor): void {
+    if (this.isRefusedEmail(email, door)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
   }
 
   /**

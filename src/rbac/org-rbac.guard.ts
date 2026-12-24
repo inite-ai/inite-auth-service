@@ -53,10 +53,8 @@ export class OrgRbacGuard extends JwtAuthGuard implements CanActivate {
 
     const scope = resolveAdminScope(user);
     if (scope?.kind === 'superadmin' && !this.heldBack(user)) return true;
-    if (user?.kind === 'machine') {
-      if (scope) return true;
-      throw new ForbiddenException('insufficient scope');
-    }
+    // Organisation RBAC is about a person's membership: a machine has none.
+    if (user?.kind !== 'user') throw new ForbiddenException('insufficient scope');
 
     const orgId = this.resolveOrgId(request, user);
     if (!orgId) throw new ForbiddenException('organization context required');

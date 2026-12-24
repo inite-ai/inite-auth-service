@@ -10,13 +10,8 @@ import { MagicLinkOAuthParamsDto } from './magic-link-oauth-params.dto';
 /**
  * Body for POST /v1/auth/email/send-magic-link.
  *
- * Two live shapes:
- *  - SPA (components/MagicLinkAuth.tsx): { email, oauthParams? }
- *  - Embedded iframe (app/embed/login/page.tsx): { email, clientId }
- *
- * The controller only reads email + oauthParams; the embed's top-level
- * clientId is currently ignored but MUST be whitelisted or the embed
- * request 400s under forbidNonWhitelisted.
+ * The SPA (components/MagicLinkAuth.tsx) sends { email, oauthParams? }. A
+ * top-level clientId is tolerated and ignored (older callers sent one).
  */
 export class SendMagicLinkDto {
   @IsEmail()

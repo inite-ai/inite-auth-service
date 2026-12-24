@@ -136,7 +136,23 @@ const WORST = {
   platform_role: 'superadmin',
   scope: 'openid admin brain:admin scim:write roles:partner orgs:manage customer-lane:orgs',
 };
-const person = (userId: string, extra: Record<string, unknown>) => ({ sub: `did:key:${userId}`, userId, ...extra });
+const ISSUER = 'http://localhost:3002';
+/** Auth's own first-party token of an account: the strongest thing a person can hold here. */
+const person = (userId: string, extra: Record<string, unknown>) => ({
+  sub: `did:key:${userId}`,
+  userId,
+  aud: ISSUER,
+  token_use: 'session',
+  ...extra,
+});
+/** An OAuth access token of an account, issued to a client for an audience. */
+const accessToken = (userId: string, clientId: string, aud: string) => ({
+  sub: `did:key:${userId}`,
+  userId,
+  client_id: clientId,
+  aud,
+  ...WORST,
+});
 
 const STRANGERS: Record<string, Record<string, unknown>> = {
   'a self-registered owner of a personal organisation': person('owner', { ...WORST, org_id: 'personal', org_role: 'owner' }),
@@ -160,6 +176,34 @@ const STRANGERS: Record<string, Record<string, unknown>> = {
     scope: 'admin',
   },
   'an account marked admin with neither a company nor the superadmin signal': person('legacy-admin', {}),
+  // what a token was made for decides where it is a credential.
+  'the operator’s access token issued to a product (audience: the product)': accessToken('operator', 'inite-shop', 'inite-shop'),
+  'the operator’s access token issued to a self-registered client for another resource': accessToken(
+    'operator',
+    'dcr_0123456789abcdef',
+    'https://brain.example/mcp',
+  ),
+  'the operator’s access token a first-party product asked for with resource=<issuer>': accessToken(
+    'operator',
+    'inite-shop',
+    ISSUER,
+  ),
+  'the operator’s first-party token as the previous release signed it (no audience, no marker)': {
+    sub: 'did:key:operator',
+    userId: 'operator',
+  },
+  'the operator’s ID token': { sub: 'did:key:operator', aud: 'inite-shop', email: 'op@example.com', ...WORST },
+  'a provisioned machine client holding the admin scope, not marked as an operator client': {
+    sub: 'ops-tool',
+    client_id: 'ops-tool',
+    token_use: 'client',
+    scope: 'admin scim:write scim:read',
+  },
+  'a machine token of the previous release (no marker) holding the admin scope': {
+    sub: 'ops-tool',
+    client_id: 'ops-tool',
+    scope: 'admin',
+  },
 };
 
 describe('a stranger cannot use this server’s admin or service routes', () => {
@@ -168,7 +212,7 @@ describe('a stranger cannot use this server’s admin or service routes', () => 
   // ephemeral port per request, and thousands of them collide.
   let base: string;
   const calls: string[] = [];
-  const jwt = new JwtService({ secret: SECRET });
+  const jwt = new JwtService({ secret: SECRET, signOptions: { issuer: ISSUER } });
   const token = (claims: Record<string, unknown>) => jwt.sign(claims, { expiresIn: 300 });
 
   beforeAll(async () => {

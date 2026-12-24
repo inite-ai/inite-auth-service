@@ -5,6 +5,12 @@ import type { SettingsService } from '../common/settings/settings.service';
 import type { OAuthAuditService, AuditEventInput } from '../audit/oauth-audit.service';
 import type { FieldCrypto } from '../common/field-crypto';
 import { currentDeviceMetadata } from '../common/device-metadata';
+import {
+  familyEnd,
+  familyStart,
+  replayFromSameDevice,
+  type LifetimeClient,
+} from './refresh-lifetime';
 import type { AuthorizationDetail } from './contracts/authorization-detail';
 import type { GenerateTokensInput } from './oauth-token-issuer.service';
 import type { IssuedTokens } from './token-support';
@@ -83,7 +89,7 @@ export class RefreshGrant {
   async refresh(
     refreshTokenValue: string,
     clientId: string,
-    client?: RefreshBoundClient,
+    client?: RefreshBoundClient & LifetimeClient,
   ): Promise<IssuedTokens> {
     const tokenLookup = hashRefreshToken(refreshTokenValue, this.deps.secret());
 
@@ -104,9 +110,18 @@ export class RefreshGrant {
     // not handed out again either.
     if (isAccountDisabled(matchedToken.user)) throw accountDisabledNoGrant();
 
-    if (matchedToken.revoked) return this.replayed(matchedToken);
+    if (matchedToken.revoked) return this.replayed(matchedToken, client);
 
     if (matchedToken.expiresAt < new Date()) {
+      throw deadRefreshToken('Refresh token expired');
+    }
+    // The sign-in behind this family is older than the ceiling: it ends
+    // here, however recently it was refreshed (refresh-lifetime.ts).
+    if (familyEnd(this.deps.settings, client, familyStart(matchedToken)) < new Date()) {
+      await this.deps.prisma.refreshToken.updateMany({
+        where: { id: matchedToken.id, revoked: false },
+        data: { revoked: true, revokedAt: new Date() },
+      });
       throw deadRefreshToken('Refresh token expired');
     }
 
@@ -118,7 +133,7 @@ export class RefreshGrant {
     const seal = sealReplay(this.deps.fieldCrypto, graceWindowMs(this.deps.settings));
     try {
       return await this.deps.issue(
-        this.rotationInput(matchedToken, bounds),
+        this.rotationInput(matchedToken, bounds, client),
         claimRotation(matchedToken, seal),
       );
     } catch (e) {
@@ -130,7 +145,7 @@ export class RefreshGrant {
       where: { id: matchedToken.id },
       include: { user: true },
     });
-    const outcome = rotated ? await this.graceReuse(rotated) : { kind: 'none' as const };
+    const outcome = rotated ? await this.graceReuse(rotated, client) : { kind: 'none' as const };
     if (outcome.kind === 'pair') return outcome.tokens;
     throw deadRefreshToken('Refresh token already rotated');
   }
@@ -139,8 +154,12 @@ export class RefreshGrant {
   private rotationInput(
     token: StoredRefreshToken,
     bounds: { scope: string; resource: string | undefined },
+    client?: LifetimeClient,
   ): GenerateTokensInput {
+    const startedAt = familyStart(token);
     return {
+      // The family keeps counting from the sign-in, not from this rotation.
+      family: { startedAt, endsAt: familyEnd(this.deps.settings, client, startedAt) },
       user: token.user,
       clientId: token.clientId,
       scope: bounds.scope,
@@ -159,8 +178,8 @@ export class RefreshGrant {
   }
 
   /** A revoked token presented: the kept pair, a plain refusal, or the theft branch. */
-  private async replayed(token: StoredRefreshToken): Promise<IssuedTokens> {
-    const outcome = await this.graceReuse(token);
+  private async replayed(token: StoredRefreshToken, client?: LifetimeClient): Promise<IssuedTokens> {
+    const outcome = await this.graceReuse(token, client);
     if (outcome.kind === 'pair') return outcome.tokens;
     if (outcome.kind === 'rotated') {
       this.logger.warn(
@@ -196,7 +215,15 @@ export class RefreshGrant {
    * returned — only while its child is still live. The child is checked
    * with a conditional update, so a family revoke that committed first wins.
    */
-  private async graceReuse(token: StoredRefreshToken): Promise<GraceOutcome> {
+  private async graceReuse(token: StoredRefreshToken, client?: LifetimeClient): Promise<GraceOutcome> {
+    // A public client's replay only from where the rotation came from
+    // (asked only when there is a grace to give).
+    const open = this.graceOn && withinGrace(token, graceWindowMs(this.deps.settings), new Date());
+    if (open && !(await this.sameDeviceAsRotation(token, client))) return { kind: 'none' };
+    return this.keptPair(token);
+  }
+
+  private async keptPair(token: StoredRefreshToken): Promise<GraceOutcome> {
     const now = new Date();
     if (token.graceReplay && token.graceReplayUntil && token.graceReplayUntil <= now) {
       // Read after its window: erase it now rather than at the next cleanup.
@@ -252,6 +279,18 @@ export class RefreshGrant {
       where: { ...scope, rotatedFrom: child.id },
     });
     return { state: grandchild > 0 ? 'rotated' : 'gone' };
+  }
+
+  private async sameDeviceAsRotation(
+    token: StoredRefreshToken,
+    client?: LifetimeClient,
+  ): Promise<boolean> {
+    if (client && client.isPublic !== true) return true;
+    const rotation = await this.deps.prisma.refreshToken.findFirst({
+      where: { userId: token.userId, clientId: token.clientId, rotatedFrom: token.id },
+      select: { ip: true, userAgent: true },
+    });
+    return replayFromSameDevice(client, rotation, currentDeviceMetadata());
   }
 
   /** Audit a refresh-token replay (ids only — never a token value). */

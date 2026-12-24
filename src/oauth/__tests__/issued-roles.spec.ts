@@ -23,7 +23,7 @@ describe('issued roles and scopes: an organisation role is not a platform role',
   const operator = { ...stranger, id: 'u0', metadata: { roles: ['user', 'admin'], isAdmin: true, isSuperadmin: true } } as unknown as User;
   let signed: Array<Record<string, unknown>>;
 
-  function issuer(memberships: unknown[], client: Record<string, unknown> = { companyId: null }) {
+  function issuer(memberships: unknown[], client: Record<string, unknown> = { clientId: 'inite-rent', companyId: null, operatorClaims: true }) {
     signed = [];
     const jwt = { sign: (p: Record<string, unknown>) => (signed.push(p), 'jwt') } as unknown as JwtService;
     const config = { get: (k: string, d?: string) => (k === 'REFRESH_TOKEN_HMAC_SECRET' ? 'test-secret' : (d ?? '')) } as unknown as ConfigService;
@@ -130,7 +130,8 @@ describe('issued roles and scopes: an organisation role is not a platform role',
     const subjectToken = jwt.sign({
       sub: 'did:key:zU1', userId: 'u1', scope: 'openid brain:read', roles: ['user'],
       org: 'co_acme', org_id: 'acme', org_role: 'admin', org_slug: 'acme', demo: true,
-    });
+      client_id: 'bff',
+    }, { expiresIn: 600 });
     const out = await m2m.exchangeToken({
       client: { clientId: 'bff', allowedScopes: [], allowedAudiences: ['brain'] } as never,
       subjectToken,

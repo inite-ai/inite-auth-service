@@ -9,6 +9,7 @@
 import { DEFAULT_PERSONAL_WORKSPACE_CLIENTS } from '../../oauth/personal-workspace';
 import { durationSeconds } from '../../oauth/token-expiry';
 import { SIGNUP_SETTINGS } from './signup-settings';
+import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
 export type SettingType = 'flag' | 'duration' | 'csv' | 'text';
 
@@ -221,6 +222,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     default: '30s',
     maxSeconds: 60,
   },
+  ...TOKEN_ACCEPTANCE_SETTINGS,
   {
     key: 'JWT_M2M_ACCESS_TOKEN_EXPIRY',
     type: 'duration',

@@ -3,10 +3,9 @@ import { AdminGuard } from '../guards/admin.guard';
 import { resolveAdminScope } from '../../admin/admin-scope';
 
 /**
- * Coverage for the M2M admin path:
- *   - JwtStrategy emits `kind: 'machine'` for tokens without userId.
- *   - AdminGuard admits machine principals whose scope contains 'admin'.
- *   - resolveAdminScope maps machine principals to superadmin or scoped.
+ * There is no machine operator:
+ *   - AdminGuard refuses a machine principal whatever its scope says.
+ *   - resolveAdminScope maps no machine principal to any admin scope.
  *
  * We don't construct a real JwtStrategy here (it needs ConfigService +
  * AuthService) — we exercise the contract by feeding the same shape
@@ -16,6 +15,7 @@ import { resolveAdminScope } from '../../admin/admin-scope';
 function mockContext(user: unknown): ExecutionContext {
   const req = { user, headers: {}, isAuthenticated: () => true };
   return {
+    getHandler: () => () => undefined,
     switchToHttp: () => ({ getRequest: () => req }),
   } as unknown as ExecutionContext;
 }
@@ -32,14 +32,19 @@ describe('AdminGuard — M2M admin scope', () => {
       .mockResolvedValue(true);
   });
 
-  it('admits machine principal with admin scope', async () => {
-    const ctx = mockContext({
-      kind: 'machine',
-      sub: 'inite-auth-admin-tools',
-      scope: new Set(['admin']),
-    });
-    await expect(guard.canActivate(ctx)).resolves.toBe(true);
-  });
+  it.each([[null], ['acme']])(
+    'rejects a machine principal with the admin scope (companyId %s)',
+    async (companyId) => {
+      const ctx = mockContext({
+        kind: 'machine',
+        sub: 'inite-auth-admin-tools',
+        clientId: 'inite-auth-admin-tools',
+        companyId,
+        scope: new Set(['admin', 'scim:write']),
+      });
+      await expect(guard.canActivate(ctx)).rejects.toThrow(/Admin access required/);
+    },
+  );
 
   it('rejects machine principal without admin scope', async () => {
     const ctx = mockContext({
@@ -47,7 +52,7 @@ describe('AdminGuard — M2M admin scope', () => {
       sub: 'some-other-client',
       scope: new Set(['profile', 'email']),
     });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(/Admin scope required/);
+    await expect(guard.canActivate(ctx)).rejects.toThrow(/Admin access required/);
   });
 
   it('admits a company-scoped user admin (isAdmin + companyId)', async () => {
@@ -104,21 +109,21 @@ describe('AdminGuard — M2M admin scope', () => {
 });
 
 describe('resolveAdminScope — machine principals', () => {
-  it('treats machine + admin scope + companyId as scoped', () => {
+  it('machine + admin scope + companyId is no admin scope', () => {
     const scope = resolveAdminScope({
       kind: 'machine',
       scope: new Set(['admin']),
       companyId: 'co_123',
     });
-    expect(scope).toEqual({ kind: 'scoped', companyId: 'co_123' });
+    expect(scope).toBeNull();
   });
 
-  it('treats machine + admin scope without companyId as superadmin', () => {
+  it('machine + admin scope without companyId is no admin scope, least of all the platform', () => {
     const scope = resolveAdminScope({
       kind: 'machine',
       scope: new Set(['admin']),
     });
-    expect(scope).toEqual({ kind: 'superadmin' });
+    expect(scope).toBeNull();
   });
 
   it('returns null for machine without admin scope', () => {

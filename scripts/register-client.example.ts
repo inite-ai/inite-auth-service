@@ -11,7 +11,7 @@
  * backend env; rotate later via the admin panel, never by editing this script.
  *
  * For a machine-to-machine (client_credentials) client instead of an
- * interactive one, see scripts/register-auth-admin-tools-client.ts.
+ * interactive one, see the clients/ manifests (docs/CLIENTS.md).
  */
 
 import { PrismaClient } from '@prisma/client';

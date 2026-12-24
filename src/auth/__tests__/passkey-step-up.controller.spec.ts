@@ -32,7 +32,7 @@ function authService(env: Record<string, string>): AuthService {
     none,
     none,
     jwt,
-    none,
+    { get: (_k: string, d?: string) => d } as never,
     none,
     none,
     none,

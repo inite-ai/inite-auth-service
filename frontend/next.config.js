@@ -5,8 +5,7 @@ const createMDX = require('@next/mdx')
  *
  * - `frame-ancestors 'none'` + `X-Frame-Options: DENY`: the sign-in, consent,
  *   device-approval, account and admin pages are never shown inside another
- *   site's frame. The one exception is /embed/*, the iframe login, which
- *   keeps the content policy but may be framed.
+ *   site's frame. There is no exception: the iframe login is gone.
  * - `script-src`: this origin and Telegram's login widget, nothing else.
  *   'unsafe-inline' stays because the pages are prerendered and Next.js
  *   boots them with inline scripts; a per-request nonce would need every
@@ -19,7 +18,7 @@ const createMDX = require('@next/mdx')
  * Kept in this file, not a module beside it: the production image copies
  * next.config.js alone. Held by test/frontend-security-headers.spec.ts.
  */
-function contentSecurityPolicy({ framable, dev }) {
+function contentSecurityPolicy({ dev }) {
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://telegram.org`,
@@ -33,26 +32,25 @@ function contentSecurityPolicy({ framable, dev }) {
     "base-uri 'none'",
     "form-action 'self'",
   ]
-  if (!framable) directives.push("frame-ancestors 'none'")
+  directives.push("frame-ancestors 'none'")
   return directives.join('; ')
 }
 
-function headersFor({ framable, dev }) {
+function headersFor({ dev }) {
   const headers = [
-    { key: 'Content-Security-Policy', value: contentSecurityPolicy({ framable, dev }) },
+    { key: 'Content-Security-Policy', value: contentSecurityPolicy({ dev }) },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Referrer-Policy', value: 'same-origin' },
   ]
-  if (!framable) headers.push({ key: 'X-Frame-Options', value: 'DENY' })
+  headers.push({ key: 'X-Frame-Options', value: 'DENY' })
   return headers
 }
 
 /** The `headers()` value below. */
 function securityHeaderRules(dev = process.env.NODE_ENV === 'development') {
   return [
-    // Everything except the iframe login.
-    { source: '/((?!embed/).*)', headers: headersFor({ framable: false, dev }) },
-    { source: '/embed/:path*', headers: headersFor({ framable: true, dev }) },
+    // Every path: no page may be framed.
+    { source: '/(.*)', headers: headersFor({ dev }) },
   ]
 }
 

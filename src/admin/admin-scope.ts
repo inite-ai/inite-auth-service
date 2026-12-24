@@ -41,6 +41,8 @@ export interface AdminScopePrincipal {
   dynamicClient?: boolean;
   /** Machine only: the token came out of a token exchange (it has `act`). */
   delegated?: boolean;
+  /** Machine only: set by AdminGuard once the client row proved a marked operator. */
+  operatorClient?: { companyId: string | null } | null;
 }
 
 export function resolveAdminScope(
@@ -53,19 +55,17 @@ export function resolveAdminScope(
 }
 
 /**
- * Machine principal (M2M token) — admin-scoped service. If the calling
- * OAuth client has a companyId stamped, treat the tool as scoped to that
- * tenant; otherwise it's a cross-tenant admin service (rare, used by
- * INITE's own automation).
+ * A machine resolves to a scope only after AdminGuard has read its client
+ * row and found a marked machine operator (machine-operator.ts): the guard
+ * stamps `operatorClient` on the principal. The tenant comes from that row,
+ * never from the token. A scope string alone, `admin` included, resolves to
+ * nothing.
  */
 function resolveMachineScope(user: AdminScopePrincipal): AdminScope | null {
-  const scope = user.scope instanceof Set ? user.scope : new Set<string>();
-  if (!scope.has('admin')) return null;
-  // A self-registered client and a token exchanged from somebody else's
-  // (it has no client of its own behind it) never administer anything here.
-  if (user.dynamicClient === true || user.delegated === true) return null;
-  if (typeof user.companyId === 'string' && user.companyId.length > 0) {
-    return { kind: 'scoped', companyId: user.companyId };
+  const verified = user.operatorClient;
+  if (!verified || user.dynamicClient === true || user.delegated === true) return null;
+  if (typeof verified.companyId === 'string' && verified.companyId.length > 0) {
+    return { kind: 'scoped', companyId: verified.companyId };
   }
   return { kind: 'superadmin' };
 }

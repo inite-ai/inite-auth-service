@@ -3,7 +3,7 @@ import { buildDocsMetadata, buildDocsJsonLd, jsonLdScript } from '@/lib/seo'
 export const page = {
   slug: 'sdk',
   title: 'SDK reference · INITE Docs',
-  description: '@inite/auth-sdk — IniteAuth class, React adapter, mountEmbed.',
+  description: '@inite/auth-sdk — IniteAuth class, React adapter.',
 }
 
 export const metadata = buildDocsMetadata(page)
@@ -149,25 +149,7 @@ function Header() {
 
 - `autoHydrate?: boolean` (default `true`) — call `getSession()` on mount to revive a cookie-backed session.
 
-## `mountEmbed({ clientId, container? })`
-
-```ts
-import { mountEmbed } from '@inite/auth-sdk'
-
-const { iframe, done, destroy } = mountEmbed({
-  clientId: 'your-app-id',
-  container: document.getElementById('login')!,
-})
-
-const session = await done
-console.log(session.user, session.accessToken)
-destroy()  // remove the iframe
-```
-
-Drops an `<iframe>` pointing at the IdP's hosted `/embed/login`. Handshakes the parent origin via `postMessage` and resolves the `done` promise once the user signs in. The iframe verifies the parent origin against the OAuth client's allowlist server-side, so a hostile parent can't impersonate yours.
-
 ## Browser support
 
 - Modern evergreen browsers (Chrome / Edge / Safari / Firefox).
 - Passkey methods require WebAuthn (97%+ of devices in 2026).
-- Embed mode requires `SameSite=None` cookies (already configured server-side for registered partner origins).

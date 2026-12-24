@@ -111,6 +111,8 @@ export class AdminClientsService {
     backchannelLogoutUri?: string | null;
     customClaims?: unknown;
     firstParty?: boolean;
+    machineOperator?: boolean;
+    operatorClaims?: boolean;
   } & ClientAuthMethodInput) {
     // No script, data or file URI is ever registered (client-uri-policy.ts).
     assertClientUris(data);
@@ -135,6 +137,9 @@ export class AdminClientsService {
         // A client an administrator registers is, by default, one of the
         // deployment's own apps — no consent screen. Untick it for a partner.
         firstParty: firstPartyField(data.clientId, data.firstParty ?? true),
+        // Operator power is opt-in per client (oauth/operator-client.ts).
+        machineOperator: data.machineOperator === true,
+        operatorClaims: data.operatorClaims === true,
         ...customClaimsField(data.customClaims),
         ...this.authMethodFields(data),
       },
@@ -163,6 +168,8 @@ export class AdminClientsService {
       backchannelLogoutUri: string | null;
       customClaims: unknown;
       firstParty: boolean;
+      machineOperator: boolean;
+      operatorClaims: boolean;
     }> & ClientAuthMethodInput,
   ) {
     // Separate the auth-method inputs (validated + mapped) from the plain

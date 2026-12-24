@@ -221,9 +221,15 @@ describe('client_credentials and token exchange: resolveExchangeAudience', () =>
     expect(resolve(client({ isPublic: false }))).toBe(DCR);
   });
 
-  it('leaves operator-provisioned machine clients exactly as before', () => {
-    const machine = client({ clientId: 'chat-api', isPublic: false });
-    expect(resolve(machine, 'brain')).toBe('brain');
+  // An empty allow-list used to mean "any audience" for a provisioned client.
+  it('a provisioned third-party machine client with no allow-list may name only itself', () => {
+    // The deployment's own machine clients keep today's behaviour.
+    expect(resolve(client({ clientId: 'chat-api', isPublic: false, firstParty: true }), 'brain')).toBe('brain');
+    const machine = client({ clientId: 'chat-api', isPublic: false, firstParty: false });
+    expect(() => resolve(machine, 'brain')).toThrow(/not allowed/);
+    expect(() => resolve(machine, 'https://brain.inite.ai/mcp')).toThrow(/not allowed/);
+    expect(resolve(machine, 'chat-api')).toBe('chat-api');
+    expect(resolve(machine)).toBe('chat-api');
     const restricted = client({ clientId: 'chat-api', isPublic: false, allowedAudiences: ['brain'] });
     expect(resolve(restricted, 'brain')).toBe('brain');
     expect(() => resolve(restricted, 'billing')).toThrow(/not allowed/);

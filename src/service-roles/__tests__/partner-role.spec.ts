@@ -376,7 +376,7 @@ describe('partner role door: the next token carries the roles (rule 6)', () => {
         k === 'REFRESH_TOKEN_HMAC_SECRET' ? 'test-only-hmac-secret' : (dflt ?? ''),
     } as never;
     const prisma = {
-      oAuthClient: { findUnique: jest.fn(async () => null) },
+      oAuthClient: { findUnique: jest.fn(async () => ({ clientId: 'inite-app', operatorClaims: true })) },
       refreshToken: { create: jest.fn(async () => ({})) },
     } as unknown as PrismaService;
     const issuer = new OAuthTokenIssuerService(prisma, jwt, config, fakeSettings({}));

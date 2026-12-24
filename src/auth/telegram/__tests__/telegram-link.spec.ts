@@ -60,6 +60,7 @@ function body(initData: string, extra: Record<string, unknown> = {}) {
 
 const person = (userId: string): AuthenticatedUser => ({
   kind: 'user',
+  tokenUse: 'session',
   userId,
   did: `did:web:auth:${userId}`,
   email: null,

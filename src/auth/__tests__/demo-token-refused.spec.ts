@@ -1,11 +1,10 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Request, Response } from 'express';
 import { JwtStrategy } from '../strategies/jwt.strategy';
 import { JwtOrSessionGuard } from '../guards/jwt-or-session.guard';
 import type { AuthService } from '../auth.service';
 import type { JwksService } from '../../common/jwks.service';
-import { carriesDemoClaim, isDemoPersonaUser, refuseDemoSession } from '../demo-boundary';
+import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { OAuthSessionController } from '../../oauth/oauth-session.controller';
 import { DEMO_ORG_ID, DEMO_PERSONAS } from '../../organizations/demo-tenant';
 
@@ -92,11 +91,20 @@ describe('JwtStrategy refuses a demo token on every bearer-guarded endpoint', ()
   });
 
   it('an ordinary person and an ordinary service still pass', async () => {
-    await expect(strategy.validate({ sub: person.did, userId: person.id, scope: 'openid' })).resolves.toMatchObject({
+    await expect(
+      strategy.validate({
+        sub: person.did,
+        userId: person.id,
+        aud: 'http://localhost:3002',
+        token_use: 'session',
+      }),
+    ).resolves.toMatchObject({
       kind: 'user',
       userId: person.id,
     });
-    await expect(strategy.validate({ sub: 'svc', aud: 'svc', scope: 'admin' })).resolves.toMatchObject({
+    await expect(
+      strategy.validate({ sub: 'svc', aud: 'svc', client_id: 'svc', token_use: 'client', scope: 'scim:read' }),
+    ).resolves.toMatchObject({
       kind: 'machine',
       delegated: false,
     });
@@ -130,18 +138,12 @@ describe('JwtOrSessionGuard refuses a session of a demo persona', () => {
   });
 });
 
-describe('GET /oauth/session and POST /oauth/introspect with a demo token', () => {
-  const prisma = {
-    user: { findUnique: jest.fn(async ({ where }: { where: { id: string } }) => users[where.id] ?? null) },
-  };
-
+describe('POST /oauth/introspect with a demo token', () => {
   function build(payload: Record<string, unknown>) {
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) } as unknown as AuthService;
-    const oauthService = {
-      refuseDemoSession: (p: Record<string, unknown>) => refuseDemoSession(prisma as never, p),
-    };
+    const oauthService = {};
     const clientRegistry = { validateClientWithSecret: jest.fn().mockResolvedValue({ clientId: 'inite-rent' }) };
-    const origins = { isAllowedOrigin: jest.fn().mockResolvedValue(true) };
+    const origins = {};
     const controller = new OAuthSessionController(
       oauthService as never,
       clientRegistry as never,
@@ -154,32 +156,12 @@ describe('GET /oauth/session and POST /oauth/introspect with a demo token', () =
       {} as never,
       {} as never,
     );
-    const session: { id: string; userId?: string } = { id: 's1' };
-    const res = { json: jest.fn((b: unknown) => b), redirect: jest.fn() } as unknown as Response;
-    const setSession = () =>
-      controller.setSession('raw.jwt', 'https://app.example.com/', { session } as unknown as Request, res);
-    return { controller, session, res, setSession };
+    return { controller };
   }
 
-  it('a demo token makes no browser session: 401', async () => {
-    const { session, res, setSession } = build(demoClaims);
-    await expect(setSession()).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(session.userId).toBeUndefined();
-    expect(res.redirect).not.toHaveBeenCalled();
-  });
-
-  it('nor does a token of a persona that does not say demo', async () => {
-    const { demo: _demo, ...withoutClaim } = demoClaims;
-    const { session, setSession } = build(withoutClaim);
-    await expect(setSession()).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(session.userId).toBeUndefined();
-  });
-
-  it('an ordinary token still does', async () => {
-    const { session, res, setSession } = build({ sub: person.did, userId: person.id });
-    await setSession();
-    expect(session.userId).toBe(person.id);
-    expect(res.redirect).toHaveBeenCalledWith('https://app.example.com/');
+  it('there is no way to turn a token in a URL into a browser session: the route is gone', () => {
+    const { controller } = build(demoClaims);
+    expect((controller as unknown as Record<string, unknown>).setSession).toBeUndefined();
   });
 
   it('kept: a product authenticated as a client can still introspect a demo token', async () => {

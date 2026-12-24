@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { isDemoPersonaEmail } from '../organizations/demo-tenant';
 
 /**
@@ -67,16 +67,4 @@ export async function refuseDemoPersona(prisma: UserLookup, userId: string): Pro
     select: { email: true, metadata: true },
   });
   if (isDemoPersonaUser(user)) throw demoAccessDenied();
-}
-
-/**
- * Refuses the token GET /oauth/session was handed when it says `demo`, or
- * names a demo persona without saying so.
- */
-export async function refuseDemoSession(
-  prisma: UserLookup,
-  payload: Record<string, unknown>,
-): Promise<void> {
-  if (carriesDemoClaim(payload)) throw new UnauthorizedException('Invalid token');
-  if (typeof payload.userId === 'string') await refuseDemoPersona(prisma, payload.userId);
 }

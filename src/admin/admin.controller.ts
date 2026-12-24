@@ -1,3 +1,5 @@
+import { MachineScope } from './machine-operator';
+import { OperatorClientGate } from './operator-client-gate.service';
 import {
   Controller,
   Get,
@@ -60,10 +62,12 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly audit: OAuthAuditService,
+    private readonly operatorClients: OperatorClientGate,
   ) {}
 
   // ==================== Dashboard Stats ====================
 
+  @MachineScope('admin:stats:read')
   @Get('stats')
   @UseGuards(SuperadminGuard)
   async getStats() {
@@ -72,12 +76,14 @@ export class AdminController {
 
   // ==================== Users Management ====================
 
+  @MachineScope('admin:users:read')
   @Get('users')
   @UseGuards(SuperadminGuard)
   async getAllUsers(@Query('page') page = '1', @Query('limit') limit = '50') {
     return this.adminService.getAllUsers(parseInt(page), parseInt(limit));
   }
 
+  @MachineScope('admin:users:read')
   @Get('users/:userId')
   @UseGuards(SuperadminGuard)
   async getUserById(@Param('userId') userId: string) {
@@ -134,12 +140,14 @@ export class AdminController {
 
   // ==================== OAuth Clients Management ====================
 
+  @MachineScope('admin:clients:read')
   @Get('oauth-clients')
   @UseGuards(SuperadminGuard)
   async getAllOAuthClients() {
     return this.adminService.getAllOAuthClients();
   }
 
+  @MachineScope('admin:clients:read')
   @Get('oauth-clients/:clientId')
   @UseGuards(SuperadminGuard)
   async getOAuthClientById(@Param('clientId') clientId: string) {
@@ -162,12 +170,16 @@ export class AdminController {
       customClaims?: unknown;
       /** One of the deployment's own apps: no consent screen. Default true. */
       firstParty?: boolean;
+      /** Operator power marks (oauth/operator-client.ts). Default false. */
+      machineOperator?: boolean;
+      operatorClaims?: boolean;
       tokenEndpointAuthMethod?: string;
       jwks?: unknown;
       jwksUri?: string | null;
     },
     @Req() req: Request,
   ) {
+    await this.operatorClients.beforeWrite(body.clientId, body, req.user as AuthenticatedUser);
     const result = await this.adminService.createOAuthClient(body);
     const ctx = adminContext(req);
     await this.audit.record({
@@ -205,12 +217,15 @@ export class AdminController {
       termsOfServiceUrl: string;
       customClaims: unknown;
       firstParty: boolean;
+      machineOperator: boolean;
+      operatorClaims: boolean;
       tokenEndpointAuthMethod: string;
       jwks: unknown;
       jwksUri: string | null;
     }>,
     @Req() req: Request,
   ) {
+    await this.operatorClients.beforeWrite(clientId, body, req.user as AuthenticatedUser);
     const result = await this.adminService.updateOAuthClient(clientId, body);
     const ctx = adminContext(req);
     await this.audit.record({
@@ -264,6 +279,7 @@ export class AdminController {
    * a different `companyId` query param, it gets overwritten by the
    * scope, so URL tampering can't widen visibility.
    */
+  @MachineScope('admin:audit:read')
   @Get('audit-log')
   async getAuditLog(@Query() q: AuditLogQuery, @Req() req: Request) {
     return this.audit.list(this.buildScopedAuditFilters(q, req));
@@ -275,6 +291,7 @@ export class AdminController {
    * ?companyId. `?format=csv` streams CSV; anything else returns JSON. The
    * X-Export-Truncated header / `truncated` flag signals the row cap was hit.
    */
+  @MachineScope('admin:audit:read')
   @Get('audit-log/export')
   async exportAuditLog(
     @Query() q: AuditLogQuery,

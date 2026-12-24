@@ -1,3 +1,5 @@
+import { redirectHostsOf } from './redirect-hosts';
+import { isDynamicClientId } from './oauth-scopes.registry';
 import { Inject, Injectable, BadRequestException, Optional, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -193,13 +195,22 @@ export class OAuthClientRegistryService {
     logoUrl?: string | null;
     privacyPolicyUrl?: string | null;
     termsOfServiceUrl?: string | null;
+    verified: boolean;
+    redirectHosts: string[];
   }> {
     const client = await this.validateClient(clientId);
+    // Only the deployment's own applications are vouched for. Anyone else
+    // chose their own name and logo: the screen says so, shows where the
+    // person will be sent, and does not load a stranger's image.
+    const verified = client.firstParty === true && !isDynamicClientId(client.clientId);
     return {
       clientId: client.clientId,
       name: client.name,
-      // Only what the consent screen may render: https, whatever the row holds.
-      logoUrl: displayUriOrNull(client.logoUrl),
+      verified,
+      redirectHosts: redirectHostsOf(client.redirectUris),
+      // Only what the consent screen may render: https, whatever the row
+      // holds; and no image chosen by a stranger.
+      logoUrl: verified ? displayUriOrNull(client.logoUrl) : null,
       privacyPolicyUrl: displayUriOrNull(client.privacyPolicyUrl),
       termsOfServiceUrl: displayUriOrNull(client.termsOfServiceUrl),
     };

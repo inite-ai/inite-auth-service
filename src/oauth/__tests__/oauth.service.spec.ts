@@ -257,6 +257,8 @@ describe('OAuthService', () => {
       redirectUris: [],
       allowedScopes: ['brain:read', 'brain:write', 'brain:admin'],
       allowedGrants: ['client_credentials'],
+      // Its real target, by name: an empty list means "my own" only.
+      allowedAudiences: ['brain'],
       companyId: 'co_smar_chat',
       active: true,
     };
@@ -401,6 +403,9 @@ describe('OAuthService', () => {
   });
 
   describe('exchangeToken', () => {
+    // The subject's person still has an account (exchange-subject.ts).
+    beforeEach(() => mockPrisma.user.findUnique.mockResolvedValue({ id: 'u-1' }));
+
     const SUBJECT_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
     const exchangeClient: Partial<OAuthClient> = {
       id: 'uuid-landing',
@@ -417,6 +422,7 @@ describe('OAuthService', () => {
     it('carries org/org_id/roles from the subject token so the resource keeps tenant context', async () => {
       jwt.verify.mockReturnValue({
         sub: 'did:key:z6MkUser',
+        userId: 'u-1', client_id: 'brain-landing', exp: 4102444800,
         org: 'co_acme',
         org_id: 'org-uuid-1',
         roles: ['user', 'admin'],
@@ -446,6 +452,10 @@ describe('OAuthService', () => {
     it('omits identity claims the subject token does not carry (M2M subject)', async () => {
       jwt.verify.mockReturnValue({
         sub: 'co_acme',
+        // The exchanging client's own client_credentials token.
+        client_id: 'brain-landing',
+        token_use: 'client',
+        exp: 4102444800,
         scope: 'brain:read',
       });
       const signSpy = jest.fn().mockReturnValue('exchanged-jwt');
@@ -465,7 +475,7 @@ describe('OAuthService', () => {
     });
 
     it('stamps the exchanging client custom claims on the exchanged token', async () => {
-      jwt.verify.mockReturnValue({ sub: 'did:key:z6MkUser', scope: 'brain:read' });
+      jwt.verify.mockReturnValue({ sub: 'did:key:z6MkUser', userId: 'u-1', client_id: 'brain-landing', exp: 4102444800, scope: 'brain:read' });
       const signSpy = jest.fn().mockReturnValue('exchanged-jwt');
       jwt.sign = signSpy;
 
@@ -491,6 +501,7 @@ describe('OAuthService', () => {
       };
       jwt.verify.mockReturnValue({
         sub: 'did:key:z6MkUser',
+        userId: 'u-1', client_id: 'brain-landing', exp: 4102444800,
         scope: 'brain:read',
         authorization_details: [
           mcpGrant,
@@ -512,7 +523,7 @@ describe('OAuthService', () => {
     });
 
     it('omits authorization_details when the subject token carries none', async () => {
-      jwt.verify.mockReturnValue({ sub: 'did:key:z6MkUser', scope: 'brain:read' });
+      jwt.verify.mockReturnValue({ sub: 'did:key:z6MkUser', userId: 'u-1', client_id: 'brain-landing', exp: 4102444800, scope: 'brain:read' });
       const signSpy = jest.fn().mockReturnValue('exchanged-jwt');
       jwt.sign = signSpy;
 
@@ -530,6 +541,7 @@ describe('OAuthService', () => {
     it('rejects a requested scope beyond the subject token authority', async () => {
       jwt.verify.mockReturnValue({
         sub: 'did:key:z6MkUser',
+        userId: 'u-1', client_id: 'brain-landing', exp: 4102444800,
         scope: 'openid brain:read',
       });
 
@@ -625,14 +637,6 @@ describe('OAuthService', () => {
           response: { error: 'access_denied' },
         });
         expect(mockPrisma.authorizationCode.create).not.toHaveBeenCalled();
-      });
-
-      it('refuseDemoSession: a demo claim, or a persona behind the token, is 401/403; a person passes', async () => {
-        await expect(service.refuseDemoSession({ userId: 'u-1', demo: true })).rejects.toMatchObject({ status: 401 });
-        mockPrisma.user.findUnique.mockResolvedValue({ email: 'carla@demo.invalid', metadata: null });
-        await expect(service.refuseDemoSession({ userId: 'u-demo' })).rejects.toMatchObject({ status: 403 });
-        mockPrisma.user.findUnique.mockResolvedValue({ email: 'a@example.com', metadata: null });
-        await expect(service.refuseDemoSession({ userId: 'u-1' })).resolves.toBeUndefined();
       });
     });
 

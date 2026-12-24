@@ -138,6 +138,25 @@ export function isOwnResource(client: ResourceBoundClient, resource: string): bo
   });
 }
 
+/**
+ * Is `resource` this authorization server itself (the token issuer, or any
+ * URL on its origin)? A token for it opens Auth's own self-service routes
+ * (src/auth/token-use.ts), so it is never a "registered resource" and never
+ * a client's "own": it is given by name, in `allowedAudiences`, to a
+ * provisioned client, and never to one that registered itself.
+ */
+export function isAuthOwnResource(
+  resource: string,
+  issuer: string = process.env.JWT_ISSUER || 'http://localhost:3002',
+): boolean {
+  if (resource === issuer) return true;
+  try {
+    return new URL(resource).origin === new URL(issuer).origin;
+  } catch {
+    return false;
+  }
+}
+
 /** May this client bind a token to `resource`? An absent resource always may. */
 export function isResourceAllowed(
   client: ResourceBoundClient,
@@ -145,6 +164,7 @@ export function isResourceAllowed(
 ): boolean {
   if (!resource) return true;
   const list = client.allowedAudiences ?? [];
+  if (isAuthOwnResource(resource)) return !mustNameResource(client) && list.includes(resource);
   if (list.length > 0) return list.includes(resource);
   if (needsRegisteredResource(client)) return isRegisteredResource(resource);
   return isOwnResource(client, resource);

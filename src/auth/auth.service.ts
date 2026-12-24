@@ -340,7 +340,8 @@ export class AuthService {
     if (isDemoPersonaUser(user)) throw new UnauthorizedException();
     // Nor in one for a disabled account, whichever method resolved it.
     assertAccountActive(user as AccountStateRow);
-    const { payload, expiresIn } = firstPartyToken(this.settings, user, authn);
+    const audience = this.configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
+    const { payload, expiresIn } = firstPartyToken(this.settings, user, { authn, audience });
     return this.jwtService.sign(payload, { expiresIn });
   }
 

@@ -34,15 +34,23 @@ export interface OperatorGrant<U> {
  *     `platform_role`, no platform word in `roles`, no `admin` scope).
  *
  * Every user grant and every rotation passes generateTokens, so a refresh
- * re-reads the ceremony's age and the claim ends when it ages out. A device
- * or an agent client gets exactly what the approving session had.
+ * re-reads the ceremony's age and the claim ends when it ages out.
+ *
+ * Before any of that, the client (docs/TOKEN-ACCEPTANCE.md, operator-client.ts): a token
+ * says "operator" only when it is issued to a client marked to carry
+ * operator power. For every other client (a self-registered one, an
+ * assistant or CLI a person connected, a device-flow client) an operator's
+ * grant is issued as an ordinary user's, whatever the passkey rule says.
  */
 export function operatorGrant<U extends Pick<User, 'metadata'>>(
   settings: SettingsService,
   user: U,
-  authn: PasskeyAuthn | undefined,
+  grant: { authn?: PasskeyAuthn; clientCarries: boolean },
 ): OperatorGrant<U> {
-  if (!operatorRequiresPasskey(settings) || !isOperatorAccount(user)) return { user, proof: {} };
+  const { authn } = grant;
+  if (!isOperatorAccount(user)) return { user, proof: {} };
+  if (!grant.clientCarries) return { user: asOrdinaryUser(user), proof: {} };
+  if (!operatorRequiresPasskey(settings)) return { user, proof: {} };
   if (!hasFreshPasskey(settings, authn)) return { user: asOrdinaryUser(user), proof: {} };
   return {
     user,

@@ -63,8 +63,15 @@ Resource servers need no change to benefit: they keep reading
 
 ## Agents, CLIs and MCP clients
 
-A coding agent or another MCP client connected to a product's operator
-endpoint holds tokens from one of the grants above, so with the rule on:
+An operator's power travels only through a client marked to carry it
+(`operatorClaims` on the client row, off by default, set by a platform
+operator on a fresh passkey session; see `src/oauth/operator-client.ts`). A
+self-registered client and a client holding the device grant never carry it:
+an operator who connects such an assistant, CLI or MCP client gives it their
+person, not their power. The deployment's own confidential applications were
+marked when the column was added.
+
+For a marked client, with the rule on:
 
 - it gets the operator claim only if the browser session that approved it
   (consent screen or device verification page) had a fresh passkey sign-in;

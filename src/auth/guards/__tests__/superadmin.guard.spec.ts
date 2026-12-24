@@ -12,7 +12,8 @@ import type { AuthenticatedUser } from '../../authenticated-user';
 describe('SuperadminGuard', () => {
   function contextFor(user: AuthenticatedUser | undefined): ExecutionContext {
     return {
-      switchToHttp: () => ({ getRequest: () => ({ user }) }),
+      getHandler: () => () => undefined,
+    switchToHttp: () => ({ getRequest: () => ({ user }) }),
     } as unknown as ExecutionContext;
   }
 
@@ -54,12 +55,15 @@ describe('SuperadminGuard', () => {
     );
   });
 
-  it('admits an untenanted admin machine token (cross-tenant automation)', async () => {
+  // there is no machine operator, whatever the scope says.
+  it('rejects an untenanted admin machine token', async () => {
     const user = {
       kind: 'machine',
       scope: new Set(['admin']),
     } as unknown as AuthenticatedUser;
-    await expect(guardAdmitting().canActivate(contextFor(user))).resolves.toBe(true);
+    await expect(guardAdmitting().canActivate(contextFor(user))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('propagates a false authn result from AdminGuard without checking scope', async () => {

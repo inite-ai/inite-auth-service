@@ -16,6 +16,7 @@ import { AgentsService } from './agents.service';
 import { hashRefreshToken, refreshTokenSecret } from './refresh-token-secret';
 import { platformRoleClaim } from './platform-role-claim';
 import { operatorGrant } from './operator-grant';
+import { operatorGrantContext } from './operator-client-lookup';
 import { signingContext, type SigningContext } from './signing-context';
 import { userScope } from './admin-scopes';
 import { issuedRoles } from './issued-roles';
@@ -33,6 +34,7 @@ import {
 } from './refresh-grace';
 import { FieldCrypto } from '../common/field-crypto';
 import { RefreshGrant } from './refresh-grant';
+import { refreshTokenLife, type LifetimeClient } from './refresh-lifetime';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import { refuseUnverifiedToken } from '../auth/verified-email';
@@ -69,6 +71,12 @@ export interface GenerateTokensInput {
    * choosing by its own companyId, as before.
    */
   tenant?: string | null;
+  /**
+   * Set by a rotation: when the sign-in behind the refresh-token family
+   * happened and when the family ends (refresh-lifetime.ts). A first grant
+   * leaves it out and the family starts now.
+   */
+  family?: { startedAt: Date; endsAt: Date };
 }
 
 /** The id_token's input: identity claims resolved before signing (telegram-claim.ts). */
@@ -142,7 +150,8 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     refuseUnverifiedToken(this.settings, asked.user);
     // Operator power needs a recent passkey: an operator's grant without one
     // is issued as an ordinary user's, here, for every claim below.
-    const operator = operatorGrant(this.settings, asked.user, asked.authnContext);
+    const grantContext = await operatorGrantContext(this.prisma, asked);
+    const operator = operatorGrant(this.settings, asked.user, grantContext);
     asked = { ...asked, user: operator.user };
     const sctx = signingContext(this.configService, this.settings, operator);
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
@@ -330,8 +339,8 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     const authnContext = input.authnContext ?? {};
     const tokenLookup = hashRefreshToken(issued.refreshToken, this.getRefreshTokenSecret());
 
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+    // Seven days, never past the end of the family (refresh-lifetime.ts).
+    const { expiresAt, familyStartedAt } = refreshTokenLife(input.family);
 
     // Tenant scope is stamped on the refresh token at issue-time so
     // admin reads can filter by companyId without joining oauth_clients
@@ -360,6 +369,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
         ? (input.authorizationDetails as unknown as Prisma.InputJsonValue)
         : Prisma.JsonNull,
       expiresAt,
+      familyStartedAt,
       revoked: false,
       rotatedFrom: rotatedFrom ?? null,
     };
@@ -380,7 +390,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
   async refreshAccessToken(
     refreshTokenValue: string,
     clientId: string,
-    client?: RefreshBoundClient,
+    client?: RefreshBoundClient & LifetimeClient,
   ): Promise<IssuedTokens> {
     return this.refreshGrant.refresh(refreshTokenValue, clientId, client);
   }

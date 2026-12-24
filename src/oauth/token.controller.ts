@@ -14,7 +14,6 @@ import { ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { Request } from "express";
 import { OAuthClient } from "@prisma/client";
-import { IdempotencyInterceptor } from "../common/idempotency.interceptor";
 import { TokenEndpointThrottlerGuard } from "./token-throttler.guard";
 import { OAuthClientRegistryService } from "./oauth-client-registry.service";
 import { ClientAuthService } from "./client-auth.service";
@@ -62,9 +61,10 @@ export class TokenController {
   // RFC 6749 §5.1. A 201 makes strict clients discard the rotated token pair.
   @HttpCode(HttpStatus.OK)
   @UseGuards(TokenEndpointThrottlerGuard, DemoGrantThrottlerGuard)
-  // tokenErrors first, so it is outermost: every error leaves in RFC 6749
-  // §5.2 shape, including one the idempotency layer raises.
-  @UseInterceptors(tokenErrors, IdempotencyInterceptor)
+  // Every error leaves in RFC 6749 §5.2 shape. No Idempotency-Key replay
+  // here: a stored token response answered before the client was
+  // authenticated; a retried refresh is covered by REFRESH_REUSE_GRACE.
+  @UseInterceptors(tokenErrors)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async token(@Body() body: TokenRequestBody, @Req() req: Request) {
     const grantType = body.grant_type;

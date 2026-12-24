@@ -1,3 +1,7 @@
+import { DcrPolicyService } from '../dcr-policy.service';
+import { RedisService } from '../../common/redis.service';
+import { SettingsService } from '../../common/settings/settings.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -6,10 +10,15 @@ import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RegisterClientDto } from '../dto/register-client.dto';
 
+const req = { ip: '203.0.113.7', headers: {}, socket: {} } as never;
+let registeredToday = 0;
+let fromThisAddress = 0;
+const settings: Record<string, string> = {};
+
 describe('OAuthRegisterController', () => {
   let controller: OAuthRegisterController;
   let registry: OAuthClientRegistryService;
-  let mockPrisma: { oAuthClient: { create: jest.Mock } };
+  let mockPrisma: { oAuthClient: { create: jest.Mock; findMany: jest.Mock; count: jest.Mock } };
 
   beforeEach(async () => {
     mockPrisma = {
@@ -19,16 +28,78 @@ describe('OAuthRegisterController', () => {
         create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
           Promise.resolve({ id: 'uuid-new', ...data }),
         ),
+        // The deployment's own applications, and today's registrations.
+        findMany: jest.fn().mockResolvedValue([{ clientId: 'inite-shop', name: 'Shop Manager' }]),
+        count: jest.fn(async () => registeredToday),
       },
     };
+    registeredToday = 0;
+    fromThisAddress = 0;
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [OAuthRegisterController],
-      providers: [OAuthClientRegistryService, { provide: PrismaService, useValue: mockPrisma }],
+      providers: [
+        OAuthClientRegistryService,
+        DcrPolicyService,
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: RedisService, useValue: { incrWithTtl: jest.fn(async () => ++fromThisAddress) } },
+        { provide: SettingsService, useValue: fakeSettings(settings) },
+      ],
     }).compile();
 
     controller = module.get<OAuthRegisterController>(OAuthRegisterController);
     registry = module.get<OAuthClientRegistryService>(OAuthClientRegistryService);
+  });
+
+  // open registration stays open, within limits.
+  describe('what open registration is held to', () => {
+    const dto = (client_name: string): RegisterClientDto => ({
+      client_name,
+      redirect_uris: ['https://app.example.com/callback'],
+    });
+
+    it.each([
+      'INITE Billing',
+      'inite-billing',
+      'IniteBilling',
+      'Billing',
+      'Atlas',
+      'Second Brain',
+      'Auth',
+      'Shop Manager',
+      'shopmanager assistant',
+      'inite-shop',
+      '\uFF29\uFF2E\uFF29\uFF34\uFF25 Billing',
+      'IN\u0406TE',
+    ])('refuses a name that reads as one of the deployment’s own: %s', async (name) => {
+      await expect(controller.register(dto(name), req)).rejects.toMatchObject({
+        response: { error: 'invalid_client_metadata' },
+      });
+      expect(mockPrisma.oAuthClient.create).not.toHaveBeenCalled();
+    });
+
+    it.each(['My MCP App', 'Claude', 'Authy Notes', 'Brainstorm Board'])(
+      'takes an ordinary name: %s',
+      async (name) => {
+        await expect(controller.register(dto(name), req)).resolves.toMatchObject({ client_name: name });
+      },
+    );
+
+    it('refuses the registration past the per-address daily cap', async () => {
+      settings.DCR_DAILY_CAP_PER_ADDRESS = '2';
+      await controller.register(dto('One'), req);
+      await controller.register(dto('Two'), req);
+      await expect(controller.register(dto('Three'), req)).rejects.toMatchObject({ status: 429 });
+      delete settings.DCR_DAILY_CAP_PER_ADDRESS;
+    });
+
+    it('refuses the registration past the overall daily cap, whatever the address', async () => {
+      settings.DCR_DAILY_CAP = '5';
+      registeredToday = 5;
+      await expect(controller.register(dto('One'), req)).rejects.toMatchObject({ status: 429 });
+      expect(mockPrisma.oAuthClient.create).not.toHaveBeenCalled();
+      delete settings.DCR_DAILY_CAP;
+    });
   });
 
   it('confidential DCR returns client_id + client_secret and persists sanitized grants', async () => {
@@ -39,7 +110,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'client_secret_post',
     };
 
-    const res = await controller.register(dto);
+    const res = await controller.register(dto, req);
 
     expect(res.client_id).toMatch(/^dcr_[0-9a-f]{32}$/);
     expect(typeof res.client_secret).toBe('string');
@@ -60,7 +131,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'none',
     };
 
-    const res = await controller.register(dto);
+    const res = await controller.register(dto, req);
 
     expect('client_secret' in res).toBe(false);
     expect(res.token_endpoint_auth_method).toBe('none');
@@ -92,7 +163,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'client_secret_post',
     };
 
-    await expect(controller.register(dto)).rejects.toThrow(reason);
+    await expect(controller.register(dto, req)).rejects.toThrow(reason);
     expect(mockPrisma.oAuthClient.create).not.toHaveBeenCalled();
   });
 
@@ -105,7 +176,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'client_secret_post',
     };
 
-    await controller.register(dto);
+    await controller.register(dto, req);
 
     const persisted = mockPrisma.oAuthClient.create.mock.calls[0][0].data;
     expect(persisted.allowedGrants).toEqual(['authorization_code']);
@@ -117,7 +188,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'client_secret_post',
     };
 
-    await expect(controller.register(dto)).rejects.toThrow(BadRequestException);
+    await expect(controller.register(dto, req)).rejects.toThrow(BadRequestException);
     expect(mockPrisma.oAuthClient.create).not.toHaveBeenCalled();
   });
 
@@ -141,7 +212,7 @@ describe('OAuthRegisterController', () => {
       token_endpoint_auth_method: 'client_secret_post',
     };
 
-    const res = await controller.register(dto);
+    const res = await controller.register(dto, req);
     expect(res.scope).toBe('openid email brain:write');
   });
 });
@@ -164,6 +235,8 @@ describe('POST /oauth/register over HTTP (RFC 7591)', () => {
       providers: [
         OAuthClientRegistryService,
         { provide: PrismaService, useValue: { oAuthClient: { create } } },
+        // Name and cap checks have their own tests above.
+        { provide: DcrPolicyService, useValue: { beforeRegister: jest.fn() } },
       ],
     }).compile();
     app = module.createNestApplication();

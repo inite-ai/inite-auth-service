@@ -43,7 +43,7 @@ function issuer(memberships: unknown[], env: Record<string, string> = { RBAC_TOK
     get: (k: string, d?: string) => (k === 'REFRESH_TOKEN_HMAC_SECRET' ? 'test-secret' : (d ?? '')),
   } as unknown as ConfigService;
   const prisma = {
-    oAuthClient: { findUnique: jest.fn().mockResolvedValue({ companyId: 'co_acme' }) },
+    oAuthClient: { findUnique: jest.fn().mockResolvedValue({ clientId: 'brain-app', companyId: 'co_acme', operatorClaims: true }) },
     refreshToken: {
       create: jest.fn().mockImplementation(({ data }: { data: { scope: string } }) => (stored.push(data), data)),
     },
@@ -166,7 +166,11 @@ describe('token exchange keeps the per-person rule and the platform_role claim',
     customClaims: null,
   } as unknown as OAuthClient;
   const subjectToken = (claims: Record<string, unknown>) =>
-    jwt.sign({ sub: 'did:key:zU1', org: 'co_acme', org_id: 'org-acme', roles: ['user'], ...claims });
+    jwt.sign(
+      // A person's access token issued to the exchanging client (exchange-subject.ts).
+      { sub: 'did:key:zU1', userId: 'u1', client_id: 'bff', org: 'co_acme', org_id: 'org-acme', roles: ['user'], ...claims },
+      { expiresIn: 600 },
+    );
   const exchange = async (claims: Record<string, unknown>, requestedScope?: string) => {
     const out = await service.exchangeToken({
       client: bff,

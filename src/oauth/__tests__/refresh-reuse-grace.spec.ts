@@ -1,3 +1,4 @@
+import { requestContext } from '../../common/request-context';
 import { BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -54,10 +55,15 @@ describe('refresh reuse grace (issue #287)', () => {
   };
   beforeEach(() => build());
 
+  // One device: the address and user agent every call below comes from,
+  // unless a test says otherwise (refresh-lifetime.ts, replayFromSameDevice).
+  const DEVICE = { requestId: 'r', ip: '198.51.100.7', userAgent: 'cli/1.0' };
+  const from = <T>(device: typeof DEVICE, fn: () => Promise<T>) => requestContext.run(device, fn);
   const signIn = async () =>
-    (await issuer.generateTokens({ user, clientId: 'cli', scope: 'openid' })).refreshToken;
+    (await from(DEVICE, () => issuer.generateTokens({ user, clientId: 'cli', scope: 'openid' })))
+      .refreshToken;
   const refresh = (token: string, clientId = 'cli', client?: RefreshBoundClient) =>
-    issuer.refreshAccessToken(token, clientId, client);
+    from(DEVICE, () => issuer.refreshAccessToken(token, clientId, client));
   const live = () => store.rows.filter((r) => !r.revoked);
   const events = () => audit.record.mock.calls.map(([e]) => (e as { event: string }).event);
 
@@ -83,6 +89,33 @@ describe('refresh reuse grace (issue #287)', () => {
     }
     await expect(refresh(token)).resolves.toBeDefined();
     expect(events()).not.toContain('token.failed.refresh_reuse');
+  });
+
+  // A public client has not authenticated: "the same client" is whoever
+  // holds the old token, so the pair goes back only to where the rotation
+  // came from.
+  it.each([
+    ['another address', { ...DEVICE, ip: '203.0.113.99' }],
+    ['another user agent', { ...DEVICE, userAgent: 'curl/8' }],
+  ])('a public client’s replay within grace from %s is theft: family revoked', async (_w, elsewhere) => {
+    const a = await signIn();
+    const won = await refresh(a);
+    await expect(from(elsewhere, () => issuer.refreshAccessToken(a, 'cli'))).rejects.toMatchObject({
+      response: { error: 'invalid_grant' },
+    });
+    expect(live()).toHaveLength(0);
+    expect(events()).toContain('token.failed.refresh_reuse');
+    await expect(refresh(won.refreshToken)).rejects.toBeDefined();
+  });
+
+  it('a confidential client’s replay within grace is honoured from any address', async () => {
+    const confidential = { clientId: 'cli', isPublic: false, allowedScopes: ['openid'] } as never;
+    const a = await signIn();
+    const won = await refresh(a);
+    const replay = await from({ ...DEVICE, ip: '203.0.113.99' }, () =>
+      issuer.refreshAccessToken(a, 'cli', confidential),
+    );
+    expect(replay.refreshToken).toBe(won.refreshToken);
   });
 
   it('a sequential replay within grace gets the same pair and revokes nothing', async () => {

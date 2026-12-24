@@ -86,7 +86,12 @@ function ConsentContent() {
    */
   const follow = (answer: ConsentAnswer, params: OAuthParams): boolean => {
     if (answer.kind === 'redirect') navigateToClient(answer.redirectTo)
-    else if (answer.kind === 'login') router.push(buildLoginUrl(params))
+    else if (answer.kind === 'login') {
+      // The stored token is not this browser session's: drop it, so the next
+      // one comes from the session and the two cannot disagree again.
+      authStorage.clear()
+      router.push(buildLoginUrl(params))
+    }
     // A stronger sign-in is needed first (a wallet grant asks for a passkey):
     // /authorize runs the step-up and comes back here.
     else if (answer.kind === 'step-up') window.location.href = buildAuthorizeUrl(params)

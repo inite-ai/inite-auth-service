@@ -15,8 +15,8 @@ const createMDX = require('@next/mdx')
  * - `Referrer-Policy: same-origin`: the OAuth parameters in these pages'
  *   URLs are not sent on to a client's logo, policy or terms host.
  *
- * Kept in this file, not a module beside it: the production image copies
- * next.config.js alone. Held by test/frontend-security-headers.spec.ts.
+ * Kept in this file, not a module beside it: the build reads next.config.js
+ * alone. Held by test/frontend-security-headers.spec.ts.
  */
 function contentSecurityPolicy({ dev }) {
   const directives = [
@@ -57,6 +57,9 @@ function securityHeaderRules(dev = process.env.NODE_ENV === 'development') {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The production image runs .next/standalone/server.js: the server and only
+  // the node_modules files it loads, traced at build (frontend/Dockerfile).
+  output: 'standalone',
   // Treat .mdx files as page sources so app/docs/<slug>/page.mdx works
   // without an extra wrapper component per page.
   pageExtensions: ['ts', 'tsx', 'mdx'],

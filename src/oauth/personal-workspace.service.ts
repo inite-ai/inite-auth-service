@@ -8,6 +8,7 @@ import {
   personalWorkspaceSlug,
   requestsProvisioningVertical,
 } from './personal-workspace';
+import { asksForOrganisation } from './scope-entitlement';
 
 /**
  * Give a user with no organisation one, on first contact with a vertical
@@ -26,6 +27,13 @@ import {
  * client in PERSONAL_WORKSPACE_CLIENTS. One IdP serves several products;
  * the others keep the old behaviour exactly.
  */
+/** Who is signing in, through which client, asking for what. */
+export interface WorkspaceRequest {
+  user: { id: string };
+  scope?: string;
+  clientId?: string;
+}
+
 @Injectable()
 export class PersonalWorkspaceService {
   private readonly logger = new Logger(PersonalWorkspaceService.name);
@@ -52,6 +60,31 @@ export class PersonalWorkspaceService {
   }
 
   /**
+   * Whether this request ends in a personal workspace for an account that
+   * has no organisation. Reads only; provisionFor is the one that writes.
+   * Two kinds of request ask for one: a provisioning vertical's (a brain
+   * scope, a listed client) and, while product scopes need an organisation
+   * (scope-entitlement.ts), any request for a product scope — otherwise a
+   * customer with a verified address would lose the scope for want of an
+   * organisation nobody can give them.
+   */
+  async applies(request: WorkspaceRequest): Promise<boolean> {
+    if (!this.settings.flag('PERSONAL_WORKSPACE_PROVISIONING_ENABLED')) return false;
+    const clients = parseClientList(
+      this.settings.value('PERSONAL_WORKSPACE_CLIENTS', DEFAULT_PERSONAL_WORKSPACE_CLIENTS),
+    );
+    const asked =
+      requestsProvisioningVertical(request.scope, request.clientId, clients) ||
+      asksForOrganisation(this.settings, request.scope);
+    if (!asked) return false;
+    // A workspace is a tenant in the products behind it, with whatever they
+    // meter. It goes to an account that has proven a contact address, not to
+    // one that only exists: PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL.
+    if (!this.settings.flag('PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL')) return true;
+    return this.hasProvenContact(request.user.id);
+  }
+
+  /**
    * The workspace for this user, creating it (and an owner membership)
    * when the flag and the requested scopes both call for it. Returns null
    * when provisioning does not apply or could not complete — never
@@ -63,26 +96,9 @@ export class PersonalWorkspaceService {
    * a race loses to the unique index and re-reads instead of forking the
    * tenant.
    */
-  async provisionFor(request: {
-    user: { id: string };
-    scope?: string;
-    clientId?: string;
-  }): Promise<{ id: string; companyId: string; slug: string } | null> {
+  async provisionFor(request: WorkspaceRequest): Promise<{ id: string; companyId: string; slug: string } | null> {
     const userId = request.user.id;
-    if (!this.settings.flag('PERSONAL_WORKSPACE_PROVISIONING_ENABLED')) return null;
-    const clients = parseClientList(
-      this.settings.value('PERSONAL_WORKSPACE_CLIENTS', DEFAULT_PERSONAL_WORKSPACE_CLIENTS),
-    );
-    if (!requestsProvisioningVertical(request.scope, request.clientId, clients)) return null;
-    // A workspace is a tenant in the products behind it, with whatever they
-    // meter. It goes to an account that has proven a contact address, not to
-    // one that only exists: PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL.
-    if (
-      this.settings.flag('PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL') &&
-      !(await this.hasProvenContact(userId))
-    ) {
-      return null;
-    }
+    if (!(await this.applies(request))) return null;
 
     const companyId = personalWorkspaceCompanyId(userId);
     try {

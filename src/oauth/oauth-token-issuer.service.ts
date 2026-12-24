@@ -18,7 +18,7 @@ import { platformRoleClaim } from './platform-role-claim';
 import { operatorGrant } from './operator-grant';
 import { operatorGrantContext } from './operator-client-lookup';
 import { signingContext, type SigningContext } from './signing-context';
-import { userScope } from './admin-scopes';
+import { grantedScope } from './granted-scope';
 import { issuedRoles } from './issued-roles';
 import { type RefreshBoundClient } from './refresh-bounds';
 import { isDemoOrganization } from '../organizations/demo-tenant';
@@ -100,7 +100,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // Optional for the same reason: without it no token carries an agent.
     @Optional() private readonly agents?: AgentsService,
     // Optional: without it the refresh-reuse paths are logged, not audited.
-    @Optional() audit?: OAuthAuditService,
+    @Optional() private readonly audit?: OAuthAuditService,
     // Optional: without it (or without FIELD_ENCRYPTION_KEY) no rotation's
     // pair is kept, so the refresh reuse grace is off.
     @Optional() private readonly fieldCrypto?: FieldCrypto,
@@ -161,7 +161,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // token names, or a platform operator, keeps them (admin-scopes.ts).
     // Every user grant and every rotation passes here, so the access token,
     // the response's `scope` and the stored refresh token all say the same.
-    const input = { ...asked, scope: userScope(asked.scope, { user: asked.user, orgRole: orgCtx.orgRole }) };
+    const input = { ...asked, scope: grantedScope({ settings: this.settings, audit: this.audit }, asked, orgCtx) };
 
     const accessToken = this.buildAccessToken(input, sctx, orgCtx);
     // id_token only: the access token goes to resource servers, which never need it.

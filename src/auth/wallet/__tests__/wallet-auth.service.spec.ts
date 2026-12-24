@@ -57,7 +57,7 @@ describe('WalletAuthService', () => {
         EvmSignatureService,
         {
           provide: SettingsService,
-          useValue: { value: (key: string) => settings[key] ?? '' },
+          useValue: { value: (key: string) => settings[key] ?? '', flag: () => true },
         },
       ],
     }).compile();
@@ -205,7 +205,7 @@ describe('WalletAuthService with a contract wallet', () => {
       redis as never,
       { createIdentity: async () => ({ id: 'u1' }) } as never,
       signatures as never,
-      { value: () => '' } as never,
+      { value: () => '', flag: () => true } as never,
     );
     const contract = '0x' + 'C0'.repeat(20);
 

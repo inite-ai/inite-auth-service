@@ -71,10 +71,57 @@ of it is an env var.
 - **Per-network limits.** On top of the per-address and per-account limits,
   one network (IPv4 /24, IPv6 /64) may create `SIGNUP_SUBNET_LIMIT` accounts
   per `SIGNUP_SUBNET_WINDOW` (default 10 per 1h, counted when the account is
-  created, all e-mail methods together) and make `LOGIN_SUBNET_LIMIT`
+  created, every self-service door together: password, e-mail code, sign-in
+  link, wallet, Telegram, sign-in provider) and make `LOGIN_SUBNET_LIMIT`
   password sign-in attempts per `LOGIN_SUBNET_WINDOW` (default 100 per 10m).
   `0` turns a limit off. A block is a 429 and an
   `auth.flood.subnet_blocked.<signup|login>` audit row.
+- **One ceiling for everyone.** `SIGNUP_GLOBAL_HOURLY_LIMIT` (default 60,
+  `0` = off) is how many accounts those doors may create in one hour
+  together, whatever network each request comes from. Past it a new account
+  is answered 429 (`signup_rate_limited`) with an
+  `auth.flood.signup_ceiling` audit row; existing accounts sign in as
+  before. Accounts a tenant vouches for (SCIM, SAML) are not counted.
+- **Doors that create an account from a sign-in.** A wallet, a Telegram user
+  or a provider identity nobody has linked gets a new account on first
+  sign-in. Each door has a switch, on by default: `WALLET_SIGNUP_ENABLED`,
+  `TELEGRAM_SIGNUP_ENABLED`, `FEDERATION_SIGNUP_ENABLED`. Off, the unknown
+  caller gets a 403 (`signup_disabled`) and nothing is written; an account
+  that exists signs in as before.
+- **One log line per account.** Every creation logs
+  `account.created {"door","userId","clientId","contactProven"}`: which door
+  (`password`, `email-code`, `magic-link`, `wallet`, `telegram`,
+  `federation`, `saml`, `scim`), for which client if known, and whether the
+  account starts with a proven or vouched-for contact. No address is in it.
+
+## Product scopes need an organisation
+
+A client's `allowedScopes` says what the client may ask for, not who is
+asking. A product reads the `org` claim as the tenant it works in, so a
+person's token carries a product scope (`brain:*`, `fund:*`, a product's
+`:read`/`:write`, …) only when it also names an organisation: an active
+membership, a personal workspace included (`src/oauth/scope-entitlement.ts`).
+
+- Without an organisation the product scopes are left out and the sign-in
+  still completes (RFC 6749 §3.3; the response's `scope` says what was
+  granted). The access token, the response and the stored refresh token
+  agree, so a refresh does not bring a scope back; nor does a token exchange,
+  and the consent record keeps only what could be granted. Each omission is a
+  `token.scopes_withheld.no_organisation` audit row and log line.
+- Not affected: the scopes in `SCOPES_WITHOUT_ORGANISATION` (default: the
+  OIDC baseline, `telegram`, `wallet:pay`, `billing:account` — they name the
+  person or open the person's own account), and machine tokens
+  (client_credentials), which have no person.
+- A customer is not left without one: while
+  `PERSONAL_WORKSPACE_PROVISIONING_ENABLED` is on, a request for any product
+  scope gives an account with a verified e-mail
+  (`PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL`) its personal workspace
+  first, and the scopes with it. An account with no proven contact gets the
+  sign-in and the identity scopes only, until it verifies an address and
+  signs in again.
+- `PRODUCT_SCOPES_REQUIRE_ORGANISATION` (Admin → Settings → Tokens, on by
+  default) turns the rule off. It applies while `RBAC_TOKEN_CLAIMS_ENABLED`
+  is on; with that off no token names an organisation and the rule is idle.
 
 ## Admin-level scopes
 

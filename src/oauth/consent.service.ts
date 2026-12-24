@@ -6,6 +6,8 @@ import { refuseDemoPersona } from '../auth/demo-boundary';
 import { refuseUnverifiedEmail } from '../auth/verified-email';
 import { SettingsService } from '../common/settings/settings.service';
 import { refuseDisabledAccount } from '../account/account-state';
+import { PersonalWorkspaceService } from './personal-workspace.service';
+import { asksForOrganisation, entitledScope } from './scope-entitlement';
 
 /** Dynamically registered clients: third parties by construction. */
 const DCR_PREFIX = 'dcr_';
@@ -41,6 +43,7 @@ export class ConsentService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly workspaces?: PersonalWorkspaceService,
   ) {}
 
   static isFirstParty(client: { clientId: string; firstParty?: boolean | null }): boolean {
@@ -89,7 +92,9 @@ export class ConsentService {
     await refuseDisabledAccount(this.prisma, userId);
     // Nor does a password account with an unverified address (verified-email.ts).
     await refuseUnverifiedEmail(this.prisma, this.settings, userId);
-    const scopes = ConsentService.scopesOf(scope);
+    // Only what a token for this person can carry is remembered as approved
+    // (scope-entitlement.ts): the record never says more than was granted.
+    const scopes = ConsentService.scopesOf(await this.grantable(userId, clientId, scope));
     const existing = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId, clientId } },
       select: { scopes: true },
@@ -100,6 +105,16 @@ export class ConsentService {
       create: { userId, clientId, scopes: merged },
       update: { scopes: merged },
     });
+  }
+
+  /** The approved scope without what needs an organisation the person's token will not name. */
+  private async grantable(userId: string, clientId: string, scope: string): Promise<string> {
+    if (!this.settings || !asksForOrganisation(this.settings, scope)) return scope;
+    const memberships = await this.prisma.membership.count({ where: { userId, status: 'active' } });
+    const named =
+      memberships > 0 ||
+      (await this.workspaces?.applies({ user: { id: userId }, scope, clientId })) === true;
+    return entitledScope(this.settings, scope, named).scope;
   }
 
   /** The applications a person has let in, newest first. */

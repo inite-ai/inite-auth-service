@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { IdentityService } from '../../identity/identity.service';
 import { assertAccountActive } from '../../account/account-state';
 import { resolveAdminScope } from '../../admin/admin-scope';
+import { logAccountCreated } from '../../common/signup/account-created';
 import type { NormalizedProfile } from '../federation/contracts/normalized-profile';
 
 /**
@@ -60,6 +61,7 @@ export class SamlAccountService {
       profile.email ?? undefined,
       profile.displayName ?? undefined,
     );
+    logAccountCreated({ door: 'saml', userId: user.id, contactProven: Boolean(profile.email) });
     await this.prisma.membership.create({
       data: { userId: user.id, organizationId: org.id, role: 'member', status: 'active' },
     });

@@ -34,13 +34,57 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
       'list and over the extra blocked domains. Subdomains match.',
   },
   {
+    key: 'WALLET_SIGNUP_ENABLED',
+    type: 'flag',
+    group: 'Sign-up protection',
+    label: 'New accounts by wallet sign-in',
+    description:
+      'A wallet nobody has linked gets a new account when it signs in. Off = such a wallet is ' +
+      'refused and no account is created; a wallet already linked to an account signs in as before.',
+    default: 'true',
+  },
+  {
+    key: 'TELEGRAM_SIGNUP_ENABLED',
+    type: 'flag',
+    group: 'Sign-up protection',
+    label: 'New accounts by Telegram sign-in',
+    description:
+      'A Telegram user nobody has linked gets a new account when they sign in. Off = they are ' +
+      'refused and no account is created; a linked Telegram user signs in as before.',
+    default: 'true',
+  },
+  {
+    key: 'FEDERATION_SIGNUP_ENABLED',
+    type: 'flag',
+    group: 'Sign-up protection',
+    label: 'New accounts by a sign-in provider',
+    description:
+      'A first sign-in through a provider (Google, GitHub, …) creates an account when none matches. ' +
+      'Off = it is refused and no account is created; linked identities and accounts matched on a ' +
+      'verified address sign in as before.',
+    default: 'true',
+  },
+  {
+    key: 'SIGNUP_GLOBAL_HOURLY_LIMIT',
+    type: 'text',
+    group: 'Sign-up protection',
+    label: 'New accounts per hour, overall',
+    description:
+      'How many accounts may be created in one hour by everyone together, through every self-service ' +
+      'door (password, e-mail code, sign-in link, wallet, Telegram, sign-in provider). Past it a new ' +
+      'account is answered 429 until the hour ends; existing accounts sign in as before. ' +
+      'A whole number; 0 turns the limit off.',
+    default: '60',
+  },
+  {
     key: 'SIGNUP_SUBNET_LIMIT',
     type: 'text',
     group: 'Sign-up protection',
     label: 'New accounts per network',
     description:
       'How many accounts may be created from one network (IPv4 /24, IPv6 /64) inside ' +
-      'SIGNUP_SUBNET_WINDOW, by password, e-mail code or sign-in link together. ' +
+      'SIGNUP_SUBNET_WINDOW, by every self-service door together (password, e-mail code, ' +
+      'sign-in link, wallet, Telegram, sign-in provider). ' +
       'A whole number; 0 turns the limit off.',
     default: '10',
   },

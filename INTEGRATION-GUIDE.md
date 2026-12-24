@@ -770,6 +770,28 @@ POST /v1/oauth/register
   did:web (its DID document lists no keys), and INITE billing keeps its wallet
   key for it, so paying is one call.
 
+## Security events (Shared Signals)
+
+A resource server that keeps anything of its own for a person (a local copy,
+API keys it issued) learns that the account ended from a Shared Signals
+stream (`/v1/ssf/streams`, poll per RFC 8936 or push per RFC 8935). Each
+event is a signed SET (`typ: secevent+jwt`, same JWKS and issuer as access
+tokens); the person is `sub_id.sub`, the DID that is `sub` in their tokens,
+and the event is the key of `events`:
+
+| Event (`https://schemas.openid.net/secevent/...`) | Sent when |
+| --- | --- |
+| `risc/event-type/account-disabled` | an operator disables the account (`reason: admin_disable`), or SCIM deactivates a membership (`reason: scim_deprovision`, that tenant's streams) |
+| `risc/event-type/account-enabled` | an operator enables it again (`reason: admin_enable`) |
+| `risc/event-type/account-purged` | the account is deleted, by the person or by an operator |
+| `caep/event-type/session-revoked`, `caep/event-type/token-claims-change` | a session or a refresh-token family is revoked |
+
+An operator's disable, enable and delete belong to no single tenant: they go
+to streams created without a `companyId`. A stream receives the event types
+it was created with; `account-enabled` is in the default set of streams
+created from this version on. The operator's free-text reason is never in
+the event.
+
 ## Troubleshooting
 
 ### CORS errors

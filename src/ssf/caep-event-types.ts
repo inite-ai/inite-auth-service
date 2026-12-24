@@ -7,6 +7,9 @@ export const CAEP_EVENTS = {
   credentialChange: 'https://schemas.openid.net/secevent/caep/event-type/credential-change',
   tokenClaimsChange: 'https://schemas.openid.net/secevent/caep/event-type/token-claims-change',
   accountDisabled: 'https://schemas.openid.net/secevent/risc/event-type/account-disabled',
+  // An operator gave the account back. A receiver that only ends access
+  // (a deny-list, revoked keys) has nothing to undo and may ignore it.
+  accountEnabled: 'https://schemas.openid.net/secevent/risc/event-type/account-enabled',
   // The account and its data are gone for good. Receivers that keep a local
   // shadow of the user (e.g. inite.studio) delete it on this.
   accountPurged: 'https://schemas.openid.net/secevent/risc/event-type/account-purged',

@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { ConfigService } from '@nestjs/config';
 import { User, Wallet, Passkey } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { DidService, DidDocument, VerifiableCredential } from './did.service';
+import { DidService, DidDocument } from './did.service';
 
 @Injectable()
 export class IdentityService {
@@ -126,28 +126,6 @@ export class IdentityService {
   async getDidDocument(userId: string): Promise<DidDocument> {
     const user = await this.getIdentityById(userId);
     return await this.didService.resolveDidDocument(user.did);
-  }
-
-  /**
-   * Issue a Verifiable Credential to user
-   */
-  async issueCredential(
-    userId: string,
-    credentialType: string,
-    claims: Record<string, unknown>,
-  ): Promise<VerifiableCredential> {
-    const user = await this.getIdentityById(userId);
-
-    const issuerDid = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK';
-    const issuerPrivateKey = process.env.ISSUER_PRIVATE_KEY || '';
-
-    return await this.didService.issueVerifiableCredential({
-      issuerDid,
-      issuerPrivateKey,
-      subjectDid: user.did,
-      claims,
-      credentialType,
-    });
   }
 
   /**

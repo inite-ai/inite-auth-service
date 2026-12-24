@@ -40,3 +40,31 @@ Sessions are not indexed by account, so ending them is a moment in time: a
 session authenticated before the account's cutoff is destroyed the next time
 it is presented. The cutoff is also set when a password is reset and when an
 e-mail change completes — both sign the account out everywhere.
+
+## The first proof of an address
+
+Anybody can register an address with a password before its owner ever shows
+up. The first time the address is proven by whoever reads its mailbox — an
+e-mail code, a sign-in link, a password reset, or a federated provider that
+asserts it as verified — everything put on the account before that proof is
+removed: the password, passkeys, wallets, linked identities, two-factor
+setup, API keys, agents, refresh tokens and browser sessions. The event is
+written to the audit log as `account.email_first_proof`.
+
+An account's own "verify your e-mail" link does not trigger this: it is
+mailed to the same address and completes the registration that asked for it.
+
+## Sign-in links
+
+`POST /v1/auth/email/verify { "token": "…" }` uses a link. The page the mail
+opens asks for one click and makes that request; fetching the link uses
+nothing. A link is stored as a hash, works once, and resumes an OAuth
+authorization only in the browser that asked for it.
+
+## SAML connections
+
+A connection belongs to one tenant. It signs in and links only active
+members of that tenant's organisation, never an account with an admin scope,
+and an address it names for the first time opens an account that is a member
+of the organisation with its e-mail not marked verified. Creating and
+deleting a connection is for platform operators.

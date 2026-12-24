@@ -5,7 +5,13 @@ import { RedisService } from '../common/redis.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { cutSessions } from '../auth/session/session-cutoff';
-import { BANNED_HASH_PREFIX, hasBanMarker, isAccountDisabled, isAdministrativeLock } from './account-state';
+import {
+  BANNED_HASH_PREFIX,
+  hasBanMarker,
+  isAccountDisabled,
+  isAdministrativeLock,
+} from './account-state';
+import { setAccountMetadataKey } from '../identity/user-metadata';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -53,7 +59,10 @@ export class AccountStateService {
       where: { userId, revoked: false },
       data: { revoked: true, revokedAt: now },
     });
-    await this.prisma.refreshToken.updateMany({ where: keptPairsIn({ userId }), data: ERASED_REPLAY });
+    await this.prisma.refreshToken.updateMany({
+      where: keptPairsIn({ userId }),
+      data: ERASED_REPLAY,
+    });
     await this.prisma.magicLink.deleteMany({ where: { userId } });
     await cutSessions(this.redis, userId, now.getTime());
     return { refreshTokensRevoked: revoked.count };
@@ -69,12 +78,73 @@ export class AccountStateService {
     return ended;
   }
 
+  /**
+   * The first proof of an address by whoever reads its mailbox (a code, a
+   * sign-in link, a reset, a provider that vouches for it).
+   *
+   * An account can exist before that: anybody may register an address with
+   * a password. Whatever was put on the account before the proof was put
+   * there by someone who had not proven the address, so it does not survive
+   * it: password, passkeys, wallets, linked identities, two-factor, API
+   * keys, agents, refresh tokens and sessions are removed, and the prover
+   * starts from a clean account. Conditional on `emailVerified: false`, so
+   * of two proofs arriving together one does this and the other finds an
+   * ordinary verified account. Returns whether this call was the first proof.
+   */
+  async proveEmail(userId: string, by: { method: string; keepIdentityId?: string }): Promise<boolean> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, emailVerified: false },
+      data: {
+        emailVerified: true,
+        passwordHash: null,
+        twoFactorSecret: null,
+        twoFactorEnabled: false,
+        failedLoginCount: 0,
+        ...NO_MAILED_TOKENS,
+      },
+    });
+    if (count !== 1) return false;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
+    const [passkeys, wallets, identities, apiKeys] = await Promise.all([
+      this.prisma.passkey.deleteMany({ where: { userId } }),
+      this.prisma.wallet.deleteMany({ where: { userId } }),
+      this.prisma.oAuthIdentity.deleteMany({
+        where: { userId, ...(by.keepIdentityId ? { id: { not: by.keepIdentityId } } : {}) },
+      }),
+      this.prisma.apiKey.updateMany({
+        where: { userId, revoked: false },
+        data: { revoked: true, revokedAt: new Date() },
+      }),
+    ]);
+    await setAccountMetadataKey(this.prisma, userId, { key: 'backupCodes', value: [] });
+    const ended = await this.endAccess(userId);
+    await this.audit?.record({
+      event: 'account.email_first_proof',
+      sub: user?.did,
+      success: true,
+      metadata: {
+        userId,
+        method: by.method,
+        passkeysRemoved: passkeys.count,
+        walletsRemoved: wallets.count,
+        identitiesRemoved: identities.count,
+        apiKeysRevoked: apiKeys.count,
+        ...ended,
+      },
+    });
+    return true;
+  }
+
   async disable(userId: string, by: AccountActor = {}): Promise<{ disabledAt: string }> {
     const user = await this.load(userId);
     const disabledAt = user.disabledAt ?? new Date();
     await this.prisma.user.update({
       where: { id: userId },
-      data: { disabledAt, disabledReason: by.reason?.slice(0, 500) ?? user.disabledReason, ...NO_MAILED_TOKENS },
+      data: {
+        disabledAt,
+        disabledReason: by.reason?.slice(0, 500) ?? user.disabledReason,
+        ...NO_MAILED_TOKENS,
+      },
     });
     const ended = await this.endAccess(userId);
     await this.audit?.record({
@@ -135,6 +205,15 @@ export class AccountStateService {
     if (!user) throw new NotFoundException('User not found');
     return user;
   }
+}
+
+/**
+ * The service is injected as optional where unit fixtures build a sign-in
+ * service by hand; a path that needs it fails rather than skipping the step.
+ */
+export function requireAccountState(service: AccountStateService | undefined): AccountStateService {
+  if (!service) throw new Error('AccountStateService is required on this path');
+  return service;
 }
 
 export { BANNED_HASH_PREFIX };

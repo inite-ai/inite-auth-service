@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
@@ -7,6 +7,9 @@ import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramUser } from './contracts/telegram-user';
 import { TelegramBot } from './contracts/telegram-bot';
 import { TELEGRAM_PROVIDER, toProfile } from './telegram-auth.service';
+import { OAuthAuditService } from '../../audit/oauth-audit.service';
+import { resolveAdminScope } from '../../admin/admin-scope';
+import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../../account/account-state';
 
 /** A link ticket lives as long as a person needs to sign in on the web and confirm. */
 export const LINK_TICKET_TTL_SECONDS = 15 * 60;
@@ -57,6 +60,7 @@ export class TelegramLinkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Optional() private readonly audit?: OAuthAuditService,
   ) {
     this.logger.setContext('TelegramLinkService');
   }
@@ -177,7 +181,25 @@ export class TelegramLinkService {
     const counts = new Map<ImportOutcome, number>();
     for (const r of results) counts.set(r.outcome, (counts.get(r.outcome) ?? 0) + 1);
     this.logger.auth('Telegram links imported', { clientId, ...Object.fromEntries(counts) });
+    await this.audit?.record({
+      event: 'telegram.links_imported',
+      clientId,
+      success: true,
+      metadata: { rows: results.length, ...Object.fromEntries(counts) },
+    });
     return { results };
+  }
+
+  /**
+   * A product's word attaches a Telegram account to its own users, not to an
+   * account that administers anything here, nor to a disabled one.
+   */
+  private async importableUser(where: { did: string } | { id: string }): Promise<{ id: string } | null> {
+    const user = await this.prisma.user.findUnique({
+      where,
+      select: { id: true, metadata: true, ...ACCOUNT_STATE_SELECT },
+    });
+    return user && importable(user) ? { id: user.id } : null;
   }
 
   private async importOne(row: { user: string; telegram_id: string }): Promise<ImportOutcome> {
@@ -186,7 +208,7 @@ export class TelegramLinkService {
     if (!TELEGRAM_ID.test(telegramId)) return 'invalid';
     const where = ref.startsWith('did:') ? { did: ref } : UUID.test(ref) ? { id: ref } : null;
     if (!where) return 'invalid';
-    const user = await this.prisma.user.findUnique({ where, select: { id: true } });
+    const user = await this.importableUser(where);
     if (!user) return 'no_user';
 
     const existing = await this.prisma.oAuthIdentity.findUnique({
@@ -213,4 +235,9 @@ export class TelegramLinkService {
     }
     return 'created';
   }
+}
+
+function importable(user: Parameters<typeof isAccountDisabled>[0] & { metadata: unknown }): boolean {
+  const admin = resolveAdminScope({ metadata: user.metadata as Record<string, unknown> | null });
+  return !admin && !isAccountDisabled(user);
 }

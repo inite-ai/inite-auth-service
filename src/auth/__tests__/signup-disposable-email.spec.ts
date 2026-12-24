@@ -54,7 +54,7 @@ describe('no account is created on a disposable e-mail domain', () => {
   it('an existing account on such a domain still gets its sign-in link', async () => {
     const { service, magic, email } = authService({ id: 'u1', name: null });
     await service.sendMagicLink('someone@yopmail.com');
-    expect(magic.generateMagicLink).toHaveBeenCalledWith('someone@yopmail.com', 'login', undefined);
+    expect(magic.generateMagicLink).toHaveBeenCalledWith('someone@yopmail.com', 'login', { oauthParams: undefined, requester: undefined });
     expect(email.sendMagicLink).toHaveBeenCalled();
   });
 
@@ -69,6 +69,8 @@ describe('no account is created on a disposable e-mail domain', () => {
           oauthParams: null,
         })),
         update: jest.fn(),
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        findUnique: jest.fn(async () => ({ id: 'm1', email: 'someone@mailinator.com', userId: null, oauthParams: null })),
       },
       user: { findUnique: jest.fn(), update: jest.fn() },
     };
@@ -219,7 +221,10 @@ describe('every e-mail door counts a new account against the network', () => {
     });
     const user = { id: 'u1', emailVerified: true };
     const prisma = (userId: string | null) => ({
-      magicLink: { findFirst: jest.fn(async () => link(userId)), update: jest.fn() },
+      magicLink: {
+        updateMany: jest.fn(async () => ({ count: 1 })),
+        findUnique: jest.fn(async () => link(userId)),
+      },
       user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
     });
     const identity = { createIdentity: jest.fn(async () => user) };

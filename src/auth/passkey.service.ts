@@ -135,7 +135,8 @@ export class PasskeyService {
       // store could never be offered back.
       authenticatorSelection: {
         residentKey: 'required',
-        userVerification: 'preferred',
+        // Said up front, as at registration.
+      userVerification: 'required',
       },
     });
 
@@ -175,6 +176,8 @@ export class PasskeyService {
       expectedChallenge,
       expectedOrigin: this.origin,
       expectedRPID: this.rpID,
+      // Explicit, so the rule does not depend on a library default.
+      requireUserVerification: true,
     });
 
     if (!verification.verified || !verification.registrationInfo) {
@@ -218,7 +221,8 @@ export class PasskeyService {
   async generateAuthenticationOptions(): Promise<PublicKeyCredentialRequestOptionsJSON> {
     const options = await generateAuthenticationOptions({
       rpID: this.rpID,
-      userVerification: 'preferred',
+      // Said up front, as at registration.
+      userVerification: 'required',
     });
 
     // Authentication is pre-identification — there's no userId to key the
@@ -288,6 +292,7 @@ export class PasskeyService {
       expectedChallenge,
       expectedOrigin: this.origin,
       expectedRPID: this.rpID,
+      requireUserVerification: true,
       credential: {
         id: passkey.credentialId,
         publicKey: new Uint8Array(publicKeyBuffer),

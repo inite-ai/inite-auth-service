@@ -204,6 +204,8 @@ describe('the way to a verified address stays open', () => {
       {} as never,
       {} as never,
       { assertEmailAllowed: jest.fn(), countSignup: jest.fn() } as never,
+      undefined,
+      { endSessions: jest.fn(), proveEmail: jest.fn() } as never,
     );
     return { service, prisma };
   }

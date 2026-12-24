@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   Inject,
   BadRequestException,
   UnauthorizedException,
@@ -16,6 +17,7 @@ import { LoggerService } from '../../common/logger.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { assertAccountActive } from '../../account/account-state';
+import { AccountStateService, requireAccountState } from '../../account/account-state.service';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
@@ -48,6 +50,7 @@ export class OtpService {
     private readonly identityService: IdentityService,
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
     private readonly signupPolicy: SignupPolicyService,
+    @Optional() private readonly accountState?: AccountStateService,
   ) {
     this.logger.setContext('OtpService');
   }
@@ -114,12 +117,12 @@ export class OtpService {
       return;
     }
 
-    if (!phone) throw new BadRequestException('Phone number required for SMS');
-    await this.generateAndSend({
-      subject: `mfa:${userId}`,
-      channel: 'sms',
-      sendTo: phone,
-    });
+    // A number the caller types proves nothing about the account, and this
+    // server stores no verified number yet: the SMS step-up is refused
+    // rather than sent wherever the request says.
+    void phone;
+    if (!this.sms.enabled) throw new BadRequestException('SMS channel is not configured');
+    throw new BadRequestException('SMS step-up is unavailable: the account has no verified phone number');
   }
 
   /** Verify a step-up code for an authenticated user. */
@@ -260,11 +263,11 @@ export class OtpService {
       // A code mailed to a disabled account signs nobody in.
       assertAccountActive(existing);
       if (!existing.emailVerified) {
-        const updated = await this.prisma.user.update({
-          where: { id: existing.id },
-          data: { emailVerified: true },
-        });
-        return { user: updated, isNewUser: false };
+        // The code came back from the mailbox: the first proof of this
+        // address. What was on the account before it goes (proveEmail).
+        await requireAccountState(this.accountState).proveEmail(existing.id, { method: 'email-code' });
+        const proven = await this.prisma.user.findUnique({ where: { id: existing.id } });
+        return { user: proven ?? existing, isNewUser: false };
       }
       return { user: existing, isNewUser: false };
     }

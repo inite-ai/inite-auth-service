@@ -31,6 +31,7 @@ import { establishSession } from './session/establish-session';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-options.dto';
 import { DeletePasskeyDto } from './dto/delete-passkey.dto';
+import { PasskeyNoticeService } from './passkey-notice.service';
 
 @ApiTags('auth')
 @Controller({ path: 'auth', version: '1' })
@@ -45,6 +46,7 @@ export class PasskeyController {
     private readonly config: ConfigService,
     // Optional: unit fixtures build the controller without it (rule off).
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly notice?: PasskeyNoticeService,
   ) {
     this.logger.setContext('PasskeyController');
     this.sessionSecret =
@@ -93,6 +95,7 @@ export class PasskeyController {
       body.response as unknown as RegistrationResponseJSON,
     );
     this.logger.auth('Passkey registered', { userId, verified: result.verified });
+    if (result.verified) await this.notice?.changed(userId, 'added');
     return result;
   }
 
@@ -189,6 +192,7 @@ export class PasskeyController {
   ) {
     await this.passkeyService.deletePasskey(userId, body.passkeyId);
     this.logger.auth('Passkey deleted', { userId, passkeyId: body.passkeyId });
+    await this.notice?.changed(userId, 'removed', body.passkeyId);
     return { success: true };
   }
 }

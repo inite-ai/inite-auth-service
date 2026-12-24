@@ -19,7 +19,7 @@ import * as signature from 'cookie-signature';
 import { SamlEnabledGuard } from './saml-enabled.guard';
 import { SamlConnectionStore } from './saml-connection.store';
 import { SamlService } from './saml.service';
-import { FederationService } from '../federation/federation.service';
+import { SamlAccountService } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
 import { stampSession } from '../session/session-cutoff';
 
@@ -46,7 +46,7 @@ export class SamlController {
   constructor(
     private readonly store: SamlConnectionStore,
     private readonly saml: SamlService,
-    private readonly federation: FederationService,
+    private readonly accounts: SamlAccountService,
     private readonly config: ConfigService,
   ) {
     this.logger.setContext('SamlController');
@@ -93,8 +93,9 @@ export class SamlController {
     try {
       const profile = await this.saml.validate(connection, body.SAMLResponse);
       const normalized = this.saml.toNormalizedProfile(connection, profile);
-      const { user } = await this.federation.resolveUser(normalized);
-      userId = user.id;
+      // Tenant-scoped: members of the connection's organisation only, never
+      // a platform operator (saml-account.service.ts).
+      userId = (await this.accounts.resolve(connection, normalized)).id;
     } catch (err) {
       this.logger.error(
         'SAML ACS validation failed',

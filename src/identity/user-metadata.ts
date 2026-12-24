@@ -12,7 +12,13 @@ import { Prisma } from '@prisma/client';
  * The privilege keys are written by the admin API and the partner-role door
  * only.
  */
-export const PRIVILEGE_METADATA_KEYS = ['isSuperadmin', 'isAdmin', 'companyId', 'roles', 'isDemo'] as const;
+export const PRIVILEGE_METADATA_KEYS = [
+  'isSuperadmin',
+  'isAdmin',
+  'companyId',
+  'roles',
+  'isDemo',
+] as const;
 
 /** Keys an account's own flows may set. */
 export const ACCOUNT_OWNED_METADATA_KEYS = ['backupCodes'] as const;

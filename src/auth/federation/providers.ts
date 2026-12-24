@@ -54,7 +54,7 @@ export function normalizeGoogleProfile(
 ): NormalizedProfile {
   return {
     provider: 'google',
-    subject: String(data.sub),
+    subject: requireSubject(data.sub),
     email: asString(data.email),
     // Google returns email_verified as a boolean (or "true"/"false" string).
     emailVerified: data.email_verified === true || data.email_verified === 'true',
@@ -78,7 +78,7 @@ export function normalizeGithubProfile(
     ?? null;
   return {
     provider: 'github',
-    subject: String(user.id),
+    subject: requireSubject(user.id),
     email: asString(primary?.email) ?? asString(user.email),
     emailVerified: !!primary?.verified,
     displayName: asString(user.name) || asString(user.login) || null,
@@ -93,7 +93,7 @@ export function normalizeOidcProfile(
 ): NormalizedProfile {
   return {
     provider: 'oidc',
-    subject: String(data.sub),
+    subject: requireSubject(data.sub),
     email: asString(data.email),
     emailVerified: data.email_verified === true || data.email_verified === 'true',
     displayName: asString(data.name) ?? asString(data.preferred_username),
@@ -117,4 +117,15 @@ function pickClaims(
 /** True when a token response carries a usable access token. */
 export function tokenResponseOk(t: TokenResponse): boolean {
   return !!t && !t.error && !!t.access_token;
+}
+
+/**
+ * The provider's identifier for the person. An answer without one must not
+ * become the shared subject "undefined".
+ */
+function requireSubject(value: unknown): string {
+  if ((typeof value === 'string' && value.trim() !== '') || (typeof value === 'number' && Number.isFinite(value))) {
+    return String(value);
+  }
+  throw new Error('The provider returned no subject');
 }

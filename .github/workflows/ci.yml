@@ -69,7 +69,6 @@ jobs:
       E2E_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/auth_e2e
       E2E_REDIS_HOST: 127.0.0.1
       E2E_REDIS_PORT: '6379'
-      E2E_APP_LOG_FILE: ${{ runner.temp }}/e2e-app.log
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -85,11 +84,11 @@ jobs:
         run: npx tsc -p test/e2e/tsconfig.json
 
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: E2E_APP_LOG_FILE="$RUNNER_TEMP/e2e-app.log" npm run test:e2e
 
       - name: Application log
         if: failure()
-        run: tail -n 300 "$E2E_APP_LOG_FILE" || true
+        run: tail -n 300 "$RUNNER_TEMP/e2e-app.log" || true
 
   frontend:
     runs-on: ubuntu-latest

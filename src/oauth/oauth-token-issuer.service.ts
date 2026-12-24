@@ -15,6 +15,8 @@ import { currentDeviceMetadata } from '../common/device-metadata';
 import { AgentsService } from './agents.service';
 import { hashRefreshToken, refreshTokenSecret } from './refresh-token-secret';
 import { platformRoleClaim } from './platform-role-claim';
+import { operatorGrant } from './operator-grant';
+import { signingContext, type SigningContext } from './signing-context';
 import { userScope } from './admin-scopes';
 import { issuedRoles } from './issued-roles';
 import { type RefreshBoundClient } from './refresh-bounds';
@@ -23,7 +25,6 @@ import { orgClaims, type OrgContext } from './org-claims';
 import { staffRoles, tokenTenant } from './customer-lane';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import type { IssuedTokens } from './token-support';
-import { expirySeconds } from './token-expiry';
 import {
   describeGrace,
   ERASED_REPLAY,
@@ -42,7 +43,12 @@ export interface GenerateTokensInput {
   scope: string;
   rotatedFrom?: string;
   nonce?: string;
-  authnContext?: { amr?: string[]; acr?: string };
+  /**
+   * How the grant was authenticated. `passkeyAt` is when its last passkey
+   * ceremony completed: the operator rule reads it (operator-grant.ts) and
+   * the refresh token carries it across rotation.
+   */
+  authnContext?: { amr?: string[]; acr?: string; passkeyAt?: Date | null };
   /**
    * RFC 8707 resource-bound audience for the ACCESS token. When set, the
    * access token's `aud` becomes this value instead of the clientId. The
@@ -66,13 +72,6 @@ export interface GenerateTokensInput {
 
 /** The id_token's input: identity claims resolved before signing (telegram-claim.ts). */
 type IdTokenInput = GenerateTokensInput & { identityClaims?: Record<string, string> };
-
-/** Issuer + access-token expiry resolved once per token issuance. */
-interface SigningContext {
-  issuer: string;
-  /** Access/id-token lifetime in seconds: signed as `exp` and reported as `expires_in`. */
-  accessTokenTtl: number;
-}
 
 @Injectable()
 export class OAuthTokenIssuerService implements OnApplicationBootstrap {
@@ -137,7 +136,11 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // The same valve for a password account with an unverified address: a code
     // or refresh token it got earlier buys nothing (verified-email.ts).
     refuseUnverifiedToken(this.settings, asked.user);
-    const sctx = this.signingContext();
+    // Operator power needs a recent passkey: an operator's grant without one
+    // is issued as an ordinary user's, here, for every claim below.
+    const operator = operatorGrant(this.settings, asked.user, asked.authnContext);
+    asked = { ...asked, user: operator.user };
+    const sctx = signingContext(this.configService, this.settings, operator);
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
     const act = await this.agents?.actFor(asked.user.id, asked.clientId, asked.authorizationDetails);
     const orgCtx = { ...(await this.resolveOrgContext(asked)), act };
@@ -168,13 +171,6 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     return issued;
   }
 
-  private signingContext(): SigningContext {
-    return {
-      issuer: this.configService.get<string>('JWT_ISSUER', 'http://localhost:3002'),
-      accessTokenTtl: expirySeconds(this.settings.value('JWT_ACCESS_TOKEN_EXPIRY', '10m'), 600),
-    };
-  }
-
   private buildAccessToken(
     input: GenerateTokensInput,
     sctx: SigningContext,
@@ -195,6 +191,8 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
         picture: user.avatarUrl,
         roles: orgCtx.roles,
         ...platformRoleClaim(user),
+        // With it under the passkey rule: how and when, for resource servers.
+        ...sctx.operatorProof,
         ...orgClaims(orgCtx),
         // Per-client vertical claims (policy/packs) — allow-listed keys
         // only, so they can never shadow the registered claims above.
@@ -245,6 +243,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       idTokenClaims.amr = authnContext.amr;
     }
     if (authnContext.acr) idTokenClaims.acr = authnContext.acr;
+    Object.assign(idTokenClaims, sctx.operatorProof);
 
     return this.jwtService.sign(idTokenClaims, {
       expiresIn: sctx.accessTokenTtl,
@@ -347,6 +346,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       scope,
       nonce: nonce ?? null,
       amr: authnContext.amr ?? [],
+      passkeyAuthAt: authnContext.passkeyAt ?? null,
       ...currentDeviceMetadata(), // ip, userAgent
       lastUsedAt: new Date(),
       // RFC 8707: persist the bound resource so rotation keeps the audience.

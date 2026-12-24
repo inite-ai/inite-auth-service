@@ -13,6 +13,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LoggerService } from '../common/logger.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { CurrentUserId } from './decorators/current-user.decorator';
+import { sessionAuthn } from './session/session-authn';
 
 @ApiTags('auth')
 @Controller({ path: 'auth', version: '1' })
@@ -57,7 +58,8 @@ export class AuthAccountController {
 
     try {
       const user = await this.authService.validateUser(userId);
-      const accessToken = await this.authService.generateTokenForUser(user);
+      // The session's passkey ceremony, if any, rides the token (issue #363).
+      const accessToken = this.authService.generateTokenForUser(user, sessionAuthn(req.session));
 
       this.logger.session('User retrieved from session', { userId });
 

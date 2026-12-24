@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException } from "@nestjs/common";
+import { PASSKEY_AMR } from '../auth/operator-assurance';
 import { Request } from "express";
 import { OAuthClient } from "@prisma/client";
 import { OAuthService } from "./oauth.service";
@@ -136,6 +137,11 @@ export class TokenGrantService {
       scope: permittedScopes(client, approved.scope).join(' '),
       // RFC 8707: the resource named at /device_authorization is the audience.
       ...(approved.resource ? { audience: approved.resource } : {}),
+      // The device gets what the approving session had: its passkey
+      // ceremony, if any, is what the operator rule reads (operator-grant.ts).
+      ...(approved.passkeyAuthAt
+        ? { authnContext: { amr: [PASSKEY_AMR], passkeyAt: approved.passkeyAuthAt } }
+        : {}),
     });
 
     this.metrics.tokensIssued.inc({ grant_type: 'device_code' });

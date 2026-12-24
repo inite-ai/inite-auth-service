@@ -10,7 +10,7 @@ import SecretPanel from './secret-panel'
 import { SettingView } from './types'
 
 /** Preserve the registry order the API returns, but list groups in this order. */
-const GROUP_ORDER = ['Security features', 'Tokens', 'Rich Authorization Requests', 'mTLS']
+const GROUP_ORDER = ['Security features', 'Platform operators', 'Tokens', 'Rich Authorization Requests', 'mTLS']
 
 function groupRank(group: string): number {
   const i = GROUP_ORDER.indexOf(group)

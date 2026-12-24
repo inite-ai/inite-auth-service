@@ -158,6 +158,7 @@ export class OAuthService {
           ? (details as unknown as Prisma.InputJsonValue)
           : Prisma.JsonNull,
         amr: input.amr ?? [],
+        passkeyAuthAt: input.passkeyAt ?? null,
         expiresAt,
         used: false,
       },
@@ -258,6 +259,7 @@ export class OAuthService {
       authnContext: {
         amr: authCode.amr ?? [],
         acr: authCode.acrValues ?? undefined,
+        passkeyAt: authCode.passkeyAuthAt,
       },
       // RFC 9396: forward the grant captured on the code into the token.
       authorizationDetails:

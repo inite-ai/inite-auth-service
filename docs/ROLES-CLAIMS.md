@@ -28,6 +28,11 @@ Rules the issuer keeps:
 5. Token exchange (RFC 8693) carries `org`, `org_id`, `org_role`, `org_slug`,
    `demo`, `roles` and `platform_role` from the subject token. Introspection
    returns `org_role` and `platform_role` beside `roles`.
+6. With `OPERATOR_REQUIRES_PASSKEY` on, rules 1, 3 and 4 hold only for a grant
+   with a recent passkey sign-in: otherwise an operator account's token is an
+   ordinary user's. A token that says `platform_role` then also carries `amr`
+   and `auth_time` and is short-lived. See
+   [OPERATOR-PASSKEY.md](OPERATOR-PASSKEY.md).
 
 ## Migration for resource servers
 

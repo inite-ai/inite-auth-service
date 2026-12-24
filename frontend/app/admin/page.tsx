@@ -31,6 +31,17 @@ import {
   SettingsSection,
   AuditLogSection,
 } from '@/components/admin'
+import OperatorStepUp from '@/components/admin/OperatorStepUp'
+
+/** When the token should be replaced: 90 s before its `exp` (ms from now). */
+function refreshDelay(token: string): number | null {
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1]))
+    return typeof exp === 'number' ? Math.max(5_000, exp * 1000 - Date.now() - 90_000) : null
+  } catch {
+    return null
+  }
+}
 
 type Tab =
   | 'stats'
@@ -62,6 +73,8 @@ export default function AdminPage() {
   const [stats, setStats] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [accessToken, setAccessToken] = useState('')
+  // The server asked for a passkey step-up (OPERATOR_REQUIRES_PASSKEY).
+  const [needsPasskey, setNeedsPasskey] = useState(false)
   const router = useRouter()
 
   const loadAdmin = useCallback(async () => {
@@ -96,8 +109,11 @@ export default function AdminPage() {
       // Check admin access by loading stats
       const statsRes = await api.get('/admin/stats', config)
       setStats(statsRes.data)
+      setNeedsPasskey(false)
     } catch (error: any) {
-      if (error.response?.status === 403) {
+      if (error.response?.data?.error === 'passkey_step_up_required') {
+        setNeedsPasskey(true)
+      } else if (error.response?.status === 403) {
         toast.error('Access denied: admin privileges required')
         router.push('/account')
       } else if (error.response?.status === 401) {
@@ -115,6 +131,33 @@ export default function AdminPage() {
   useEffect(() => {
     loadAdmin()
   }, [loadAdmin])
+
+  // An operator's token is short-lived: take a new one from the session
+  // shortly before it expires, so the panel keeps working.
+  useEffect(() => {
+    const delay = accessToken ? refreshDelay(accessToken) : null
+    if (delay === null) return
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.get('/auth/session/me')
+        if (!data.authenticated || !data.access_token) return
+        authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
+        setAccessToken(data.access_token)
+      } catch {
+        // The next admin call answers 401 and the page sends the person to sign in.
+      }
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [accessToken])
+
+  if (needsPasskey) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <AppHeader context="Admin" />
+        <OperatorStepUp onDone={loadAdmin} />
+      </div>
+    )
+  }
 
   if (loading) {
     return (

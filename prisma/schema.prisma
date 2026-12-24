@@ -491,6 +491,10 @@ model AuthorizationCode {
   /// otp, mfa, magic-link) that built the session, captured at the
   /// time the auth code was issued. Embedded into id_token.amr.
   amr                  String[] @default([]) @map("amr")
+  /// When the last passkey (WebAuthn) ceremony behind this grant completed
+  /// (issue #363); null when there was none. Read by the operator rule
+  /// (src/auth/operator-assurance.ts).
+  passkeyAuthAt        DateTime? @map("passkeyAuthAt")
   codeChallenge        String?  @map("codeChallenge")
   codeChallengeMethod  String?  @map("codeChallengeMethod")
   /// RFC 8707 Resource Indicator. The protected resource the RP requested
@@ -535,6 +539,10 @@ model RefreshToken {
   /// Carry AMR forward across rotation so refresh-issued id_tokens
   /// keep the original authentication context.
   amr                  String[]  @default([]) @map("amr")
+  /// When the last passkey (WebAuthn) ceremony behind this grant completed
+  /// (issue #363); null when there was none. Read by the operator rule
+  /// (src/auth/operator-assurance.ts).
+  passkeyAuthAt        DateTime? @map("passkeyAuthAt")
   /// RFC 9396 authorization_details carried forward across rotation so
   /// refresh-issued access tokens keep the same granted permissions.
   authorizationDetails Json?     @map("authorizationDetails")
@@ -615,6 +623,9 @@ model DeviceAuthorization {
   userId         String?   @map("userId") @db.Uuid
   /// 'pending' | 'approved' | 'denied' | 'expired'
   status         String    @default("pending")
+  /// When the approving session's last passkey ceremony completed (issue
+  /// #363); null when it had none.
+  passkeyAuthAt  DateTime? @map("passkeyAuthAt")
   expiresAt      DateTime  @map("expiresAt")
   /// Last poll timestamp — used to enforce the spec's `slow_down`
   /// response when a client polls below `interval`.

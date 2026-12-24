@@ -12,6 +12,7 @@ import { isRegisteredResource } from './resource-registry';
 import { isDynamicClientId } from './oauth-scopes.registry';
 import { expirySeconds } from './token-expiry';
 import { exchangeableScopes } from './admin-scopes';
+import { operatorSubject } from './operator-grant';
 
 /** RFC 8693 token-type identifiers we accept/issue for Token Exchange. */
 const TOKEN_TYPE_ACCESS = 'urn:ietf:params:oauth:token-type:access_token';
@@ -152,7 +153,12 @@ export class OAuthM2mService {
       throw new BadRequestException('Unsupported subject_token_type');
     }
 
-    const subject = this.verifyExchangeToken(input.subjectToken);
+    // The operator claim crosses the exchange only on a fresh passkey
+    // ceremony stated by the subject token (operator-grant.ts).
+    const { subject, ttlCap } = operatorSubject(
+      this.settings,
+      this.verifyExchangeToken(input.subjectToken),
+    );
     // A person's token passes admin-level scopes on only if it says the
     // person administers its org or the platform (admin-scopes.ts).
     const subjectScopes = exchangeableScopes(subject, this.claimScopes(subject));
@@ -174,7 +180,8 @@ export class OAuthM2mService {
       act = { sub: actorClaims.sub, client_id: client.clientId };
     }
 
-    const ttl = expirySeconds(this.settings.value('JWT_M2M_ACCESS_TOKEN_EXPIRY', '5m'), 300);
+    const m2mTtl = expirySeconds(this.settings.value('JWT_M2M_ACCESS_TOKEN_EXPIRY', '5m'), 300);
+    const ttl = ttlCap === undefined ? m2mTtl : Math.min(m2mTtl, ttlCap);
     const issuer = this.configService.get<string>(
       'JWT_ISSUER',
       'http://localhost:3002',
@@ -277,7 +284,13 @@ export class OAuthM2mService {
     // The one value the issuer ever writes: a resource server tells an INITE
     // operator from a tenant admin by it, across the exchange as well. The
     // subject token is ours and verified, so the claim is ours too.
-    if (subject.platform_role === 'superadmin') carried.platform_role = 'superadmin';
+    if (subject.platform_role === 'superadmin') {
+      carried.platform_role = 'superadmin';
+      // How and when the operator authenticated, when the subject says so.
+      for (const key of ['amr', 'auth_time']) {
+        if (subject[key] !== undefined) carried[key] = subject[key];
+      }
+    }
     return carried;
   }
 

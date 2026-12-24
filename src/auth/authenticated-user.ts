@@ -19,6 +19,8 @@ export interface UserPrincipal {
   scope: Set<string>;
   /** The client the access token was issued to (RFC 9068 client_id), when it says. */
   clientId?: string | null;
+  /** The passkey ceremony the token states (`amr` ∋ fido + `auth_time`), if any. */
+  passkeyAt?: Date | null;
 }
 
 export interface MachinePrincipal {

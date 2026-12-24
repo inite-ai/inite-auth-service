@@ -17,6 +17,7 @@ import { AuthorizeQuery, ResolvedAuthorizeParams } from './dto/oauth-requests';
 import { ParService } from './par.service';
 import { RequestObjectService } from './request-object.service';
 import { StepUpService } from './step-up.service';
+import { sessionAuthn } from '../auth/session/session-authn';
 import { ConsentService } from './consent.service';
 import { rawHasWalletGrant, withWalletAcr, withWalletScopeGrant } from './wallet-grant';
 import { AccountChoice, accountChoiceFor } from './account-choice';
@@ -96,7 +97,7 @@ export class OAuthController {
     });
     if (!mustAsk) {
       this.logger.oauth('Consent not needed — issuing code', { clientId: p.clientId, userId });
-      return this.issueCode(res, { params: p, grantedScope, userId, amr });
+      return this.issueCode(res, { params: p, grantedScope, userId, amr, passkeyAt: sessionAuthn(req.session).passkeyAt });
     }
 
     this.logger.oauth('Redirecting to consent', { clientId: p.clientId, userId });
@@ -251,7 +252,7 @@ export class OAuthController {
     }
 
     this.logger.oauth('Silent SSO success', { clientId: p.clientId, userId });
-    return this.issueCode(res, { params: p, grantedScope, userId, amr });
+    return this.issueCode(res, { params: p, grantedScope, userId, amr, passkeyAt: sessionAuthn(req.session).passkeyAt });
   }
 
   /**
@@ -323,7 +324,7 @@ export class OAuthController {
   /** Mint a code for a request that needs no further interaction and send it back. */
   private async issueCode(
     res: Response,
-    ctx: { params: ResolvedAuthorizeParams; grantedScope: string; userId: string; amr: string[] },
+    ctx: { params: ResolvedAuthorizeParams; grantedScope: string; userId: string; amr: string[]; passkeyAt?: Date },
   ) {
     const { params: p, grantedScope, userId, amr } = ctx;
     const code = await this.oauthService.createAuthorizationCode({
@@ -338,6 +339,7 @@ export class OAuthController {
       // falling back to the requested value when we have no amr to derive it.
       acrValues: this.stepUp.achievedAcr(amr) ?? p.acrValues ?? undefined,
       amr,
+      passkeyAt: ctx.passkeyAt,
       resource: p.resource,
       authorizationDetails: p.authorizationDetails,
       organization: p.organization,

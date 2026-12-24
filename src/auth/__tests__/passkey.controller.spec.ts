@@ -4,6 +4,7 @@ import { PasskeyController } from '../passkey.controller';
 import type { AuthService } from '../auth.service';
 import type { PasskeyService } from '../passkey.service';
 import { establishSession } from '../session/establish-session';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 
 jest.mock('../session/establish-session', () => ({
   establishSession: jest.fn().mockResolvedValue(undefined),
@@ -51,9 +52,63 @@ describe('PasskeyController', () => {
     expect((establishSession as jest.Mock).mock.calls[1][2].amr).toEqual(['fido']);
   });
 
+  it('records when the passkey ceremony happened, on the session and for the token (issue #363)', async () => {
+    const before = Date.now();
+    await build(true).controller.verifyAuthentication({ response: {} } as never, req, res);
+    const bound = (establishSession as jest.Mock).mock.calls[0][2];
+    expect(bound.passkeyAt).toBeInstanceOf(Date);
+    expect(bound.passkeyAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
   it('does not scope sign-in options to an email', async () => {
     const { controller, passkeyService } = build(true);
     await controller.generateAuthenticationOptions({ email: 'a@example.com' });
     expect(passkeyService.generateAuthenticationOptions).toHaveBeenCalledWith();
+  });
+
+  // Issue #363: otherwise a password would be enough again (sign in, add a
+  // passkey, step up with it).
+  describe('an operator account adds a passkey only from a passkey session, under the rule', () => {
+    const passkeyService = {
+      generateRegistrationOptions: jest.fn().mockResolvedValue({ challenge: 'c' }),
+      verifyRegistrationResponse: jest.fn().mockResolvedValue({ verified: true }),
+    };
+    const controllerWith = (env: Record<string, string>) =>
+      new PasskeyController(
+        {} as AuthService,
+        passkeyService as unknown as PasskeyService,
+        { get: () => 'secret' } as unknown as ConfigService,
+        fakeSettings(env),
+      );
+    const principal = (metadata: Record<string, unknown>, passkeyAt: Date | null) =>
+      ({ kind: 'user', userId: 'user-1', metadata, scope: new Set(), passkeyAt }) as never;
+    const ON = { OPERATOR_REQUIRES_PASSKEY: 'true' };
+    const operator = { roles: ['superadmin'] };
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it('refused for an operator on a password session, at options and at verify', async () => {
+      const controller = controllerWith(ON);
+      await expect(controller.generateRegistrationOptions('user-1', principal(operator, null))).rejects.toMatchObject({
+        response: { error: 'passkey_step_up_required' },
+      });
+      await expect(
+        controller.verifyRegistration('user-1', { response: {} } as never, principal(operator, null)),
+      ).rejects.toMatchObject({ response: { error: 'passkey_step_up_required' } });
+      expect(passkeyService.generateRegistrationOptions).not.toHaveBeenCalled();
+      expect(passkeyService.verifyRegistrationResponse).not.toHaveBeenCalled();
+    });
+
+    it('allowed for an operator in a fresh passkey session', async () => {
+      const fresh = new Date(Date.now() - 60_000);
+      await controllerWith(ON).verifyRegistration('user-1', { response: {} } as never, principal(operator, fresh));
+      expect(passkeyService.verifyRegistrationResponse).toHaveBeenCalled();
+    });
+
+    it('never held for an ordinary account, or with the rule off', async () => {
+      await controllerWith(ON).generateRegistrationOptions('user-1', principal({ roles: ['user'] }, null));
+      await controllerWith({}).generateRegistrationOptions('user-1', principal(operator, null));
+      expect(passkeyService.generateRegistrationOptions).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
@@ -15,9 +15,10 @@ import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import { isDemoPersonaUser } from './demo-boundary';
+import { SettingsService } from '../common/settings/settings.service';
+import type { PasskeyAuthn } from './operator-assurance';
+import { firstPartyToken, type TokenSubject } from './first-party-token';
 
-/** What a first-party token is signed from; `metadata` marks a demo persona. */
-type TokenSubject = Pick<User, 'id' | 'did' | 'email' | 'emailVerified' | 'name'> & { metadata?: unknown };
 
 @Injectable()
 export class AuthService {
@@ -35,6 +36,9 @@ export class AuthService {
     private readonly loginSecurity: LoginSecurityService,
     private readonly jwksService: JwksService,
     private readonly signupPolicy: SignupPolicyService,
+    // Optional: unit fixtures build this service without it, and then every
+    // first-party token keeps the one-hour lifetime.
+    @Optional() private readonly settings?: SettingsService,
   ) {
     this.logger.setContext('AuthService');
   }
@@ -322,20 +326,11 @@ export class AuthService {
   /**
    * Generate JWT access token for user (public - for session-based auth)
    */
-  generateTokenForUser(user: TokenSubject): string {
+  generateTokenForUser(user: TokenSubject, authn?: PasskeyAuthn): string {
     // No sign-in path may end in a token for a demo persona (demo-boundary.ts).
     if (isDemoPersonaUser(user)) throw new UnauthorizedException();
-    const payload = {
-      sub: user.did,
-      userId: user.id,
-      email: user.email,
-      email_verified: user.emailVerified,
-      name: user.name,
-    };
-
-    return this.jwtService.sign(payload, {
-      expiresIn: '1h',
-    });
+    const { payload, expiresIn } = firstPartyToken(this.settings, user, authn);
+    return this.jwtService.sign(payload, { expiresIn });
   }
 
   /**

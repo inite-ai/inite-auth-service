@@ -7,6 +7,8 @@ import {
   Req,
   Res,
   HttpCode,
+  ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
@@ -21,7 +23,10 @@ import { PasskeyService } from './passkey.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LoggerService } from '../common/logger.service';
 import { swallow } from '../common/fire-and-forget';
-import { CurrentUserId } from './decorators/current-user.decorator';
+import { CurrentUser, CurrentUserId } from './decorators/current-user.decorator';
+import type { AuthenticatedUser } from './authenticated-user';
+import { SettingsService } from '../common/settings/settings.service';
+import { operatorNeedsPasskey, PASSKEY_STEP_UP_REQUIRED } from './operator-assurance';
 import { establishSession } from './session/establish-session';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-options.dto';
@@ -33,10 +38,13 @@ export class PasskeyController {
   private readonly logger = new LoggerService();
   private readonly sessionSecret: string;
 
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly authService: AuthService,
     private readonly passkeyService: PasskeyService,
     private readonly config: ConfigService,
+    // Optional: unit fixtures build the controller without it (rule off).
+    @Optional() private readonly settings?: SettingsService,
   ) {
     this.logger.setContext('PasskeyController');
     this.sessionSecret =
@@ -59,7 +67,11 @@ export class PasskeyController {
 
   @Post('passkey/registration/options')
   @UseGuards(JwtAuthGuard)
-  async generateRegistrationOptions(@CurrentUserId() userId: string) {
+  async generateRegistrationOptions(
+    @CurrentUserId() userId: string,
+    @CurrentUser() principal?: AuthenticatedUser,
+  ) {
+    this.assertMayAddPasskey(principal);
     this.logger.auth('Passkey registration options requested', { userId });
     return await this.passkeyService.generateRegistrationOptions(userId);
   }
@@ -69,7 +81,9 @@ export class PasskeyController {
   async verifyRegistration(
     @CurrentUserId() userId: string,
     @Body() body: PasskeyResponseDto,
+    @CurrentUser() principal?: AuthenticatedUser,
   ) {
+    this.assertMayAddPasskey(principal);
     // body.challenge is intentionally ignored — the expected challenge is
     // read from server-side Redis where it was stored by the options
     // endpoint. Trusting client-supplied challenge defeats WebAuthn replay
@@ -80,6 +94,24 @@ export class PasskeyController {
     );
     this.logger.auth('Passkey registered', { userId, verified: result.verified });
     return result;
+  }
+
+  /**
+   * Under OPERATOR_REQUIRES_PASSKEY a passkey is what makes an operator, so
+   * an operator account gets a new one only from a session that already has a
+   * fresh passkey ceremony. Otherwise a password alone would be enough again:
+   * sign in, add a passkey, step up with it. (An account promoted to operator
+   * registers its passkey before the promotion.)
+   */
+  private assertMayAddPasskey(principal: AuthenticatedUser | undefined): void {
+    if (principal?.kind !== 'user') return;
+    if (!operatorNeedsPasskey(this.settings, principal, { passkeyAt: principal.passkeyAt })) return;
+    throw new ForbiddenException({
+      error: PASSKEY_STEP_UP_REQUIRED,
+      message: 'An operator account adds a passkey only from a passkey session',
+      error_description: 'An operator account adds a passkey only from a passkey session',
+      acr_values: 'phr',
+    });
   }
 
   @Post('passkey/authentication/options')
@@ -106,7 +138,12 @@ export class PasskeyController {
       body.response as unknown as AuthenticationResponseJSON,
     );
 
-    const accessToken = this.authService.generateTokenForUser(result.user);
+    // The ceremony's time rides the session and the token (issue #363).
+    const authn = {
+      amr: result.userVerified ? ['fido', 'mfa'] : ['fido'],
+      passkeyAt: new Date(),
+    };
+    const accessToken = this.authService.generateTokenForUser(result.user, authn);
 
     // The same session contract as OTP, wallet and federation: regenerate
     // (no fixation), bind, set the signed cookie. Setting req.session.userId
@@ -116,7 +153,7 @@ export class PasskeyController {
     await establishSession(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
-      amr: result.userVerified ? ['fido', 'mfa'] : ['fido'],
+      ...authn,
     });
 
     this.authService.notifyNewDeviceIfNeeded(result.user.id, {

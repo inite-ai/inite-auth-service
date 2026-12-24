@@ -29,6 +29,7 @@ import { LoggerService } from '../common/logger.service';
 import { CreateCodeInput } from './dto/create-code.input';
 import { BackchannelLogoutService } from './backchannel-logout.service';
 import { StepUpService } from './step-up.service';
+import { sessionAuthn } from '../auth/session/session-authn';
 import { ApiKeysService } from './api-keys.service';
 import { ConsentService } from './consent.service';
 import { AgentsService } from './agents.service';
@@ -280,15 +281,8 @@ export class OAuthSessionController {
     // client-requested value — an RP requiring aal2 then rejects an id_token
     // whose acr is only aal1. When acr_values is supplied and unmet, refuse the
     // code outright so a client can't skip the /authorize step-up gate.
-    const amr: string[] = req.session?.amr ?? [];
-    if (!this.stepUp.isSatisfied(amr, input.acrValues)) {
-      throw new UnauthorizedException({
-        error: 'insufficient_user_authentication',
-        error_description:
-          'Requested acr_values exceeds the current session assurance level',
-        acr_values: input.acrValues,
-      });
-    }
+    const { amr, passkeyAt } = sessionAuthn(req.session);
+    this.stepUp.assertSatisfied(amr, input.acrValues);
 
     const code = await this.oauthService.createAuthorizationCode({
       userId,
@@ -300,6 +294,7 @@ export class OAuthSessionController {
       nonce: input.nonce,
       acrValues: this.stepUp.achievedAcr(amr) ?? input.acrValues,
       amr,
+      passkeyAt,
       resource: input.resource,
       authorizationDetails: input.authorizationDetails,
       // Customer lane: the org hint the login screen carried (customer-lane.ts).

@@ -10,7 +10,7 @@ import * as signature from 'cookie-signature';
 export async function establishSession(
   req: Request,
   res: Response,
-  bind: { sessionSecret: string; userId: string; amr: string[] },
+  bind: { sessionSecret: string; userId: string; amr: string[]; passkeyAt?: Date },
 ): Promise<void> {
   const session = req.session;
   if (!session) return;
@@ -19,6 +19,13 @@ export async function establishSession(
       if (err) return reject(err);
       session.userId = bind.userId;
       session.amr = bind.amr;
+      // A passkey ceremony just completed for this account (session-authn.ts).
+      if (bind.passkeyAt) {
+        session.passkeyAuth = {
+          userId: bind.userId,
+          at: Math.floor(bind.passkeyAt.getTime() / 1000),
+        };
+      }
       session.save((saveErr: unknown) => {
         if (saveErr) return reject(saveErr);
         const signed = 's:' + signature.sign(session.id, bind.sessionSecret);

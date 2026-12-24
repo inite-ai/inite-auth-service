@@ -202,7 +202,23 @@ describe('DeviceFlowService', () => {
       expect(result.status).toBe('approved');
       expect(prisma.deviceAuthorization.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: 'approved', userId: 'u-1' },
+          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null },
+        }),
+      );
+    });
+
+    it('records the approving session passkey ceremony on the row (issue #363)', async () => {
+      prisma.deviceAuthorization.findUnique.mockResolvedValue({
+        id: 'd-1',
+        userCode: 'ABCD-EFGH',
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      const passkeyAt = new Date(Date.now() - 5_000);
+      await svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-1', passkeyAt });
+      expect(prisma.deviceAuthorization.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: passkeyAt },
         }),
       );
     });

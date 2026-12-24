@@ -1,5 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { SettingsService } from '../common/settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import {
@@ -30,6 +31,9 @@ export type OrgRow = {
 };
 type Db = Prisma.TransactionClient | PrismaService;
 
+/** The runtime setting behind rule 11 (common/settings/organisation-settings.ts). */
+export const APP_ORG_MEMBER_NEEDS_ACCEPTANCE = 'APP_ORG_MEMBER_NEEDS_ACCEPTANCE';
+
 /**
  * What the app-orgs services share (rules in app-orgs.ts): the caller's own
  * org by slug, a person by DID, the role check, the membership writes that
@@ -40,6 +44,7 @@ export class AppOrgsCore {
   constructor(
     readonly prisma: PrismaService,
     @Optional() private readonly audit?: OAuthAuditService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /** Rule 4: the caller's org with this slug, else 404 (whoever else holds it). */
@@ -134,7 +139,8 @@ export class AppOrgsCore {
   }
 
   /**
-   * Rule 11: a direct add leaves an active member active, seats the first
+   * Rule 11, while APP_ORG_MEMBER_NEEDS_ACCEPTANCE is on (off: a direct add
+   * is active at once): a direct add leaves an active member active, seats the first
    * member of an org nobody is in yet (the product seating its creator), and
    * otherwise waits for the person.
    */
@@ -143,6 +149,7 @@ export class AppOrgsCore {
     orgId: string,
     existing: { status: string } | null,
   ): Promise<'active' | 'pending'> {
+    if (!this.settings?.flag(APP_ORG_MEMBER_NEEDS_ACCEPTANCE)) return 'active';
     if (existing?.status === 'active') return 'active';
     const seated = await tx.membership.count({ where: { organizationId: orgId, status: 'active' } });
     return seated === 0 ? 'active' : 'pending';

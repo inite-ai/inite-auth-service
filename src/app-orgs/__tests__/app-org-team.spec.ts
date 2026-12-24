@@ -9,8 +9,8 @@ import { ADA, BOB, EDU, EVE, SHOP, join, refusal, world } from './app-orgs.fixtu
  * revoked and only join the person whose verified email they name.
  */
 
-async function team() {
-  const w = world({ users: [ADA, BOB, EVE] });
+async function team(env: Record<string, string> = {}) {
+  const w = world({ users: [ADA, BOB, EVE] }, env);
   await w.svc.orgs.upsert(EDU, 'edu-rto', { name: 'RTO', tenantId: 'rto-1', active: true });
   await w.svc.orgs.upsert(SHOP, 'shp-pizza', { name: 'Pizza', tenantId: 't1', active: true });
   return w;
@@ -36,8 +36,8 @@ describe('app orgs: members by DID', () => {
 
   describe('rule 11: nobody is put into an org without agreeing', () => {
     const asPerson = (did: string) => ({ ...EDU, actor: did });
-    async function added() {
-      const w = await team();
+    async function added(env: Record<string, string> = { APP_ORG_MEMBER_NEEDS_ACCEPTANCE: 'true' }) {
+      const w = await team(env);
       await w.svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
       const put = await w.svc.members.put(asPerson(ADA.did), 'edu-rto', {
         sub: BOB.did,
@@ -46,7 +46,23 @@ describe('app orgs: members by DID', () => {
       return { ...w, put };
     }
 
-    it('a direct add of a person who is not a member waits for them, and gives no right', async () => {
+    it('with the setting off (the default) a direct add is active at once, and accepting is a no-op', async () => {
+      const { svc, put } = await added({});
+      expect(put).toEqual({ sub: BOB.did, role: 'admin', status: 'active' });
+      expect((await svc.members.of(EDU, BOB.did)).map((m) => m.role)).toEqual(['admin']);
+      expect(await svc.members.accept(asPerson(BOB.did), 'edu-rto', BOB.did)).toEqual({
+        sub: BOB.did,
+        role: 'admin',
+        status: 'active',
+      });
+      // The accept route still asks for the person themself.
+      expect(await refusal(svc.members.accept(EDU, 'edu-rto', BOB.did))).toEqual([
+        403,
+        'forbidden_actor',
+      ]);
+    });
+
+    it('on: a direct add of a person who is not a member waits for them, and gives no right', async () => {
       const { svc, put } = await added();
       expect(put).toEqual({ sub: BOB.did, role: 'admin', status: 'pending' });
       expect(await svc.members.of(EDU, BOB.did)).toEqual([]);

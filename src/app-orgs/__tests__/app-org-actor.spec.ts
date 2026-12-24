@@ -88,8 +88,6 @@ describe('app orgs rule 10: members, on a person’s behalf', () => {
     await w.svc.members.put(as(ADA.did), 'edu-rto', { sub: DAN.did, role: 'admin' });
     await w.svc.members.put(as(ADA.did), 'edu-rto', { sub: BOB.did, role: 'teacher' });
     expect([roleOf(w, DAN), roleOf(w, BOB)]).toEqual(['admin', 'teacher']);
-    // Dan was added, not asked: his membership waits for him (rule 11).
-    expect(w.members.find((m) => m.userId === DAN.id)?.status).toBe('pending');
   });
 
   it('nobody grants an org permission they do not hold', async () => {

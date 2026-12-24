@@ -48,8 +48,8 @@ One rule, in `src/oauth/token-organisation.ts`:
    token names no organisation.
 
 Only active memberships count. A membership that waits for the person's
-agreement (`status: "pending"`, a direct add through `/v1/app-orgs`) is in no
-token.
+agreement (`status: "pending"`, a direct add through `/v1/app-orgs` while
+`APP_ORG_MEMBER_NEEDS_ACCEPTANCE` is on; off by default) is in no token.
 
 A token whose `org_role` is `customer` carries no product scope: it keeps
 what a token without an organisation keeps (`SCOPES_WITHOUT_ORGANISATION`).

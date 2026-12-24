@@ -44,6 +44,19 @@ export const ORGANISATION_SETTINGS: readonly SettingDef[] = [
     default: 'true',
   },
   {
+    key: 'APP_ORG_MEMBER_NEEDS_ACCEPTANCE',
+    type: 'flag',
+    group: 'Tokens',
+    label: 'A direct add to an app organisation waits for the person',
+    description:
+      'On = a product that adds a person to one of its organisations by DID (PUT /v1/app-orgs/:slug/members/:sub) ' +
+      'writes the membership as pending until that person accepts (POST .../members/:sub/accept); the first ' +
+      'member of an empty organisation is active at once. A pending membership gives no right and is in no ' +
+      'token. Turn it on only when every product that adds members this way calls the accept route. ' +
+      'Off = the person is an active member as soon as they are added.',
+    default: 'false',
+  },
+  {
     key: 'PRODUCT_SCOPES_REQUIRE_ORGANISATION',
     type: 'flag',
     group: 'Tokens',

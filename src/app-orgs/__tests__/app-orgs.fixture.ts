@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OAuthAuditService } from '../../audit/oauth-audit.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { AppOrgsCore } from '../app-orgs-core.service';
 import { AppOrgsService } from '../app-orgs.service';
 import { AppOrgMembersService } from '../app-org-members.service';
@@ -188,7 +189,10 @@ function inviteModel(invites: Invite[], orgs: Org[]) {
   };
 }
 
-export function world(seed: { orgs?: Org[]; users?: User[] } = {}) {
+export function world(
+  seed: { orgs?: Org[]; users?: User[] } = {},
+  env: Record<string, string> = {},
+) {
   const orgs = (seed.orgs ?? []).map((o) => ({ ...o }));
   const users = seed.users ?? [];
   const members: Member[] = [];
@@ -235,6 +239,7 @@ export function world(seed: { orgs?: Org[]; users?: User[] } = {}) {
   const core = new AppOrgsCore(
     prisma as unknown as PrismaService,
     audit as unknown as OAuthAuditService,
+    fakeSettings(env),
   );
   return {
     prisma,
@@ -277,7 +282,7 @@ export const refusal = (p: Promise<unknown>) =>
     (e: { status?: number; code?: string }) => [e.status, e.code],
   );
 
-/** Rule 11 in one step: the product adds the person and the person accepts. */
+/** Rule 11 in one step: the product adds the person and the person accepts (either mode). */
 export async function join(
   svc: ReturnType<typeof world>['svc'],
   slug: string,

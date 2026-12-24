@@ -37,7 +37,9 @@
  *      that manages the org, nobody grants beyond what they hold). The owner
  *      hands the org over with POST /:slug/transfer, actor required.
  *  11. Nobody is put into an org without agreeing. An invite is accepted by
- *      the person (rule 8). A direct add (PUT /:slug/members/:sub) of a
+ *      the person (rule 8). While the runtime setting
+ *      APP_ORG_MEMBER_NEEDS_ACCEPTANCE is on (off by default: a direct add
+ *      is active at once), a direct add (PUT /:slug/members/:sub) of a
  *      person who is not an active member yet writes the membership as
  *      `pending`; it becomes active when the person accepts (POST
  *      /:slug/members/:sub/accept, Inite-Actor naming that same person) or

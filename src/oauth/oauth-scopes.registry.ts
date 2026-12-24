@@ -13,6 +13,8 @@
  * instead (see {@link permittedScopes}).
  */
 
+import { isMetadataDocumentClientId } from './client-id-url';
+
 /** OIDC baseline advertised in discovery. */
 export const STANDARD_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;
 
@@ -242,6 +244,15 @@ export function isDynamicClientId(clientId: string | null | undefined): boolean 
   return typeof clientId === 'string' && clientId.startsWith('dcr_');
 }
 
+/**
+ * A client nobody provisioned: RFC 7591 registration (`dcr_*`) or a Client ID
+ * Metadata Document (an https URL as client_id). Whatever its row says, it is
+ * never first-party and never holds more than open registration may.
+ */
+export function isSelfRegisteredClientId(clientId: string | null | undefined): boolean {
+  return isDynamicClientId(clientId) || isMetadataDocumentClientId(clientId);
+}
+
 /** What {@link grantableScope} needs to know about the client. */
 export interface ScopeBoundClient {
   clientId: string;
@@ -254,7 +265,8 @@ export interface ScopeBoundClient {
 /**
  * The requested scopes this client may hold, without any default.
  *
- * - A dynamically registered client is held to the open-registration set
+ * - A self-registered client (`dcr_*`, or a metadata document) is held to the
+ *   open-registration set
  *   ({@link dcrSupportedScopes}). Its registered `scope` stays informational
  *   on purpose: an MCP client registers first and learns the scopes it needs
  *   from the resource server afterwards.
@@ -277,7 +289,7 @@ export function permittedScopes(
 ): string[] {
   const scopes = [...new Set((requested ?? '').split(/\s+/).filter(Boolean))];
   const clientId = typeof client === 'string' ? client : client?.clientId;
-  if (isDynamicClientId(clientId)) {
+  if (isSelfRegisteredClientId(clientId)) {
     const allowed = new Set(dcrSupportedScopes());
     return scopes.filter((s) => allowed.has(s));
   }

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
-import { isDynamicClientId } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 @Injectable()
 export class OAuthOriginsService {
@@ -45,7 +45,7 @@ export class OAuthOriginsService {
       select: { clientId: true, redirectUris: true },
     });
     for (const client of clients) {
-      if (isDynamicClientId(client.clientId)) continue;
+      if (isSelfRegisteredClientId(client.clientId)) continue;
       for (const uri of client.redirectUris) {
         try { origins.add(new URL(uri).origin); } catch {}
       }

@@ -1,4 +1,4 @@
-import { isDynamicClientId } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 import { onFamilyHost } from './resource-registry';
 
 /** What the post-logout check needs from the rest of the service. */
@@ -48,7 +48,7 @@ async function isAllowedTarget(
   if (!clientId) {
     return url.protocol === 'https:' && (onFamilyHost(url) || (await deps.isTrustedOrigin(url.origin)));
   }
-  if (isDynamicClientId(clientId)) return false;
+  if (isSelfRegisteredClientId(clientId)) return false;
   const client = await deps.findClient(clientId);
   return !!client && client.redirectUris.some((r) => originOf(r) === url.origin);
 }

@@ -1,6 +1,6 @@
 import type { SettingsService } from '../common/settings/settings.service';
 import { durationSeconds } from './token-expiry';
-import { isDynamicClientId } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**
  * How long a sign-in may be kept alive by refresh.
@@ -29,7 +29,7 @@ export function absoluteLifetimeSeconds(
   settings: SettingsService | undefined,
   client: LifetimeClient | null | undefined,
 ): number {
-  const firstParty = !!client && client.firstParty === true && !isDynamicClientId(client.clientId);
+  const firstParty = !!client && client.firstParty === true && !isSelfRegisteredClientId(client.clientId);
   const [key, fallback] = firstParty
     ? [REFRESH_ABSOLUTE_LIFETIME, 90 * DAY]
     : [REFRESH_ABSOLUTE_LIFETIME_THIRD_PARTY, 30 * DAY];

@@ -1,4 +1,4 @@
-import { ADMIN_MACHINE_SCOPES, isDynamicClientId } from './oauth-scopes.registry';
+import { ADMIN_MACHINE_SCOPES, isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**
  * Which clients may carry operator power over THIS server. Two
@@ -44,12 +44,12 @@ export function mayHoldOperatorScopes(client: OperatorClientRow): boolean {
   return (
     client.machineOperator === true &&
     client.firstParty === true &&
-    !isDynamicClientId(client.clientId)
+    !isSelfRegisteredClientId(client.clientId)
   );
 }
 
 export function carriesOperatorClaims(client: OperatorClientRow | null | undefined): boolean {
-  if (!client || client.operatorClaims !== true || isDynamicClientId(client.clientId)) return false;
+  if (!client || client.operatorClaims !== true || isSelfRegisteredClientId(client.clientId)) return false;
   return !(client.allowedGrants ?? []).includes(DEVICE_GRANT);
 }
 
@@ -68,7 +68,7 @@ export const SELF_AGENT_MACHINE_SCOPES: readonly string[] = [
 /** The scopes a client_credentials token of this client may carry. */
 export function machineGrantableScopes(client: OperatorClientRow): string[] {
   const allowed = client.allowedScopes ?? [];
-  if (isDynamicClientId(client.clientId)) {
+  if (isSelfRegisteredClientId(client.clientId)) {
     return allowed.filter((s) => SELF_AGENT_MACHINE_SCOPES.includes(s));
   }
   const own = allowed.filter((s) => s !== PERSON_ONLY_SCOPE);
@@ -79,7 +79,7 @@ export function machineGrantableScopes(client: OperatorClientRow): string[] {
 /** What is wrong with the marks themselves, whatever the scopes. */
 function markProblem(row: OperatorClientRow, grants: string[]): string | null {
   const marked = row.machineOperator === true || row.operatorClaims === true;
-  if (marked && isDynamicClientId(row.clientId)) {
+  if (marked && isSelfRegisteredClientId(row.clientId)) {
     return 'A self-registered client cannot be marked for operator power';
   }
   if (row.operatorClaims === true && (grants.includes(DEVICE_GRANT) || row.isPublic === true)) {

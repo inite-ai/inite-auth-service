@@ -104,6 +104,8 @@ export const en = {
   'consent.user': 'User',
   'consent.switchAccount': 'Use another account',
   'consent.permissions': 'This will allow the app to:',
+  'consent.permissionsMore': 'The app is asking for more. This will also allow it to:',
+  'consent.alreadyAllowed': 'You have already allowed it to:',
   'consent.wallet.title': 'Pay from your INITE wallet',
   'consent.wallet.perPayment': 'Up to ${amount} per payment',
   'consent.wallet.daily': 'Up to ${amount} a day',

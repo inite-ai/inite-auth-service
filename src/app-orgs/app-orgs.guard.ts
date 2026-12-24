@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { tokenClientId } from '../customer-lane/storefront-orgs.guard';
 import { APP_ORGS_SCOPE, type AppOrgsCaller } from './app-orgs';
+import { insufficientScope } from '../auth/insufficient-scope';
 
 const refuse = (code: string, description: string) =>
   new ForbiddenException({ error: code, error_description: description, code });
@@ -31,10 +32,10 @@ export class AppOrgsGuard extends JwtAuthGuard implements CanActivate {
         Request & { user?: { kind?: string; scope?: unknown }; appOrgsCaller?: AppOrgsCaller }
       >();
     if (req.user?.kind !== 'machine')
-      throw refuse('insufficient_scope', 'A machine (client_credentials) token is required');
+      throw insufficientScope(context, APP_ORGS_SCOPE, 'A machine (client_credentials) token is required');
     const scope = req.user.scope instanceof Set ? req.user.scope : new Set<string>();
     if (!scope.has(APP_ORGS_SCOPE))
-      throw refuse('insufficient_scope', `${APP_ORGS_SCOPE} scope required`);
+      throw insufficientScope(context, APP_ORGS_SCOPE, `${APP_ORGS_SCOPE} scope required`);
 
     const clientId = tokenClientId(req.headers.authorization);
     const client = clientId

@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { ORGS_SCOPE, type LaneCaller } from './storefront-orgs';
+import { insufficientScope } from '../auth/insufficient-scope';
 
 /** The token's own client_id: the bearer was verified by the JWT guard just before. */
 export function tokenClientId(authorization: string | undefined): string | null {
@@ -45,9 +46,9 @@ export class StorefrontOrgsGuard extends JwtAuthGuard implements CanActivate {
         Request & { user?: { kind?: string; scope?: unknown }; laneCaller?: LaneCaller }
       >();
     if (req.user?.kind !== 'machine')
-      throw refuse('insufficient_scope', 'A machine (client_credentials) token is required');
+      throw insufficientScope(context, ORGS_SCOPE, 'A machine (client_credentials) token is required');
     const scope = req.user.scope instanceof Set ? req.user.scope : new Set<string>();
-    if (!scope.has(ORGS_SCOPE)) throw refuse('insufficient_scope', `${ORGS_SCOPE} scope required`);
+    if (!scope.has(ORGS_SCOPE)) throw insufficientScope(context, ORGS_SCOPE, `${ORGS_SCOPE} scope required`);
 
     const clientId = tokenClientId(req.headers.authorization);
     const client = clientId

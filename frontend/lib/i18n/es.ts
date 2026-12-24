@@ -106,6 +106,8 @@ export const es: Partial<Dict> = {
   'consent.user': 'Usuario',
   'consent.switchAccount': 'Usar otra cuenta',
   'consent.permissions': 'Esto permitirá que la app:',
+  'consent.permissionsMore': 'La app pide más. Esto también le permitirá:',
+  'consent.alreadyAllowed': 'Ya le permitiste:',
   'consent.wallet.title': 'Pagar con tu billetera INITE',
   'consent.wallet.perPayment': 'Hasta ${amount} por pago',
   'consent.wallet.daily': 'Hasta ${amount} al día',

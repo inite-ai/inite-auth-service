@@ -11,7 +11,7 @@ import { ConsentDestination } from '@/components/ConsentDestination'
 import { Button, Card } from '@/components/ui'
 import { AppHeader } from '@/components/AppHeader'
 import { ConsentGrants } from '@/components/ConsentGrants'
-import { ScopeList } from '@/components/ScopeList'
+import { ConsentScopes } from '@/components/ConsentScopes'
 import { useT } from '@/lib/i18n'
 
 interface UserInfo {
@@ -212,10 +212,7 @@ function ConsentContent() {
 
           {/* Permissions */}
           <div className="mb-8">
-            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-              {t('consent.permissions')}
-            </h3>
-            <ScopeList scope={screen.scope} />
+            <ConsentScopes scope={screen.scope} newScope={screen.newScope} approvedScope={screen.approvedScope} />
           </div>
 
           {/* Fine-grained agent grants (RFC 9396) */}

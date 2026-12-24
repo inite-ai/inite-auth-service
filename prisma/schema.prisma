@@ -744,3 +744,44 @@ model OAuthConsent {
   @@index([clientId])
   @@map("oauth_consents")
 }
+
+/// Security events (src/security-events/catalogue.ts): who signed in through
+/// which door, what was issued, what was refused, what an operator changed.
+/// Append-only by convention: rows are inserted, read, and removed only by
+/// the retention job. No row holds a token, a secret or an e-mail address.
+model SecurityEvent {
+  id               BigInt   @id @default(autoincrement())
+  ts               DateTime @default(now()) @db.Timestamptz(6)
+  event            String
+  outcome          String
+  reason           String?
+  /// The sign-in or sign-up method the event came through.
+  door             String?
+  actorKind        String   @map("actorKind")
+  actorUserId      String?  @map("actorUserId")
+  actorClientId    String?  @map("actorClientId")
+  actorAgentId     String?  @map("actorAgentId")
+  /// For an agent: whose authority it used, and which grant carried it.
+  onBehalfOfUserId String?  @map("onBehalfOfUserId")
+  grantId          String?  @map("grantId")
+  /// Whose account the event concerns.
+  subjectUserId    String?  @map("subjectUserId")
+  targetType       String?  @map("targetType")
+  targetId         String?  @map("targetId")
+  orgId            String?  @map("orgId")
+  clientId         String?  @map("clientId")
+  audience         String?
+  /// The client address the trusted-proxy walk resolved, and its /24 or /64.
+  ip               String?
+  ipNet            String?  @map("ipNet")
+  uaHash           String?  @map("uaHash")
+  requestId        String?  @map("requestId")
+  details          Json?
+
+  @@index([ts(sort: Desc)], map: "security_events_ts_idx")
+  @@index([event, ts(sort: Desc)], map: "security_events_event_ts_idx")
+  @@index([subjectUserId, ts(sort: Desc)], map: "security_events_subjectUserId_ts_idx")
+  @@index([clientId, ts(sort: Desc)], map: "security_events_clientId_ts_idx")
+  @@index([door, ts(sort: Desc)], map: "security_events_door_ts_idx")
+  @@map("security_events")
+}

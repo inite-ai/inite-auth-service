@@ -5,6 +5,8 @@ import { requestContext } from '../common/request-context';
 import { MetricsService } from '../common/metrics.service';
 import { AuditWebhookService } from './audit-webhook.service';
 import { AuditQueryFilters, AuditSortColumn } from './contracts/audit-query-filters';
+import { securityEventFromAudit } from '../security-events/audit-mapping';
+import { emitSecurityEvent } from '../security-events/emit';
 
 /**
  * Durable audit trail for OAuth + client-lifecycle events.
@@ -70,6 +72,11 @@ export class OAuthAuditService {
   ) {}
 
   async record(input: AuditEventInput): Promise<void> {
+    // Every audited action is also a security event, under its catalogue
+    // name (security-events/audit-mapping.ts). Emitted first: it reaches the
+    // log and its own table even when the audit row below cannot be written.
+    const securityEvent = securityEventFromAudit(input);
+    if (securityEvent) emitSecurityEvent(securityEvent);
     try {
       const companyId = await this.resolveCompanyId(input);
       const metadata = this.buildMetadata(input);

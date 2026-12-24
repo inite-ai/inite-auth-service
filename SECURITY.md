@@ -24,6 +24,7 @@ properties we know we have NOT yet bought.
 | `client.active` enforced at validate-time | ✓ |
 | Audience binding via `allowedAudiences` per client | ✓ |
 | Durable audit log (`oauth_audit_log`) | ✓ |
+| Typed security events: JSON log line, `security_events` table, `/metrics` counters | ✓ ([docs/SECURITY-EVENTS.md](docs/SECURITY-EVENTS.md)) |
 | M2M JWT TTL ≤5min (revocation window) | ✓ (`JWT_M2M_ACCESS_TOKEN_EXPIRY`) |
 | Constant-time client lookup (bcrypt-equalised) | ✓ |
 | Token introspection (RFC 7662) | ✓ |
@@ -237,7 +238,7 @@ membership, a personal workspace included (`src/oauth/scope-entitlement.ts`).
   granted). The access token, the response and the stored refresh token
   agree, so a refresh does not bring a scope back; nor does a token exchange,
   and the consent record keeps only what could be granted. Each omission is a
-  `token.scopes_withheld.no_organisation` audit row and log line.
+  `token.scopes_withheld.no_organisation` audit row and security event.
 - Not affected: the scopes in `SCOPES_WITHOUT_ORGANISATION` (default: the
   OIDC baseline, `telegram`, `wallet:pay`, `billing:account` — they name the
   person or open the person's own account), and machine tokens

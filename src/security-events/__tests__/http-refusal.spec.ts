@@ -1,0 +1,127 @@
+import {
+  ArgumentsHost,
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { AllExceptionsFilter } from '../../common/all-exceptions.filter';
+import { requestContext } from '../../common/request-context';
+import { refusalReason, routeTemplate } from '../http-refusal';
+import {
+  captureSecurityEvents,
+  type CapturedSecurityEvents,
+} from '../security-events.test-fixture';
+
+/**
+ * Policy refusals (403) and rate-limit hits (429) are security events,
+ * recorded where every refusal passes: the exception filter. The response
+ * is whatever it was before.
+ */
+describe('a refused request is a security event', () => {
+  let captured: CapturedSecurityEvents;
+  let reply: jest.Mock;
+  let filter: AllExceptionsFilter;
+  beforeEach(() => {
+    captured = captureSecurityEvents();
+    reply = jest.fn();
+    filter = new AllExceptionsFilter({
+      reply,
+      isHeadersSent: () => false,
+      end: jest.fn(),
+    } as never);
+  });
+  afterEach(() => captured.restore());
+
+  const through = (req: Record<string, unknown>, exception: unknown): void => {
+    const args = [req, {}];
+    requestContext.run({ requestId: 'req-9', ip: '203.0.113.9' }, () =>
+      filter.catch(exception, {
+        switchToHttp: () => ({ getRequest: () => req, getResponse: () => args[1] }),
+        getArgByIndex: (i: number) => args[i],
+      } as unknown as ArgumentsHost),
+    );
+  };
+  const adminRoute = {
+    method: 'GET',
+    url: '/v1/admin/users/6f1c2f0e?email=someone@example.test',
+    originalUrl: '/v1/admin/users/6f1c2f0e?email=someone@example.test',
+    route: { path: '/v1/admin/users/:userId' },
+  };
+
+  it('a 403 is a policy refusal: the route as declared, who was refused, a reason code', () => {
+    through(
+      { ...adminRoute, user: { kind: 'user', userId: 'u1', clientId: 'shop' } },
+      new ForbiddenException('Superadmin access required'),
+    );
+    expect(captured.records).toEqual([
+      expect.objectContaining({
+        event: 'policy.refused',
+        outcome: 'refused',
+        reason: 'http_403',
+        actorKind: 'person',
+        actorUserId: 'u1',
+        subjectUserId: 'u1',
+        clientId: 'shop',
+        ip: '203.0.113.9',
+        requestId: 'req-9',
+        details: { route: 'GET /v1/admin/users/:userId' },
+      }),
+    ]);
+    // Neither the URL that was sent nor the message is in it.
+    expect(captured.lines[0]).not.toMatch(/6f1c2f0e|someone@|Superadmin/);
+    expect(reply.mock.calls[0]![2]).toBe(403);
+  });
+
+  it('a machine principal is named by its client', () => {
+    through(
+      { ...adminRoute, user: { kind: 'machine', clientId: 'ops-tool' } },
+      new ForbiddenException(),
+    );
+    expect(captured.records[0]).toMatchObject({
+      actorKind: 'machine',
+      actorClientId: 'ops-tool',
+      actorUserId: null,
+    });
+  });
+
+  it('a 429 is a rate-limit hit on that route', () => {
+    through(
+      { method: 'POST', route: { path: '/v1/auth/password/login' } },
+      new HttpException('Too Many Requests', 429),
+    );
+    expect(captured.records).toEqual([
+      expect.objectContaining({
+        event: 'rate_limit.hit',
+        reason: 'rate_limited',
+        actorKind: 'anonymous',
+        details: { bucket: 'POST /v1/auth/password/login' },
+      }),
+    ]);
+    expect(reply.mock.calls[0]![2]).toBe(429);
+  });
+
+  it('other statuses and unknown errors are not security events here', () => {
+    through(adminRoute, new BadRequestException({ error: 'invalid_grant' }));
+    through(adminRoute, new UnauthorizedException());
+    through(adminRoute, new Error('boom'));
+    expect(captured.records).toEqual([]);
+    expect(reply).toHaveBeenCalledTimes(3);
+  });
+
+  it('the reason is an OAuth code when the body has one, else the status; never the message', () => {
+    expect(
+      refusalReason(new ForbiddenException({ error: 'consent_required', error_description: 'x' })),
+    ).toBe('consent_required');
+    expect(
+      refusalReason(new ForbiddenException({ error: 'Not A Code, someone@example.test' })),
+    ).toBe('http_403');
+    expect(refusalReason(new ForbiddenException('free text'))).toBe('http_403');
+    expect(refusalReason(new Error('x'))).toBe('error');
+  });
+
+  it('a request that matched no route has no URL to record', () => {
+    expect(routeTemplate({ method: 'GET' })).toBe('GET unmatched');
+    expect(routeTemplate({})).toBe('GET unmatched');
+  });
+});

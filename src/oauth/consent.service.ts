@@ -9,6 +9,7 @@ import { refuseDisabledAccount } from '../account/account-state';
 import { PersonalWorkspaceService } from './personal-workspace.service';
 import { asksForOrganisation, entitledScope } from './scope-entitlement';
 import { isSelfRegisteredClientId, STANDARD_SCOPES } from './oauth-scopes.registry';
+import { emitSecurityEvent } from '../security-events/emit';
 
 const PUBLIC_CLIENT_CONSENT_REQUIRED = 'PUBLIC_CLIENT_CONSENT_REQUIRED';
 /** What any client may be told about the person without asking again. */
@@ -206,6 +207,13 @@ export class ConsentService {
         data: ERASED_REPLAY,
       }),
     ]);
+    emitSecurityEvent({
+      event: 'consent.revoked',
+      subjectUserId: userId,
+      actor: { kind: 'person', userId },
+      clientId,
+      details: { revokedTokens: tokens.count },
+    });
     return { revokedTokens: tokens.count };
   }
 }

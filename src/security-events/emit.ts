@@ -1,0 +1,72 @@
+import { SECURITY_EVENTS, type SecurityEvent, type SecurityEventRecord } from './catalogue';
+import { toSecurityEventRecord } from './security-event-record';
+
+/** Where an event goes. The line is always written; the rest is connected by SecurityEventsService. */
+export interface SecurityEventSinks {
+  /** One line of JSON on stdout: what the log shipper carries off the host. */
+  write: (line: string) => void;
+  /** The `security_events` table. Rejections are counted, never thrown at the caller. */
+  persist?: (record: SecurityEventRecord) => Promise<unknown>;
+  count?: (record: SecurityEventRecord) => void;
+  persistFailed?: (record: SecurityEventRecord, error: unknown) => void;
+}
+
+const toStdout = (line: string): void => void process.stdout.write(`${line}\n`);
+let sinks: SecurityEventSinks = { write: toStdout };
+
+/** Connect (or, in a test, replace) the sinks. Returns the previous ones. */
+export function connectSecurityEventSinks(next: Partial<SecurityEventSinks>): SecurityEventSinks {
+  const previous = sinks;
+  sinks = { ...sinks, ...next };
+  return previous;
+}
+
+export function resetSecurityEventSinks(to: SecurityEventSinks = { write: toStdout }): void {
+  sinks = to;
+  seen.clear();
+}
+
+/** The log line of an event: its record, marked so a shipper can select the stream. */
+export function securityEventLine(record: SecurityEventRecord, at: Date = new Date()): string {
+  return JSON.stringify({ stream: 'security_event', ts: at.toISOString(), ...record });
+}
+
+/**
+ * Events marked `sampled` in the catalogue (a rate-limit hit, a policy
+ * refusal) are what a flood produces: per event and network, the first few
+ * in a minute are written and stored, every one is counted.
+ */
+const SAMPLE_WINDOW_MS = 60_000;
+const SAMPLE_PER_WINDOW = 10;
+const SAMPLE_KEYS_MAX = 10_000;
+const seen = new Map<string, { since: number; count: number }>();
+
+function overSample(record: SecurityEventRecord, now: number): boolean {
+  if (!SECURITY_EVENTS[record.event].sampled) return false;
+  const key = `${record.event}|${record.ipNet ?? 'none'}`;
+  const entry = seen.get(key);
+  if (!entry || now - entry.since >= SAMPLE_WINDOW_MS) {
+    if (seen.size >= SAMPLE_KEYS_MAX) seen.clear();
+    seen.set(key, { since: now, count: 1 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > SAMPLE_PER_WINDOW;
+}
+
+/**
+ * The one emitter. Every security event of this server passes here: it is
+ * counted, written as a JSON line, and stored. Never throws and never waits
+ * for the database: recording an event must not fail or slow what it records.
+ */
+export function emitSecurityEvent(event: SecurityEvent): void {
+  try {
+    const record = toSecurityEventRecord(event);
+    sinks.count?.(record);
+    if (overSample(record, Date.now())) return;
+    sinks.write(securityEventLine(record));
+    sinks.persist?.(record).catch((error: unknown) => sinks.persistFailed?.(record, error));
+  } catch {
+    // An event that cannot be built is dropped: the action it describes goes on.
+  }
+}

@@ -219,6 +219,11 @@
     "access": "operator tenant",
     "guards": "operator tenant"
   },
+  "GET /v1/admin/security-events": {
+    "handler": "SecurityEventsAdminController.list",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
   "GET /v1/admin/settings": {
     "handler": "SettingsAdminController.list",
     "access": "operator platform machine=admin:settings:read",

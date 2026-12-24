@@ -9,6 +9,7 @@
 import { durationSeconds } from '../../oauth/token-expiry';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
+import { EMAIL_CODE_SETTINGS } from './email-code-settings';
 import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { MAIL_SETTINGS } from './mail-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
@@ -203,6 +204,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...DPOP_SETTINGS,
   ...SECURITY_EVENTS_SETTINGS,
   ...SENSITIVE_ACTION_SETTINGS,
+  ...EMAIL_CODE_SETTINGS,
   {
     key: 'JWT_M2M_ACCESS_TOKEN_EXPIRY',
     type: 'duration',

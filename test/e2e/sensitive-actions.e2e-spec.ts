@@ -211,3 +211,48 @@ describe("a product's access token for this server", () => {
     expect(changed.status).toBe(200);
   });
 });
+
+describe('a mailed e-mail verification code', () => {
+  it('is burned by five wrong ones against a pending e-mail change, and each step is a security event', async () => {
+    const visitor = new Visitor();
+    const who = await signedInPerson(visitor);
+    const bearer = who.accessToken;
+    const newEmail = `moved-${unique()}@e2e.test`;
+    const asked = await visitor.post('/v1/auth/identity/email/change', {
+      bearer,
+      json: { newEmail, password: who.password },
+    });
+    expect(asked.status).toBeLessThan(300);
+    const token = /verify-email\?token=([0-9a-f]+)/.exec(await mailTo(newEmail, /verify-email\?token=/))?.[1];
+    expect(token).toBeDefined();
+
+    // Together, from the signed-in browser: counted one by one against the account.
+    const wrong = await Promise.all(
+      Array.from({ length: 5 }, (_v, i) =>
+        visitor.post('/v1/auth/identity/email/verify', { json: { token: `${'0'.repeat(63)}${i}` } }),
+      ),
+    );
+    expect(wrong.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    const right = await visitor.post('/v1/auth/identity/email/verify', { json: { token } });
+    expect(right.status).toBe(400);
+    const row = await db().user.findUniqueOrThrow({ where: { id: who.userId } });
+    expect(row).toMatchObject({ email: who.email, pendingEmail: null, pendingEmailTokenHash: null });
+
+    const events = async () =>
+      db().securityEvent.findMany({ where: { subjectUserId: who.userId, event: { startsWith: 'email.' } } });
+    let rows = await events();
+    for (let i = 0; i < 50 && rows.length < 9; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      rows = await events();
+    }
+    const count = (name: string) => rows.filter((r) => r.event === name).length;
+    expect(count('email.change_requested')).toBe(1);
+    // Five wrong codes, then the right one against nothing pending.
+    expect(rows.filter((r) => r.reason === 'wrong_code')).toHaveLength(5);
+    expect(rows.filter((r) => r.reason === 'nothing_pending')).toHaveLength(1);
+    expect(count('email.code_burned')).toBe(1);
+    // The sign-up's own verification, and no change.
+    expect(rows.filter((r) => r.event === 'email.verified').map((r) => r.details)).toEqual([{ kind: 'signup' }]);
+    expect(JSON.stringify(rows.map((r) => [r.reason, r.details, r.targetId]))).not.toContain(newEmail);
+  });
+});

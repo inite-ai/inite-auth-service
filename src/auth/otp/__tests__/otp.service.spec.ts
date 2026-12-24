@@ -144,7 +144,11 @@ describe('OtpService', () => {
   it('mails a step-up code to the account address, and only once it is proven', async () => {
     const { service, email, prisma } = setup();
     await service.requestMfaCode('u1', 'email');
-    expect(email.sendOtpCode).toHaveBeenCalledWith('a@example.com', expect.any(String), expect.anything());
+    expect(email.sendOtpCode).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'a@example.com' }),
+      expect.any(String),
+      expect.anything(),
+    );
 
     email.sendOtpCode.mockClear();
     prisma.user.findUnique.mockResolvedValueOnce({ id: 'u2', did: 'did:key:2', email: 'typed@example.com', name: 'B', emailVerified: false });

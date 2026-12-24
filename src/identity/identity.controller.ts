@@ -9,7 +9,9 @@ import {
   Param,
   UseGuards,
   BadRequestException,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IdentityService } from './identity.service';
@@ -178,8 +180,10 @@ export class IdentityController {
 
   @Access.public('the mailed verification token is the proof')
   @Post('email/verify')
-  async verifyEmail(@Body() body: VerifyEmailDto) {
-    return await this.emailService.verifyEmail(body.token);
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async verifyEmail(@Body() body: VerifyEmailDto, @Req() req: Request) {
+    // The browser session, when there is one, says whose pending code a wrong one counts against.
+    return await this.emailService.verifyEmail(body.token, req.session?.userId);
   }
 
   @Post('change-password')

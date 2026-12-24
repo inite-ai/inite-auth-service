@@ -9,6 +9,8 @@ import { MailBudgetService, type MailDoor } from '../common/mail-budget/mail-bud
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
+import { EmailCodeLimitsService } from './email-code-limits.service';
+import { emitSecurityEvent } from '../security-events/emit';
 
 const NO_PENDING_CHANGE = {
   pendingEmail: null,
@@ -29,6 +31,7 @@ export class IdentityEmailService {
     private readonly accountState: AccountStateService,
     private readonly signupPolicy: SignupPolicyService,
     private readonly mailBudget: MailBudgetService,
+    private readonly limits: EmailCodeLimitsService,
   ) {}
 
   /**
@@ -37,7 +40,9 @@ export class IdentityEmailService {
    * is seen while it can still be stopped. A disposable-mail address is
    * refused as it is at sign-up, before anything is written or mailed: an
    * account that exists (one with no address included) does not take an
-   * address no new account could be created on.
+   * address no new account could be created on. An account asks a limited
+   * number of times a day, and a new request replaces the one before it:
+   * the earlier link stops working.
    */
   async requestEmailChange(userId: string, newEmail: string, password: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -63,6 +68,8 @@ export class IdentityEmailService {
       throw new BadRequestException('Email is already in use');
     }
 
+    await this.limits.countChangeRequest(userId);
+
     // The new address is nobody's proven one yet: its mail is counted with
     // the rest of the mail to unproven addresses. Over the budget nothing
     // is stored or sent and the answer is the usual one.
@@ -82,6 +89,13 @@ export class IdentityEmailService {
         pendingEmailTokenHash: mailedTokenHash(token),
         pendingEmailExpires: expires,
       },
+    });
+
+    await this.limits.codeIssued(userId);
+    emitSecurityEvent({
+      event: 'email.change_requested',
+      subjectUserId: userId,
+      actor: { kind: 'person', userId },
     });
 
     const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
@@ -151,6 +165,8 @@ export class IdentityEmailService {
       },
     });
 
+    await this.limits.codeIssued(userId);
+
     const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
     const verificationLink = `${rpOrigin}/verify-email?token=${token}`;
     await this.emailService.sendEmailVerification(admission, verificationLink);
@@ -171,12 +187,16 @@ export class IdentityEmailService {
 
   /**
    * Verify email with token. Both kinds of link are looked up by the hash of
-   * the mailed token.
+   * the mailed token, and used by an UPDATE conditional on that hash: of
+   * requests carrying the same token, one uses it. A token that matches
+   * nothing is counted against the signed-in account, if there is one
+   * (email-code-limits.service.ts).
    */
-  async verifyEmail(token: string): Promise<{ success: boolean; message: string }> {
+  async verifyEmail(token: string, sessionUserId?: string): Promise<{ success: boolean; message: string }> {
     const tokenHash = mailedTokenHash(token);
     const user = await this.prisma.user.findFirst({
       where: { emailVerificationToken: tokenHash },
+      select: { id: true, email: true, name: true, emailVerificationExpires: true },
     });
 
     if (user) {
@@ -184,15 +204,16 @@ export class IdentityEmailService {
         throw new BadRequestException('Verification link has expired');
       }
 
-      await this.prisma.user.update({
-        where: { id: user.id },
+      const { count } = await this.prisma.user.updateMany({
+        where: { id: user.id, emailVerificationToken: tokenHash },
         data: {
           emailVerified: true,
           emailVerificationToken: null,
           emailVerificationExpires: null,
         },
       });
-
+      if (count !== 1) throw new BadRequestException('Invalid verification token');
+      await this.verified(user.id, 'signup');
       await this.welcomeBestEffort(user);
       return { success: true, message: 'Email verified successfully' };
     }
@@ -205,6 +226,7 @@ export class IdentityEmailService {
       return await this.completeEmailChange({ ...changing, pendingEmail: changing.pendingEmail }, tokenHash);
     }
 
+    await this.limits.wrongCode(sessionUserId);
     throw new BadRequestException('Invalid verification token');
   }
 
@@ -216,6 +238,11 @@ export class IdentityEmailService {
     } catch (error: unknown) {
       this.logger.error(`Welcome mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
+  }
+
+  private async verified(userId: string, kind: 'signup' | 'change'): Promise<void> {
+    await this.limits.codeIssued(userId);
+    emitSecurityEvent({ event: 'email.verified', subjectUserId: userId, details: { kind } });
   }
 
   private async completeEmailChange(
@@ -252,6 +279,7 @@ export class IdentityEmailService {
     // The account now answers to another address: everything signed in
     // before the change is signed out, and the old address is told.
     await this.accountState.endSessions(user.id);
+    await this.verified(user.id, 'change');
     await this.noticeBestEffort(user.email, user.pendingEmail, 'completed');
     return { success: true, message: 'Email changed successfully' };
   }

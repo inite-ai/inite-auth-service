@@ -8,6 +8,7 @@ import { EvmWalletLinkService } from './evm-wallet-link.service';
 import { DidService } from './did.service';
 import { IdentityController } from './identity.controller';
 import { EmailModule } from '../email/email.module';
+import { EmailCodeLimitsService } from './email-code-limits.service';
 
 @Module({
   imports: [EmailModule],
@@ -16,6 +17,7 @@ import { EmailModule } from '../email/email.module';
     IdentityMfaService,
     IdentityAccountService,
     IdentityEmailService,
+    EmailCodeLimitsService,
     TonWalletService,
     EvmWalletLinkService,
     DidService,

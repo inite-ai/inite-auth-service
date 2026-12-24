@@ -8,6 +8,7 @@ import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcryptjs';
 import { AccountStateService } from '../../account/account-state.service';
+import { EmailCodeLimitsService } from '../email-code-limits.service';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { MailBudgetService } from '../../common/mail-budget/mail-budget.service';
@@ -23,6 +24,7 @@ describe('IdentityService', () => {
       findMany: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       delete: jest.Mock;
     };
     wallet: {
@@ -42,6 +44,7 @@ describe('IdentityService', () => {
       user: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
+        updateMany: jest.fn(),
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
@@ -68,6 +71,10 @@ describe('IdentityService', () => {
         { provide: AccountStateService, useValue: { endSessions: jest.fn() } },
         { provide: SignupPolicyService, useValue: fakeSignupPolicy() },
         { provide: MailBudgetService, useValue: openMailBudget() },
+        {
+          provide: EmailCodeLimitsService,
+          useValue: { countChangeRequest: jest.fn(), codeIssued: jest.fn(), wrongCode: jest.fn() },
+        },
         { provide: DidService, useValue: { generateDid: jest.fn().mockResolvedValue({ did: 'did:key:test', publicKey: 'pk', privateKey: 'sk' }) } },
         {
           provide: EmailService,
@@ -138,7 +145,7 @@ describe('IdentityService', () => {
         emailVerificationToken: 'valid-token',
         emailVerificationExpires: future,
       });
-      mockPrisma.user.update.mockResolvedValue({});
+      mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
 
       const result = await emailService.verifyEmail('valid-token');
       expect(result.success).toBe(true);

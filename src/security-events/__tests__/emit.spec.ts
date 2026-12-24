@@ -54,6 +54,10 @@ const ONE_OF_EACH: SecurityEvent[] = [
     details: leaky,
   },
   { event: 'policy.refused', reason: 'http_403', route: 'GET /v1/admin/users', details: leaky },
+  { event: 'email.change_requested', subjectUserId: 'u1', details: leaky },
+  { event: 'email.verification_failed', reason: 'wrong_code', subjectUserId: 'u1', details: leaky },
+  { event: 'email.code_burned', subjectUserId: 'u1', details: leaky },
+  { event: 'email.verified', subjectUserId: 'u1', details: leaky },
   { event: 'rate_limit.hit', bucket: 'POST /v1/auth/password/login', details: leaky },
   { event: 'audit.recorded', name: 'member_upsert', details: leaky },
 ];
@@ -232,6 +236,7 @@ describe('the security event emitter', () => {
 
   it('retention classes: sign-ins, tokens and refusals are volume; the rest are changes', () => {
     expect([...VOLUME_EVENT_NAMES].sort()).toEqual([
+      'email.verification_failed',
       'policy.refused',
       'rate_limit.hit',
       'signin.refused',

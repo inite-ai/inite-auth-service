@@ -104,8 +104,16 @@ self-registered (RFC 7591) or named by a metadata document.
   token endpoint (every grant, refresh included), PAR, introspection and
   revocation answer `invalid_client` (401).
 - Suspending revokes the client's refresh tokens and withdraws its unspent
-  authorization codes. Access tokens already issued run out on their own
-  (minutes); introspection answers `active: false` for them at once.
+  authorization codes.
+- Access tokens already issued are signed and cannot be recalled: at a
+  resource server that verifies the signature only, they stay valid until
+  they expire (minutes). Where this server answers for them they stop at
+  once: introspection answers `active: false`; `/oauth/userinfo` answers
+  401; this server's own routes no longer take the client's
+  `resource=<issuer>` token as a sign-in; the machine doors (SCIM, partner
+  roles, app and storefront organisations, the machine-operator admin
+  routes) refuse the client's token; a self-registered agent's DID document
+  says `deactivated`.
 - The state is separate from `active` and only an operator writes it. A
   suspended metadata-document client is not fetched again and its row is not
   rewritten. A registration that repeats a suspended client's `software_id`,

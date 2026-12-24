@@ -185,7 +185,8 @@ export class AgentsService {
       const client = await this.prisma.oAuthClient.findUnique({ where: { clientId: agentId } });
       if (!client || !isSelfAgent(client)) return null;
       return {
-        deactivated: !client.active,
+        // Suspended by an operator: resolvers of the DID see it deactivated.
+        deactivated: !client.active || !!client.suspendedAt,
         document: selfAgentDocument(
           this.issuer(),
           client,

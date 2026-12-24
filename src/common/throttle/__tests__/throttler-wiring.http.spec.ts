@@ -41,7 +41,8 @@ async function instance(redis: RedisService): Promise<INestApplication> {
   }).compile();
   const app = module.createNestApplication();
   app.use(clientIpMiddleware());
-  await app.init();
+  // One listening socket for the whole test: a server per request hangs up under load.
+  await app.listen(0, '127.0.0.1');
   return app;
 }
 // The loopback socket is the trusted proxy; it appended the address it saw.

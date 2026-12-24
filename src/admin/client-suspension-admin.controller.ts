@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Access } from '../access/access.decorator';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { SuperadminGuard } from '../auth/guards/superadmin.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -28,6 +29,7 @@ function operatorOf(user: AuthenticatedUser): string {
  */
 @ApiTags('admin')
 @Controller({ path: 'admin/oauth-clients', version: '1' })
+@Access.operator('platform')
 @UseGuards(AdminGuard, SuperadminGuard)
 export class ClientSuspensionAdminController {
   constructor(private readonly suspensions: ClientSuspensionService) {}

@@ -59,7 +59,8 @@ async function buildApp(env: Record<string, string | undefined>) {
   const app: INestApplication = module.createNestApplication();
   app.use(clientIpMiddleware());
   app.use(cookieParser());
-  await app.init();
+  // One listening socket for the whole test: a server per request hangs up under load.
+  await app.listen(0, '127.0.0.1');
   const login = (
     from: string,
     password: string,

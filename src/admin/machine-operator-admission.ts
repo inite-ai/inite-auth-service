@@ -16,6 +16,7 @@ interface Deps {
 interface OperatorRow {
   clientId: string;
   active: boolean;
+  suspendedAt: Date | null;
   firstParty: boolean;
   machineOperator: boolean;
   allowedScopes: string[];
@@ -30,9 +31,9 @@ function tokenHolds(user: MachinePrincipal, needed: string | undefined): needed 
   return user.scope instanceof Set && user.scope.has(needed);
 }
 
-/** The row side: active, first-party, marked, and still holding grant and scope. */
+/** The row side: active, not suspended, first-party, marked, and still holding grant and scope. */
 function rowHolds(client: OperatorRow | null, needed: string): client is OperatorRow {
-  if (!client || client.active !== true || !mayHoldOperatorScopes(client)) return false;
+  if (!client || client.active !== true || client.suspendedAt || !mayHoldOperatorScopes(client)) return false;
   return client.allowedGrants.includes('client_credentials') && client.allowedScopes.includes(needed);
 }
 
@@ -71,6 +72,7 @@ export async function admitMachineOperator(
     select: {
       clientId: true,
       active: true,
+      suspendedAt: true,
       firstParty: true,
       machineOperator: true,
       allowedScopes: true,

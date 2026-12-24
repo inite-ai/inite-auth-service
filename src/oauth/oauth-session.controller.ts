@@ -75,6 +75,8 @@ export class OAuthSessionController {
   @UseGuards(JwtAuthGuard)
   async userinfo(@CurrentUser() principal: AuthenticatedUser) {
     if (principal.kind !== 'user') throw new UnauthorizedException('user access token required');
+    // A suspended client's access token reads nothing here (client-suspension.ts).
+    if (await this.clientRegistry.isClientSuspended(principal.clientId)) throw new UnauthorizedException();
     // The grant (client and scope) decides first-party claims such as telegram_id.
     return await this.oauthService.getUserInfo(principal.userId, {
       clientId: principal.clientId,

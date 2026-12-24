@@ -41,10 +41,10 @@ export class AppOrgsGuard extends JwtAuthGuard implements CanActivate {
     const client = clientId
       ? await this.prisma.oAuthClient.findUnique({
           where: { clientId },
-          select: { clientId: true, active: true, orgsPrefix: true },
+          select: { clientId: true, active: true, suspendedAt: true, orgsPrefix: true },
         })
       : null;
-    if (!client?.active || !client.orgsPrefix) {
+    if (!client?.active || client.suspendedAt || !client.orgsPrefix) {
       throw refuse('unauthorized_client', 'This client does not keep app organizations');
     }
     req.appOrgsCaller = { clientId: client.clientId, prefix: client.orgsPrefix };

@@ -292,15 +292,17 @@ export class AuthService {
       where: { id: user.id },
       data: {
         passwordHash,
+        // The reset link went to this address and came back: that is the
+        // proof a verification link asks for (verified-email.ts).
+        emailVerified: true,
         passwordResetToken: null,
         passwordResetExpires: null,
         passwordResetOAuthParams: Prisma.DbNull,
       },
     });
 
-    const accessToken = this.generateAccessToken(updated);
     const oauthParams = (user.passwordResetOAuthParams ?? null) as OAuthParamsDto | null;
-    return { user: updated, accessToken, oauthParams };
+    return { user: updated, accessToken: this.generateAccessToken(updated), oauthParams };
   }
 
   /**

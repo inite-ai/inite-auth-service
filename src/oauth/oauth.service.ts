@@ -21,6 +21,8 @@ import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
 import { refuseDemoPersona, refuseDemoSession } from '../auth/demo-boundary';
+import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { SettingsService } from '../common/settings/settings.service';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -46,6 +48,7 @@ export class OAuthService {
     private readonly tokenIssuer: OAuthTokenIssuerService,
     private readonly authorizationDetails: AuthorizationDetailsService,
     @Optional() private readonly customerLane?: CustomerLaneService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /** The customer-lane org an /authorize request is for (customer-lane.ts), or null. Throws on a bad hint. */
@@ -69,10 +72,7 @@ export class OAuthService {
 
   /** Resolve a user's DID from their id, or null if absent. */
   async getUserDid(userId: string): Promise<string | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { did: true },
-    });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
     return user?.did ?? null;
   }
 
@@ -100,12 +100,12 @@ export class OAuthService {
    * embed it when present, so legacy OAuth2-only clients don't get
    * an unexpected claim.
    */
-  async createAuthorizationCode(
-    input: CreateAuthorizationCodeInput,
-  ): Promise<string> {
+  async createAuthorizationCode(input: CreateAuthorizationCodeInput): Promise<string> {
     // The single valve again: no code-issuing path (authorize, create-code,
     // Telegram) hands a demo persona a code to redeem (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, input.userId);
+    // And again: a password account with an unverified address (verified-email.ts).
+    await refuseUnverifiedEmail(this.prisma, this.settings, input.userId);
     const code = crypto.randomBytes(32).toString('base64url');
 
     const expiresAt = new Date();

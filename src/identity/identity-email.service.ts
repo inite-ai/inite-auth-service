@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,6 +9,8 @@ import * as crypto from 'crypto';
 
 @Injectable()
 export class IdentityEmailService {
+  private readonly logger = new Logger(IdentityEmailService.name);
+
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
@@ -116,6 +118,19 @@ export class IdentityEmailService {
     const verificationLink = `${rpOrigin}/verify-email?token=${token}`;
     // An account with an unverified email necessarily has an email on file.
     await this.emailService.sendEmailVerification(user.email!, verificationLink);
+  }
+
+  /**
+   * The link a password sign-up needs before it is issued any token
+   * (verified-email.ts). Best effort, like the welcome mail: a failed send
+   * never fails the sign-up, and the account page sends it again.
+   */
+  async sendVerificationBestEffort(userId: string): Promise<void> {
+    try {
+      await this.resendEmailVerification(userId);
+    } catch (error: unknown) {
+      this.logger.error(`Verification mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
   }
 
   /**

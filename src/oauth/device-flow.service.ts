@@ -2,12 +2,15 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { OAuthClient, DeviceAuthorization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { refuseDemoPersona } from '../auth/demo-boundary';
+import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { SettingsService } from '../common/settings/settings.service';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -57,7 +60,10 @@ function generateUserCode(): string {
 
 @Injectable()
 export class DeviceFlowService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly settings?: SettingsService,
+  ) {}
 
   static readonly GRANT_TYPE = DEVICE_GRANT_TYPE;
 
@@ -173,6 +179,8 @@ export class DeviceFlowService {
   }): Promise<DeviceAuthorization> {
     // A demo persona approves no device (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, opts.userId);
+    // Nor does a password account with an unverified address (verified-email.ts).
+    await refuseUnverifiedEmail(this.prisma, this.settings, opts.userId);
     const normalised = opts.userCode.trim().toUpperCase();
     const row = await this.findByUserCode(normalised);
     if (!row) {

@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { closeDb, db } from './support/db';
+import { ISSUER } from './support/env';
 import { login, REDIRECT_URI, RESOURCE, signedInPerson, unique } from './support/flows';
 import { claims, Visitor } from './support/http';
+import { personRoutes } from './support/person-routes';
 
 const TOKEN = '/v1/oauth/token';
 /** Made for this run; the row stores its hash like any confidential client's. */
@@ -90,6 +92,7 @@ describe('a demo token', () => {
 
 describe('a client_credentials token', () => {
   let machineToken: string;
+  let machineGrant: Record<string, string>;
   const visitor = new Visitor();
 
   beforeAll(async () => {
@@ -99,14 +102,12 @@ describe('a client_credentials token', () => {
         token_endpoint_auth_method: 'client_secret_post',
       },
     });
-    const res = await visitor.post(TOKEN, {
-      form: {
-        grant_type: 'client_credentials',
-        client_id: reg.body.client_id as string,
-        client_secret: reg.body.client_secret as string,
-        resource: RESOURCE,
-      },
-    });
+    machineGrant = {
+      grant_type: 'client_credentials',
+      client_id: reg.body.client_id as string,
+      client_secret: reg.body.client_secret as string,
+    };
+    const res = await visitor.post(TOKEN, { form: { ...machineGrant, resource: RESOURCE } });
     if (res.status !== 200) throw new Error(`client_credentials: ${res.status}`);
     machineToken = res.body.access_token as string;
   });
@@ -116,7 +117,29 @@ describe('a client_credentials token', () => {
     expect(res.status).toBe(401);
   });
 
-  it.todo('is refused at every person-only endpoint — enabled with the access-policy change');
+  // Every route behind the person guard or the session guard, as the
+  // controllers declare them: the list cannot fall behind a new route.
+  it('is refused at every route that acts for a person', async () => {
+    const routes = personRoutes();
+    expect(routes.length).toBeGreaterThanOrEqual(40);
+    // The same client asks for a token meant for this server itself: whether
+    // or not one is issued, a machine is not a person here.
+    const forAuth = await visitor.post(TOKEN, {
+      form: { ...machineGrant, resource: ISSUER },
+    });
+    const tokens = [machineToken, forAuth.body?.access_token as string | undefined].filter(
+      (t): t is string => typeof t === 'string',
+    );
+    const served: string[] = [];
+    for (const bearer of tokens) {
+      for (const route of routes) {
+        const body = route.method === 'GET' ? {} : { json: {} };
+        const res = await new Visitor().request(route.method, route.path, { ...body, bearer });
+        if (res.status !== 401) served.push(`${route.method} ${route.path}: ${res.status}`);
+      }
+    }
+    expect(served).toEqual([]);
+  });
 
   it('is not an administrator', async () => {
     for (const path of [

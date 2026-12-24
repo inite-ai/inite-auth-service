@@ -6,6 +6,6 @@
     "isolatedModules": true,
     "incremental": false
   },
-  "include": ["./**/*.ts"],
+  "include": ["./**/*.ts", "../../src/types/**/*.d.ts"],
   "exclude": []
 }

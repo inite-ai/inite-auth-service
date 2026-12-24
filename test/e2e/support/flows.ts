@@ -110,9 +110,11 @@ export function authorizeQuery(clientId: string, proof: Pkce): Record<string, st
 }
 
 /**
- * /authorize as a signed-in browser, then the consent screen's approval when
- * the server sends the browser there. Returns the last answer when no code
- * came back, so a refusal can be asserted on.
+ * /authorize as a signed-in browser, then the consent screen as the login UI
+ * drives it: the request is put to the server, which either answers with the
+ * finished redirect or with a single-use ticket, and the approval is given on
+ * that ticket. Returns the last answer when no code came back, so a refusal
+ * can be asserted on.
  */
 export async function authorize(
   visitor: Visitor,
@@ -126,7 +128,7 @@ export async function authorize(
   if (direct && first.location?.href.startsWith(REDIRECT_URI)) return { code: direct, last: first };
   if (first.location?.pathname !== '/consent') return { code: null, last: first };
 
-  const approved = await visitor.post('/v1/oauth/create-code', {
+  const asked = await visitor.post('/v1/oauth/consent/request', {
     json: {
       clientId,
       redirectUri: REDIRECT_URI,
@@ -136,8 +138,20 @@ export async function authorize(
       resource: RESOURCE,
     },
   });
-  const code = typeof approved.body?.code === 'string' ? (approved.body.code as string) : null;
-  return { code, last: approved };
+  if (asked.status !== 200) return { code: null, last: asked };
+  if (asked.body.required !== true) return { code: codeIn(asked), last: asked };
+
+  const approved = await visitor.post('/v1/oauth/consent/decision', {
+    json: { ticket: asked.body.ticket as string, decision: 'approve' },
+  });
+  return { code: codeIn(approved), last: approved };
+}
+
+/** The code in the redirect the server built, and only when it goes to the registered address. */
+function codeIn(reply: Reply): string | null {
+  const to: unknown = reply.body?.redirect_to;
+  if (typeof to !== 'string' || !to.startsWith(REDIRECT_URI)) return null;
+  return new URL(to).searchParams.get('code');
 }
 
 export function exchangeCode(

@@ -13,15 +13,15 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.module.ts', '!src/main.ts', '!src/migrations/**'],
   coverageDirectory: './coverage',
   // Ratchet floor: set a few points below the measured baseline
-  // (stmts 79.2 / branch 69.6 / funcs 73.2 / lines 79.5, December 2026) so `test:cov`
+  // (stmts 82.8 / branch 73.9 / funcs 77.0 / lines 83.3, 24 December 2026) so `test:cov`
   // fails on a regression without flaking on run-to-run jitter. Raise the
   // floor as coverage climbs — never lower it. CI runs it (ci.yml, build-test).
   coverageThreshold: {
     global: {
-      statements: 77,
-      branches: 67,
-      functions: 71,
-      lines: 77,
+      statements: 81,
+      branches: 72,
+      functions: 75,
+      lines: 81,
     },
   },
   testEnvironment: 'node',

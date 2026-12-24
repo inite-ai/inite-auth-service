@@ -31,7 +31,7 @@ To use services you already run, point the suite at them:
 | Variable | Default | |
 |---|---|---|
 | `E2E_DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:5439/auth_e2e` | The database name must end in `_e2e`: the setup **drops and rebuilds its schema** on every run and refuses any other name. |
-| `E2E_REDIS_HOST`, `E2E_REDIS_PORT`, `E2E_REDIS_PASSWORD` | `127.0.0.1`, `6389`, none | Sessions and counters land here; nothing is flushed. |
+| `E2E_REDIS_HOST`, `E2E_REDIS_PORT`, `E2E_REDIS_PASSWORD` | `127.0.0.1`, `6389`, none | Sessions and counters land here. One key is deleted at the start of a run: `signup:global`, the hour's count of sign-ups. |
 | `E2E_APP_LOGS` | unset | `1` prints the application's log to the terminal. |
 | `E2E_APP_LOG_FILE` | `<tmp>/inite-auth-e2e-app.log` | Where the application's log goes otherwise. |
 
@@ -41,7 +41,9 @@ These are read by the test setup only. The application has no new variable.
 
 `test/e2e/setup/global-setup.ts`, once per run:
 
-1. Empties the database's `public` schema.
+1. Empties the database's `public` schema. Deletes the hour's count of sign-ups
+   from Redis (`signup:global`), the one limit that is not per visitor, so a
+   run does not inherit the sign-ups of the run before it.
 2. Runs `scripts/migrate.js`, the repository's one migration path. On an empty
    database that is `prisma migrate deploy` over every migration, so a
    migration that does not apply from nothing fails the run

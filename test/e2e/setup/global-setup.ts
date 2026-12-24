@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import Redis from 'ioredis';
 import { Client } from 'pg';
 import {
   assertThrowawayDatabase,
@@ -29,6 +30,29 @@ async function emptyDatabase(): Promise<void> {
     await db.query('CREATE SCHEMA public');
   } finally {
     await db.end();
+  }
+}
+
+/**
+ * The one counter in Redis that is not per visitor: the sign-ups of everyone
+ * in the hour (SIGNUP_GLOBAL_HOURLY_LIMIT). The database starts empty on
+ * every run and so must this count, or a few runs in one hour refuse the
+ * suite's own sign-ups. Everything else in Redis is keyed by a session, an
+ * account or a visitor's address, all new on each run, and is left alone.
+ */
+async function forgetEarlierSignUps(): Promise<void> {
+  const redis = new Redis({
+    host: E2E_REDIS_HOST,
+    port: Number(E2E_REDIS_PORT),
+    password: E2E_REDIS_PASSWORD || undefined,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+  });
+  try {
+    await redis.connect();
+    await redis.del('signup:global');
+  } finally {
+    redis.disconnect();
   }
 }
 
@@ -127,6 +151,7 @@ async function waitForHealth(base: string): Promise<void> {
 export default async function globalSetup(): Promise<void> {
   assertThrowawayDatabase(E2E_DATABASE_URL);
   await emptyDatabase();
+  await forgetEarlierSignUps();
 
   const sink = await startMailSink();
   const port = await freePort();

@@ -38,6 +38,11 @@ export class Visitor {
     return this.send('POST', path, call);
   }
 
+  /** Any method, for the cases that walk the routes the controllers declare. */
+  request(method: string, path: string, call: Call = {}): Promise<Reply> {
+    return this.send(method, path, call);
+  }
+
   hasSession(): boolean {
     return this.cookies.has('inite.sid');
   }

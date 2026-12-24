@@ -8,14 +8,11 @@ import { SettingsService } from '../common/settings/settings.service';
 import { refuseDisabledAccount } from '../account/account-state';
 import { PersonalWorkspaceService } from './personal-workspace.service';
 import { asksForOrganisation, entitledScope } from './scope-entitlement';
-import { STANDARD_SCOPES } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId, STANDARD_SCOPES } from './oauth-scopes.registry';
 
 const PUBLIC_CLIENT_CONSENT_REQUIRED = 'PUBLIC_CLIENT_CONSENT_REQUIRED';
 /** What any client may be told about the person without asking again. */
 const IDENTITY_BASELINE = new Set<string>(STANDARD_SCOPES);
-
-/** Dynamically registered clients: third parties by construction. */
-const DCR_PREFIX = 'dcr_';
 
 export interface ConsentQuestion {
   userId: string;
@@ -52,7 +49,8 @@ export class ConsentService {
   ) {}
 
   static isFirstParty(client: { clientId: string; firstParty?: boolean | null }): boolean {
-    return !!client.firstParty && !client.clientId.startsWith(DCR_PREFIX);
+    // A self-registered client (dcr_*, metadata document) is a third party by construction.
+    return !!client.firstParty && !isSelfRegisteredClientId(client.clientId);
   }
 
   static scopesOf(scope: string | null | undefined): string[] {

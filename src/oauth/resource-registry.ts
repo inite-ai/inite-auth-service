@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isDynamicClientId } from './oauth-scopes.registry';
-import { isMetadataDocumentClientId } from './client-metadata-document';
+import { isDynamicClientId, isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**
  * Which RFC 8707 resources an unrestricted client may bind a token to.
@@ -198,7 +197,7 @@ export function assertResourceAllowed(
  * 8707 and their own APIs read that audience.
  */
 export function mustNameResource(client: Pick<ResourceBoundClient, 'clientId'>): boolean {
-  return isDynamicClientId(client.clientId) || isMetadataDocumentClientId(client.clientId);
+  return isSelfRegisteredClientId(client.clientId);
 }
 
 /** Throws RFC 8707 `invalid_target` when a client that must name a resource named none. */

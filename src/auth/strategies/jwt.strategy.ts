@@ -4,7 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { JwksService } from '../../common/jwks.service';
-import { isDynamicClientId } from '../../oauth/oauth-scopes.registry';
+import { isSelfRegisteredClientId } from '../../oauth/oauth-scopes.registry';
 import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { passkeyAtFromClaims } from '../operator-assurance';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -170,7 +170,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    */
   private async isAuthResourceToken(payload: JwtPayload): Promise<boolean> {
     const clientId = payload.client_id;
-    if (!this.prisma || typeof clientId !== 'string' || isDynamicClientId(clientId)) return false;
+    if (!this.prisma || typeof clientId !== 'string' || isSelfRegisteredClientId(clientId)) return false;
     if (!audienceIncludes(payload.aud, this.issuer) || payload.act !== undefined) return false;
     const client = await this.prisma.oAuthClient.findUnique({
       where: { clientId },
@@ -193,7 +193,7 @@ function machinePrincipal(payload: JwtPayload) {
     // Told apart so no admin guard reads either as a provisioned service
     // (admin-scope.ts): a self-registered client, and an exchanged token,
     // which names another party's subject and has dropped its userId.
-    dynamicClient: isDynamicClientId(payload.client_id) || isDynamicClientId(payload.sub),
+    dynamicClient: isSelfRegisteredClientId(payload.client_id) || isSelfRegisteredClientId(payload.sub),
     delegated: payload.act !== undefined,
   };
 }

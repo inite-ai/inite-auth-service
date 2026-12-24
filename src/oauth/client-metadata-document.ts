@@ -6,8 +6,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BlockedFetch, safeFetch, SafeFetchOptions } from '../common/safe-fetch';
 import { dcrSupportedScopes } from './oauth-scopes.registry';
 import { MetadataDocumentError } from './contracts/metadata-document.error';
+import { resemblesFirstParty } from './dcr-policy.service';
 
 export { MetadataDocumentError };
+export { isMetadataDocumentClientId } from './client-id-url';
 
 /**
  * OAuth Client ID Metadata Documents (draft-ietf-oauth-client-id-metadata-document,
@@ -37,17 +39,6 @@ const MAX_CACHED = 1000;
 const ALLOWED_GRANTS = ['authorization_code', 'refresh_token'];
 const DEFAULT_SCOPES = ['openid', 'profile', 'email'];
 
-/** A client_id that names a metadata document: https, a path, no fragment or credentials. */
-export function isMetadataDocumentClientId(clientId: string | null | undefined): boolean {
-  if (typeof clientId !== 'string' || clientId.length > 2048 || !clientId.startsWith('https://')) return false;
-  try {
-    const url = new URL(clientId);
-    return url.pathname !== '/' && !url.hash && !url.username && !url.password && url.href === clientId;
-  } catch {
-    return false;
-  }
-}
-
 interface ClientMetadata {
   client_id?: unknown;
   client_name?: unknown;
@@ -59,6 +50,8 @@ interface ClientMetadata {
   token_endpoint_auth_method?: unknown;
   policy_uri?: unknown;
   tos_uri?: unknown;
+  client_secret?: unknown;
+  client_secret_expires_at?: unknown;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -88,6 +81,10 @@ function checkIdentity(clientId: string, doc: ClientMetadata): void {
   if (doc.client_id !== clientId) throw new MetadataDocumentError('client_id in the document does not match its URL');
   const method = doc.token_endpoint_auth_method ?? 'none';
   if (method !== 'none') throw new MetadataDocumentError('only public clients (token_endpoint_auth_method "none") may use a metadata document');
+  // §4.1: there is no way to share a secret through a public document.
+  if (doc.client_secret !== undefined || doc.client_secret_expires_at !== undefined) {
+    throw new MetadataDocumentError('a metadata document must not carry client_secret');
+  }
 }
 
 function redirectsOf(doc: ClientMetadata): string[] {
@@ -112,16 +109,18 @@ function scopesOf(doc: ClientMetadata): string[] {
   return scopes.length ? [...new Set(scopes)] : DEFAULT_SCOPES;
 }
 
-function nameOf(clientId: string, doc: ClientMetadata): string {
+/** MCP 2026-07-28 (client registration): client_id, client_name and redirect_uris are required. */
+function nameOf(doc: ClientMetadata): string {
   const name = typeof doc.client_name === 'string' ? doc.client_name.trim() : '';
-  return name ? name.slice(0, 120) : new URL(clientId).host;
+  if (!name) throw new MetadataDocumentError('client_name is required');
+  return name.slice(0, 120);
 }
 
 /** The row a checked document becomes. Throws MetadataDocumentError with the reason. */
 export function rowFromDocument(clientId: string, doc: ClientMetadata) {
   checkIdentity(clientId, doc);
   return {
-    name: nameOf(clientId, doc),
+    name: nameOf(doc),
     redirectUris: redirectsOf(doc),
     allowedGrants: grantsOf(doc),
     allowedScopes: scopesOf(doc),
@@ -135,6 +134,32 @@ export function rowFromDocument(clientId: string, doc: ClientMetadata) {
   };
 }
 
+/** What the registry needs beyond the table: the switches, and a name check. */
+export interface MetadataDocumentPolicy {
+  /** CLIENT_ID_METADATA_DOCUMENTS_ENABLED. */
+  enabled(): boolean;
+  /** CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS, lower-case host names. */
+  deniedHosts(): string[];
+  /** How many new document clients a day may bring (DCR_DAILY_CAP). */
+  dailyCap(): number;
+}
+
+const OPEN_POLICY: MetadataDocumentPolicy = { enabled: () => true, deniedHosts: () => [], dailyCap: () => 500 };
+
+/** Is `host` a denied host or a subdomain of one? */
+export function isDeniedHost(host: string, denied: readonly string[]): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '');
+  return denied.some((entry) => {
+    const d = entry.trim().toLowerCase().replace(/^\*?\./, '').replace(/\.$/, '');
+    return d.length > 0 && (name === d || name.endsWith(`.${d}`));
+  });
+}
+
+/** A row a document may refresh: one a document made (public, no secret in use). */
+function madeFromDocument(row: Pick<OAuthClient, 'isPublic' | 'tokenEndpointAuthMethod'>): boolean {
+  return row.isPublic === true && row.tokenEndpointAuthMethod === 'none';
+}
+
 export class ClientMetadataDocuments {
   private readonly logger = new Logger(ClientMetadataDocuments.name);
   /** client_id URL -> when its row must be re-read from the document. */
@@ -143,19 +168,33 @@ export class ClientMetadataDocuments {
   constructor(
     private readonly prisma: PrismaService,
     private readonly fetchOptions: Partial<SafeFetchOptions> = {},
+    private readonly policy: MetadataDocumentPolicy = OPEN_POLICY,
   ) {}
 
   /**
    * Make sure the row for this client_id reflects its current document.
    * A fetch that fails keeps a row still within its lifetime; past it, the
-   * client is refused rather than served from a stale document.
+   * client is refused rather than served from a stale document. Nothing is
+   * remembered about a document that was refused (draft §4.4).
+   *
+   * The switch and the host deny-list are read on every call, before the
+   * cache: turning either on takes effect at once, also for a client whose
+   * document was read a minute ago.
    */
   async ensure(clientId: string): Promise<OAuthClient | null> {
+    if (!this.policy.enabled()) throw new MetadataDocumentError('client metadata documents are not accepted here');
+    if (isDeniedHost(new URL(clientId).hostname, this.policy.deniedHosts())) {
+      throw new MetadataDocumentError('this client_id host is not accepted here');
+    }
     const until = this.freshUntil.get(clientId);
     if (until && until > Date.now()) return null; // the caller reads the row
+    const existing = await this.prisma.oAuthClient.findUnique({ where: { clientId } });
+    // A client registered another way under a URL-shaped id keeps its registration.
+    if (existing && !madeFromDocument(existing)) return null;
+    if (!existing) await this.assertUnderDailyCap();
     const doc = await this.fetchDocument(clientId);
     const row = rowFromDocument(clientId, doc.body);
-    const existing = await this.prisma.oAuthClient.findUnique({ where: { clientId } });
+    await this.assertNameAllowed(row.name);
     const client = existing
       ? await this.prisma.oAuthClient.update({ where: { clientId }, data: row })
       : await this.prisma.oAuthClient.create({
@@ -168,6 +207,27 @@ export class ClientMetadataDocuments {
     }
     this.freshUntil.set(clientId, Date.now() + doc.ttlMs);
     return client;
+  }
+
+  /** The name rule of open registration (dcr-policy.service.ts): not one of the deployment's own. */
+  private async assertNameAllowed(name: string): Promise<void> {
+    const own = await this.prisma.oAuthClient.findMany({
+      where: { firstParty: true, NOT: [{ clientId: { startsWith: 'dcr_' } }, { clientId: { startsWith: 'https://' } }] },
+      select: { clientId: true, name: true },
+    });
+    if (resemblesFirstParty(name, own.flatMap((c) => [c.clientId, c.name]))) {
+      throw new MetadataDocumentError('client_name resembles one of this server’s own applications');
+    }
+  }
+
+  /** New document clients are bounded per day, like open registration; the table is the count. */
+  private async assertUnderDailyCap(): Promise<void> {
+    const today = await this.prisma.oAuthClient.count({
+      where: { clientId: { startsWith: 'https://' }, createdAt: { gt: new Date(Date.now() - 86400 * 1000) } },
+    });
+    if (today >= this.policy.dailyCap()) {
+      throw new MetadataDocumentError('too many new clients today; try again tomorrow');
+    }
   }
 
   private async fetchDocument(clientId: string): Promise<{ body: ClientMetadata; ttlMs: number }> {

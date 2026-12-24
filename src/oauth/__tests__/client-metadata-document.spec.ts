@@ -4,10 +4,19 @@ import type { LookupAddress } from 'node:dns';
 import { UnauthorizedException } from '@nestjs/common';
 import {
   ClientMetadataDocuments,
+  isDeniedHost,
   isMetadataDocumentClientId,
   MetadataDocumentError,
   rowFromDocument,
 } from '../client-metadata-document';
+import { metadataDocumentPolicy } from '../client-metadata-policy';
+import { ConsentService } from '../consent.service';
+import { isSelfRegisteredClientId, permittedScopes } from '../oauth-scopes.registry';
+import { absoluteLifetimeSeconds } from '../refresh-lifetime';
+import { carriesOperatorClaims, mayHoldOperatorScopes } from '../operator-client';
+import { mustNameResource } from '../resource-registry';
+import { SETTINGS_REGISTRY } from '../../common/settings/settings.registry';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { Resolve } from '../../common/safe-fetch';
@@ -38,7 +47,16 @@ function fakePrisma() {
       return Promise.resolve(rows.get(where.clientId));
     }),
   };
-  return { prisma: { oAuthClient } as unknown as PrismaService, rows, oAuthClient };
+  // Nothing first-party in the table, no document client made today, unless a test says so.
+  Object.assign(oAuthClient, {
+    findMany: jest.fn(() => Promise.resolve([] as Array<{ clientId: string; name: string }>)),
+    count: jest.fn(() => Promise.resolve(0)),
+  });
+  return {
+    prisma: { oAuthClient } as unknown as PrismaService,
+    rows,
+    oAuthClient: oAuthClient as typeof oAuthClient & { findMany: jest.Mock; count: jest.Mock },
+  };
 }
 
 describe('which client_ids name a metadata document', () => {
@@ -50,6 +68,11 @@ describe('which client_ids name a metadata document', () => {
     ['https://app.example.com/c.json#x', false],
     ['dcr_0123', false],
     ['smart-chat', false],
+    // draft §3: no dot segments; any other spelling of the URL than its normal form.
+    ['https://app.example.com/a/../client.json', false],
+    ['https://app.example.com/./client.json', false],
+    ['https://APP.example.com/client.json', false],
+    ['https://app.example.com:8443/client.json', true],
   ])('%s → %s', (id, expected) => {
     expect(isMetadataDocumentClientId(id)).toBe(expected);
   });
@@ -80,6 +103,16 @@ describe('what a document may claim', () => {
       expect(() => rowFromDocument(id, { ...good, redirect_uris })).toThrow(/redirect_uris/);
     },
   );
+
+  it('requires client_name (MCP 2026-07-28: client_id, client_name, redirect_uris)', () => {
+    expect(() => rowFromDocument(id, { client_id: id, redirect_uris: good.redirect_uris })).toThrow(/client_name is required/);
+    expect(() => rowFromDocument(id, { ...good, client_name: '   ' })).toThrow(/client_name is required/);
+  });
+
+  it('refuses a document that carries a client secret (draft §4.1)', () => {
+    expect(() => rowFromDocument(id, { ...good, client_secret: 's' })).toThrow(/client_secret/);
+    expect(() => rowFromDocument(id, { ...good, client_secret_expires_at: 0 })).toThrow(/client_secret/);
+  });
 
   it('allows a loopback redirect for native apps', () => {
     expect(rowFromDocument(id, { ...good, redirect_uris: ['http://127.0.0.1:8123/cb'] }).redirectUris).toEqual(['http://127.0.0.1:8123/cb']);
@@ -136,5 +169,194 @@ describe('fetching the document', () => {
     const { prisma } = fakePrisma();
     const registry = new OAuthClientRegistryService(prisma, { ports: [443], resolve: dns({ 'app.example.com': '127.0.0.1' }) });
     await expect(registry.validateClient('https://app.example.com/client.json')).rejects.toThrow(UnauthorizedException);
+  });
+  describe('the runtime switches', () => {
+    const id = () => `http://client.test:${port}/client.json`;
+    const doc = (over: Record<string, unknown> = {}) => ({
+      client_id: id(),
+      client_name: 'Local',
+      redirect_uris: ['https://client.test/cb'],
+      ...over,
+    });
+    const docsWith = (env: Record<string, string>, prisma: PrismaService) =>
+      new ClientMetadataDocuments(prisma, local(), metadataDocumentPolicy(fakeSettings(env)));
+
+    it('both settings are in the admin registry: enabled is a flag on by default, the deny-list a csv', () => {
+      const def = (key: string) => SETTINGS_REGISTRY.find((d) => d.key === key);
+      expect(def('CLIENT_ID_METADATA_DOCUMENTS_ENABLED')).toMatchObject({ type: 'flag', default: 'true' });
+      expect(def('CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS')).toMatchObject({ type: 'csv' });
+    });
+
+    it('off: no document is fetched, and a client read a moment ago is refused as well', async () => {
+      body = doc();
+      const { prisma } = fakePrisma();
+      const env: Record<string, string> = {};
+      const docs = docsWith(env, prisma);
+      await docs.ensure(id());
+      env.CLIENT_ID_METADATA_DOCUMENTS_ENABLED = 'false';
+      await expect(docs.ensure(id())).rejects.toThrow(MetadataDocumentError);
+      expect(hits).toBe(1);
+    });
+
+    it('a denied host, and any subdomain of it, is refused before any fetch, cached or not', async () => {
+      body = doc();
+      const { prisma, rows } = fakePrisma();
+      const env: Record<string, string> = {};
+      const docs = docsWith(env, prisma);
+      await docs.ensure(id());
+      env.CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS = 'other.example, CLIENT.test';
+      await expect(docs.ensure(id())).rejects.toThrow(/host is not accepted/);
+      expect(hits).toBe(1);
+
+      const fresh = docsWith({ CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS: 'test' }, fakePrisma().prisma);
+      await expect(fresh.ensure(id())).rejects.toThrow(/host is not accepted/);
+      expect(hits).toBe(1);
+      expect(rows.size).toBe(1);
+    });
+
+    it.each([
+      ['evil.example', ['evil.example'], true],
+      ['a.b.evil.example', ['evil.example'], true],
+      ['a.evil.example', ['*.evil.example'], true],
+      ['EVIL.example.', ['evil.example'], true],
+      ['notevil.example', ['evil.example'], false],
+      ['evil.example.org', ['evil.example'], false],
+      ['app.example', [''], false],
+    ])('isDeniedHost(%s, %j) → %s', (host, denied, expected) => {
+      expect(isDeniedHost(host, denied)).toBe(expected);
+    });
+
+    it('validateClient answers "Invalid client" for a URL client_id when the switch is off', async () => {
+      const { prisma } = fakePrisma();
+      const registry = new OAuthClientRegistryService(
+        prisma,
+        local(),
+        fakeSettings({ CLIENT_ID_METADATA_DOCUMENTS_ENABLED: 'false' }),
+      );
+      const refused = registry.validateClient('https://app.example.com/client.json');
+      await expect(refused).rejects.toThrow(UnauthorizedException);
+      await expect(refused).rejects.toThrow(/not accepted here/);
+      expect(hits).toBe(0);
+    });
+  });
+
+  describe('what is kept, and what is not', () => {
+    const id = () => `http://client.test:${port}/client.json`;
+
+    it('an invalid document leaves no row and is not remembered: the next request reads it again', async () => {
+      body = { client_id: 'https://evil.example/client.json', client_name: 'X', redirect_uris: ['https://client.test/cb'] };
+      const { prisma, rows } = fakePrisma();
+      const docs = new ClientMetadataDocuments(prisma, local());
+      await expect(docs.ensure(id())).rejects.toThrow(MetadataDocumentError);
+      expect(rows.size).toBe(0);
+      body = { client_id: id(), client_name: 'Fixed', redirect_uris: ['https://client.test/cb'] };
+      await docs.ensure(id());
+      expect(hits).toBe(2);
+      expect(rows.get(id())).toMatchObject({ name: 'Fixed' });
+    });
+
+    it('a name that reads as one of the deployment’s own applications is refused, as open registration does', async () => {
+      body = { client_id: id(), client_name: 'INITE Billing', redirect_uris: ['https://client.test/cb'] };
+      const { prisma, rows } = fakePrisma();
+      await expect(new ClientMetadataDocuments(prisma, local()).ensure(id())).rejects.toThrow(/resembles/);
+      expect(rows.size).toBe(0);
+    });
+
+    it('a client registered another way under a URL-shaped id is left as it is: no fetch, no overwrite', async () => {
+      body = { client_id: id(), client_name: 'Local', redirect_uris: ['https://client.test/cb'] };
+      const { prisma, rows } = fakePrisma();
+      const provisioned = { clientId: id(), name: 'Provisioned', isPublic: false, tokenEndpointAuthMethod: 'client_secret_post', firstParty: true };
+      rows.set(id(), { ...provisioned });
+      await new ClientMetadataDocuments(prisma, local()).ensure(id());
+      expect(hits).toBe(0);
+      expect(rows.get(id())).toEqual(provisioned);
+    });
+
+    it('new document clients are bounded per day; a known one is still refreshed', async () => {
+      body = { client_id: id(), client_name: 'Local', redirect_uris: ['https://client.test/cb'] };
+      const { prisma, rows, oAuthClient } = fakePrisma();
+      oAuthClient.count.mockResolvedValue(3);
+      const docs = new ClientMetadataDocuments(prisma, local(), metadataDocumentPolicy(fakeSettings({ DCR_DAILY_CAP: '3' })));
+      await expect(docs.ensure(id())).rejects.toThrow(/too many new clients/);
+      expect(hits).toBe(0);
+      rows.set(id(), { clientId: id(), name: 'Old', isPublic: true, tokenEndpointAuthMethod: 'none' });
+      await docs.ensure(id());
+      expect(rows.get(id())).toMatchObject({ name: 'Local' });
+    });
+
+    it('a redirect is not followed and an oversized document is cut', async () => {
+      const big = http.createServer((req, res) => {
+        if (req.url === '/redirect.json') {
+          res.writeHead(302, { location: '/client.json' });
+          res.end();
+          return;
+        }
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ pad: 'x'.repeat(64 * 1024) }));
+      });
+      await new Promise<void>((r) => big.listen(0, '127.0.0.1', r));
+      const bigPort = (big.address() as AddressInfo).port;
+      const opts = { requireHttps: false, ports: [bigPort], allowPrivateHosts: ['client.test'], resolve: dns({ 'client.test': '127.0.0.1' }) };
+      const { prisma, rows } = fakePrisma();
+      const docs = new ClientMetadataDocuments(prisma, opts);
+      try {
+        await expect(docs.ensure(`http://client.test:${bigPort}/redirect.json`)).rejects.toThrow(MetadataDocumentError);
+        await expect(docs.ensure(`http://client.test:${bigPort}/client.json`)).rejects.toThrow(MetadataDocumentError);
+        expect(rows.size).toBe(0);
+      } finally {
+        big.closeAllConnections();
+        await new Promise<void>((r) => big.close(() => r()));
+      }
+    });
+  });
+});
+
+describe('a metadata-document client is a self-registered client, whatever its row says', () => {
+  const id = 'https://app.example.com/client.json';
+  // A row someone marked by hand: none of the marks is honoured.
+  const marked = {
+    clientId: id,
+    firstParty: true,
+    isPublic: false,
+    operatorClaims: true,
+    machineOperator: true,
+    allowedScopes: ['openid', 'brain:admin', 'admin', 'telegram'],
+    allowedGrants: ['authorization_code'],
+  };
+
+  it('is told apart by its client_id alone', () => {
+    expect(isSelfRegisteredClientId(id)).toBe(true);
+    expect(isSelfRegisteredClientId('dcr_0123')).toBe(true);
+    expect(isSelfRegisteredClientId('inite-cli')).toBe(false);
+  });
+
+  it('the scope ceiling is the one open registration has', () => {
+    expect(permittedScopes(marked, 'openid brain:read brain:write brain:admin admin telegram offline_access')).toEqual(
+      permittedScopes({ ...marked, clientId: 'dcr_0123' }, 'openid brain:read brain:write brain:admin admin telegram offline_access'),
+    );
+    expect(permittedScopes(marked, 'brain:admin admin')).toEqual([]);
+  });
+
+  it('is never first-party: consent is asked, the third-party refresh ceiling applies, no operator power', () => {
+    expect(ConsentService.isFirstParty(marked)).toBe(false);
+    expect(absoluteLifetimeSeconds(undefined, marked)).toBe(30 * 86400);
+    expect(mayHoldOperatorScopes(marked)).toBe(false);
+    expect(carriesOperatorClaims(marked)).toBe(false);
+    expect(mustNameResource(marked)).toBe(true);
+  });
+
+  it('consent is required until the person has approved every scope asked', async () => {
+    const consents: Record<string, string[]> = {};
+    const consent = new ConsentService({
+      oAuthClient: { findUnique: async () => ({ ...marked }) },
+      oAuthConsent: { findUnique: async () => (consents[id] ? { scopes: consents[id] } : null) },
+      membership: { count: async () => 1, findFirst: async () => ({ id: 'm' }), findMany: async () => [{ id: 'm' }] },
+      user: { findUnique: async () => ({ id: 'u1', emailVerified: true }) },
+    } as unknown as PrismaService);
+    const ask = (scope: string) => consent.isRequired({ userId: 'u1', clientId: id, scope });
+    await expect(ask('openid profile')).resolves.toBe(true);
+    consents[id] = ['openid', 'profile'];
+    await expect(ask('openid profile')).resolves.toBe(false);
+    await expect(ask('openid profile brain:read')).resolves.toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { redirectHostsOf } from './redirect-hosts';
-import { isDynamicClientId } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 import { Inject, Injectable, BadRequestException, Optional, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -12,6 +12,8 @@ import { dcrError } from './oauth-errors';
 import { assertDcrDisplayUris, displayUriOrNull, redirectUriProblem } from './client-uri-policy';
 import { ClientMetadataDocuments, isMetadataDocumentClientId, MetadataDocumentError } from './client-metadata-document';
 import type { SafeFetchOptions } from '../common/safe-fetch';
+import { SettingsService } from '../common/settings/settings.service';
+import { metadataDocumentPolicy } from './client-metadata-policy';
 
 /** safeFetch options for client metadata documents (tests inject a resolver). */
 export const CLIENT_METADATA_FETCH_OPTIONS = Symbol('CLIENT_METADATA_FETCH_OPTIONS');
@@ -83,8 +85,11 @@ export class OAuthClientRegistryService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() @Inject(CLIENT_METADATA_FETCH_OPTIONS) fetchOptions: Partial<SafeFetchOptions> = {},
+    // Optional: unit fixtures build the registry without settings; documents
+    // are then accepted as the registry defaults say (on, no host denied).
+    @Optional() settings?: SettingsService,
   ) {
-    this.documents = new ClientMetadataDocuments(prisma, fetchOptions);
+    this.documents = new ClientMetadataDocuments(prisma, fetchOptions, metadataDocumentPolicy(settings));
   }
 
   /**
@@ -109,7 +114,9 @@ export class OAuthClientRegistryService {
    */
   async validateClient(clientId: string, clientSecret: string): Promise<OAuthClient>;
   async validateClient(clientId: string, clientSecret?: string): Promise<OAuthClient> {
-    if (!clientSecret && isMetadataDocumentClientId(clientId)) await this.readMetadataDocument(clientId);
+    // Also with a secret presented: a document client has none, and the
+    // switch and the host deny-list apply however it is addressed.
+    if (isMetadataDocumentClientId(clientId)) await this.readMetadataDocument(clientId);
     const client = await this.prisma.oAuthClient.findFirst({
       where: { clientId, active: true },
     });
@@ -202,7 +209,7 @@ export class OAuthClientRegistryService {
     // Only the deployment's own applications are vouched for. Anyone else
     // chose their own name and logo: the screen says so, shows where the
     // person will be sent, and does not load a stranger's image.
-    const verified = client.firstParty === true && !isDynamicClientId(client.clientId);
+    const verified = client.firstParty === true && !isSelfRegisteredClientId(client.clientId);
     return {
       clientId: client.clientId,
       name: client.name,

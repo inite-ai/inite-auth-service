@@ -108,6 +108,47 @@ asked again, a wider set is. The device page always lists the scopes being
 approved. `PUBLIC_CLIENT_CONSENT_REQUIRED` (Admin → Settings → Tokens, on by
 default) turns the rule off.
 
+## Clients that name themselves (Client ID Metadata Documents)
+
+The MCP authorization specification (2026-07-28) prefers Client ID Metadata
+Documents (draft-ietf-oauth-client-id-metadata-document) over open
+registration (RFC 7591), which it deprecates. A `client_id` that is an https
+URL with a path names the client's own JSON document; Auth fetches it on the
+first `/authorize` and keeps a row for it.
+
+- The fetch goes through `safeFetch` only: https on a standard port, no credentials
+  in the URL, every address the name resolves to is checked on the socket
+  that connects (loopback, private, link-local and metadata ranges are
+  refused), no redirects, 16 KiB, 3 seconds.
+- The document must carry `client_id` equal to its URL (string comparison),
+  `client_name` and 1 to 10 `redirect_uris` (https, or loopback for native
+  applications). It must be a public client (`token_endpoint_auth_method`
+  absent or `none`) and carry no `client_secret`. A redirect URI in a
+  request is matched exactly, the port of a loopback URI aside (RFC 8252
+  §7.3).
+- Such a client is treated as self-registered by its `client_id` alone,
+  whatever its row says: never first-party, consent is always asked until
+  the person has approved the scopes, the scope ceiling is the one of open
+  registration, `resource` is required, the third-party refresh ceiling
+  applies, and no operator claim or CORS origin comes from it. Its name may
+  not read as one of the deployment's own applications.
+- The document is re-read when its `Cache-Control: max-age` runs out,
+  between 5 minutes and 24 hours. A document that could not be fetched or
+  is invalid is not remembered, and past its lifetime the client is refused
+  rather than served from a stale row.
+- New document clients per day are bounded by `DCR_DAILY_CAP` (counted
+  apart from `dcr_*` registrations).
+
+Two runtime settings (Admin → Settings → Security features):
+
+- `CLIENT_ID_METADATA_DOCUMENTS_ENABLED`, on by default. Off: a URL
+  `client_id` is refused at `/authorize` and at the token endpoint
+  (existing sign-ins of such clients stop refreshing), and discovery says
+  `client_id_metadata_document_supported: false`.
+- `CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS`, empty by default: host names
+  refused as `client_id`, subdomains included. Applies to the next request,
+  also for a client whose document is still cached.
+
 ## Product scopes need an organisation
 
 A client's `allowedScopes` says what the client may ask for, not who is

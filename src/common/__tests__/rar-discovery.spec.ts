@@ -53,4 +53,10 @@ describe('HealthController — RAR discovery metadata', () => {
     expect(meta.authorization_response_iss_parameter_supported).toBe(true);
     expect(meta.issuer).toBe('https://auth-api.inite.test');
   });
+
+  it('stops advertising client ID metadata documents when the switch is off', () => {
+    const off = controllerWith({ CLIENT_ID_METADATA_DOCUMENTS_ENABLED: 'false' });
+    expect((off.oauthAuthorizationServer() as Record<string, unknown>).client_id_metadata_document_supported).toBe(false);
+    expect((off.openidConfiguration() as Record<string, unknown>).client_id_metadata_document_supported).toBe(false);
+  });
 });

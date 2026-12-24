@@ -1,3 +1,4 @@
+import { metadataDocumentsEnabled } from '../oauth/client-metadata-policy';
 import { Controller, Get, Header, HttpStatus, HttpException, NotFoundException, Req, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
@@ -203,8 +204,10 @@ export class HealthController {
       userinfo_endpoint: `${issuer}/v1/oauth/userinfo`,
       jwks_uri: `${issuer}/.well-known/jwks.json`,
       registration_endpoint: `${issuer}/v1/oauth/register`,
-      // draft-ietf-oauth-client-id-metadata-document: an https client_id names its own metadata.
-      client_id_metadata_document_supported: true,
+      // draft-ietf-oauth-client-id-metadata-document §5: an https client_id
+      // names its own metadata. Follows the runtime switch, so a client is
+      // not sent to a server that would refuse it.
+      client_id_metadata_document_supported: metadataDocumentsEnabled(this.settings),
       // RFC 9207: every authorization response carries `iss`.
       authorization_response_iss_parameter_supported: true,
       revocation_endpoint: `${issuer}/v1/oauth/revoke`,

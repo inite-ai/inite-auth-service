@@ -22,6 +22,7 @@ import { ScimExceptionFilter } from './scim-exception.filter';
 import { ScimGroupsService } from './scim-groups.service';
 import { ScimGroupBody, ScimPatchBody, SCIM_CONTENT_TYPE } from './scim.contracts';
 import { resolveScimTenant, scimBaseUrl, ScimPrincipal } from './scim-support';
+import { Access } from '../access/access.decorator';
 
 /**
  * SCIM 2.0 Groups endpoint (RFC 7644) at /scim/v2/Groups. A group maps to a
@@ -31,6 +32,7 @@ import { resolveScimTenant, scimBaseUrl, ScimPrincipal } from './scim-support';
 @ApiBearerAuth('access-token')
 @UseGuards(ScimGuard)
 @UseFilters(ScimExceptionFilter)
+@Access.machine('scim:write')
 @Controller({ path: 'scim/v2', version: VERSION_NEUTRAL })
 export class ScimGroupsController {
   constructor(private readonly groups: ScimGroupsService) {}
@@ -42,6 +44,7 @@ export class ScimGroupsController {
     return this.groups.createGroup(this.tenant(req), body, scimBaseUrl(req));
   }
 
+  @Access.machine('scim:read')
   @Get('Groups')
   @Header('Content-Type', SCIM_CONTENT_TYPE)
   listGroups(
@@ -51,6 +54,7 @@ export class ScimGroupsController {
     return this.groups.listGroups(this.tenant(req), query, scimBaseUrl(req));
   }
 
+  @Access.machine('scim:read')
   @Get('Groups/:id')
   @Header('Content-Type', SCIM_CONTENT_TYPE)
   getGroup(@Param('id') id: string, @Req() req: Request) {

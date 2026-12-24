@@ -25,6 +25,7 @@ import { checkAuthorizationRequest } from './authorization-request';
 import { type LaneOrg } from './customer-lane';
 import { mergePushed, queryToParams } from './authorize-params';
 import { authorizeErrors } from './oauth-error.interceptor';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('oauth')
 @Controller({ path: 'oauth', version: '1' })
@@ -52,6 +53,7 @@ export class OAuthController {
    * "spray client_ids to enumerate which exist" failure mode where an
    * attacker probes for valid client registrations.
    */
+  @Access.public('RFC 6749 authorization endpoint: a browser with no session is sent to sign in')
   @Get('authorize')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @UseInterceptors(authorizeErrors)

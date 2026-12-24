@@ -27,8 +27,10 @@ import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { ApiKeysService } from '../oauth/api-keys.service';
 import { AdminScope, resolveAdminScope } from './admin-scope';
 import { CreateApiKeyDto } from './dto/create-api-key.dto';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('admin')
+@Access.operator('tenant')
 @Controller({ path: 'admin/api-keys', version: '1' })
 @UseGuards(AdminGuard)
 export class ApiKeysAdminController {

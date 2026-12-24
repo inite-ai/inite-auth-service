@@ -172,6 +172,14 @@ Where to add things:
   `*.controller.ts` registered in its `*.module.ts`), logic in a service,
   DTOs with `class-validator` in the module's `dto/`. Controllers must not
   import `src/prisma` (lint enforces it).
+  Every handler says who may call it with one `@Access.…` declaration
+  (`src/access/access.decorator.ts`), on itself or on its controller, next to
+  the guard that enforces it. `src/access/__tests__/access-policy.spec.ts`
+  fails on a handler without one and on a declaration its guards do not
+  amount to; the table of all routes is `src/access/access-policy.snapshot.json`
+  (`UPDATE_ACCESS_SNAPSHOT=1 npm test -- access-policy` rewrites it, and the
+  change is part of your PR). Nothing is added to
+  `src/access/access-policy.baseline.json`.
 - **New setting / feature flag** — an entry in `SETTINGS_REGISTRY` (types
   `flag` / `duration` / `csv` / `text`), read through the global
   `SettingsService`: `settings.flag('X_ENABLED')`,

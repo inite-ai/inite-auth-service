@@ -11,6 +11,7 @@ import { resolveAuthorizationDetailsTypes } from '../oauth/authorization-details
 import { supportedScopes } from '../oauth/oauth-scopes.registry';
 import { SettingsService } from './settings/settings.service';
 import { SERVICE_VERSION } from './service-version';
+import { Access } from '../access/access.decorator';
 
 @Controller({ version: VERSION_NEUTRAL })
 export class HealthController {
@@ -31,6 +32,7 @@ export class HealthController {
    * outside caller and gets a 404, as if the route did not exist. Found public
    * on auth-api.inite.ai in the family security baseline (H11, 29.10.2026).
    */
+  @Access.public('monitoring network only: the handler answers 404 to anything that came through the proxy')
   @Get('metrics')
   async metricsEndpoint(@Req() req: Request, @Res() res: Response): Promise<void> {
     if (cameThroughProxy(req)) throw new NotFoundException();
@@ -39,6 +41,7 @@ export class HealthController {
     res.send(body);
   }
 
+  @Access.public('liveness')
   @Get('health')
   health() {
     return {
@@ -49,6 +52,7 @@ export class HealthController {
     };
   }
 
+  @Access.public('readiness')
   @Get('ready')
   async ready() {
     const checks: Record<string, { ok: boolean; error?: string; latencyMs?: number }> = {};
@@ -86,6 +90,7 @@ export class HealthController {
    * Apple App Site Association for Passkeys/WebAuthn
    * Required for Safari to show "This Device" option for platform authenticators
    */
+  @Access.public('passkey association file for Apple platforms')
   @Get('.well-known/apple-app-site-association')
   @Header('Content-Type', 'application/json')
   appleAppSiteAssociation() {
@@ -96,12 +101,14 @@ export class HealthController {
     };
   }
 
+  @Access.public('the public signing keys')
   @Get('.well-known/jwks.json')
   @Header('Content-Type', 'application/json')
   jwks() {
     return this.jwksService.getJwks();
   }
 
+  @Access.public('OIDC discovery')
   @Get('.well-known/openid-configuration')
   openidConfiguration() {
     return this.authServerMetadata(this.issuer());
@@ -113,6 +120,7 @@ export class HealthController {
    * look here rather than at the OIDC discovery path, so we serve the
    * identical document at both locations.
    */
+  @Access.public('RFC 8414 discovery')
   @Get('.well-known/oauth-authorization-server')
   @Header('Content-Type', 'application/json')
   oauthAuthorizationServer() {
@@ -123,6 +131,7 @@ export class HealthController {
    * OpenID Shared Signals Framework — transmitter configuration. Receivers
    * discover how to configure a stream and how SETs are signed (our JWKS).
    */
+  @Access.public('Shared Signals discovery')
   @Get('.well-known/ssf-configuration')
   @Header('Content-Type', 'application/json')
   ssfConfiguration() {
@@ -144,6 +153,7 @@ export class HealthController {
    * authorization server protects this resource and how to present
    * bearer tokens.
    */
+  @Access.public('RFC 9728 discovery')
   @Get('.well-known/oauth-protected-resource')
   @Header('Content-Type', 'application/json')
   oauthProtectedResource() {

@@ -19,12 +19,14 @@ import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpsertMembershipDto } from './dto/upsert-membership.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { Access } from '../access/access.decorator';
 
 /**
  * Admin API for organizations, memberships, and custom roles. Tenant-scoped:
  * a company-scoped admin only sees/edits its own organization.
  */
 @ApiTags('admin')
+@Access.operator('tenant')
 @Controller({ path: 'admin/organizations', version: '1' })
 @UseGuards(AdminGuard)
 export class OrganizationsController {

@@ -16,6 +16,7 @@ import { AuthService } from '../auth.service';
 import { establishSession } from '../session/establish-session';
 import { SiweChallengeDto } from './dto/siwe-challenge.dto';
 import { SiweVerifyDto } from './dto/siwe-verify.dto';
+import { Access } from '../../access/access.decorator';
 
 /**
  * Sign-In With Ethereum (EIP-4361) LOGIN endpoints — unauthenticated.
@@ -43,12 +44,14 @@ export class WalletAuthController {
   }
 
   /** Runtime settings the wallet screens read: set in the admin, not at build. */
+  @Access.public('wallet sign-in settings for the login page')
   @Get('config')
   @ApiOperation({ summary: 'Public wallet settings for the browser' })
   browserConfig() {
     return this.wallet.browserConfig();
   }
 
+  @Access.public('sign-in start: a message for the wallet to sign')
   @Post('siwe/challenge')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -57,6 +60,7 @@ export class WalletAuthController {
     return this.wallet.createSiweChallenge(body.address);
   }
 
+  @Access.public("sign-in: the wallet's signature is the proof")
   @Post('siwe/verify')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })

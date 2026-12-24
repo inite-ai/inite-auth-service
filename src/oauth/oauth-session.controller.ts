@@ -41,9 +41,11 @@ import { assertS256Method } from './pkce-method';
 import { withWalletScopeGrant } from './wallet-grant';
 import { clearSessionCookies } from '../common/session-cookie';
 import { introspectedRoleClaims } from './org-claims';
+import { Access } from '../access/access.decorator';
 
 
 @ApiTags('oauth')
+@Access.session()
 @Controller({ path: 'oauth', version: '1' })
 export class OAuthSessionController {
   private readonly logger = new LoggerService();
@@ -67,6 +69,7 @@ export class OAuthSessionController {
   /**
    * User info endpoint (OIDC)
    */
+  @Access.person({ audience: 'any' })
   @Get('userinfo')
   @AcceptsAnyAccessToken()
   @UseGuards(JwtAuthGuard)
@@ -87,6 +90,7 @@ export class OAuthSessionController {
    * their refresh tokens" cleanup run through; an attacker burning
    * credentials trying to guess valid tokens trips the limit fast.
    */
+  @Access.clientAuth('RFC 7009: the client authenticates in the request')
   @Post('revoke')
   @UseGuards(ClientIdThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60000 } })
@@ -111,6 +115,7 @@ export class OAuthSessionController {
    * generous because RSes legitimately introspect on every request and
    * cache only briefly.
    */
+  @Access.clientAuth('RFC 7662: the client authenticates in the request')
   @Post('introspect')
   @UseGuards(ClientIdThrottlerGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
@@ -154,6 +159,7 @@ export class OAuthSessionController {
    * Logout endpoint
    */
    
+  @Access.public("RP-initiated logout: ends the caller's own session")
   @Get('logout')
   async logout(
     @Query() query: Record<string, unknown>,
@@ -252,6 +258,7 @@ export class OAuthSessionController {
    * who can reach the endpoint. Legitimate consent page loads it once
    * per session.
    */
+  @Access.public('what the consent screen shows about a client')
   @Get('client-info')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async clientInfo(@Query('client_id') clientId: string) {

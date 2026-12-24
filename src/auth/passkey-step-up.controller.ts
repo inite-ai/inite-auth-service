@@ -21,6 +21,7 @@ import { LoggerService } from '../common/logger.service';
 import { establishSession } from './session/establish-session';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PASSKEY_AMR } from './operator-assurance';
+import { Access } from '../access/access.decorator';
 
 /**
  * Passkey step-up (issue #363): a person who is already signed in performs a
@@ -31,6 +32,7 @@ import { PASSKEY_AMR } from './operator-assurance';
  * session. It signs nobody in: a passkey of another account is refused.
  */
 @ApiTags('auth')
+@Access.session()
 @Controller({ path: 'auth/passkey/step-up', version: '1' })
 @UseGuards(JwtOrSessionGuard)
 export class PasskeyStepUpController {

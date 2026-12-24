@@ -22,6 +22,7 @@ import { ScimExceptionFilter } from './scim-exception.filter';
 import { ScimUsersService } from './scim-users.service';
 import { ScimUserBody, ScimPatchBody, SCIM_CONTENT_TYPE } from './scim.contracts';
 import { resolveScimTenant, scimBaseUrl, ScimPrincipal } from './scim-support';
+import { Access } from '../access/access.decorator';
 
 /**
  * SCIM 2.0 Users endpoint (RFC 7644) at /scim/v2/Users — version-neutral
@@ -32,6 +33,7 @@ import { resolveScimTenant, scimBaseUrl, ScimPrincipal } from './scim-support';
 @ApiBearerAuth('access-token')
 @UseGuards(ScimGuard)
 @UseFilters(ScimExceptionFilter)
+@Access.machine('scim:write')
 @Controller({ path: 'scim/v2', version: VERSION_NEUTRAL })
 export class ScimUsersController {
   constructor(private readonly users: ScimUsersService) {}
@@ -43,6 +45,7 @@ export class ScimUsersController {
     return this.users.createUser(this.tenant(req), body, scimBaseUrl(req));
   }
 
+  @Access.machine('scim:read')
   @Get('Users')
   @Header('Content-Type', SCIM_CONTENT_TYPE)
   listUsers(
@@ -52,6 +55,7 @@ export class ScimUsersController {
     return this.users.listUsers(this.tenant(req), query, scimBaseUrl(req));
   }
 
+  @Access.machine('scim:read')
   @Get('Users/:id')
   @Header('Content-Type', SCIM_CONTENT_TYPE)
   getUser(@Param('id') id: string, @Req() req: Request) {

@@ -23,6 +23,7 @@ import { VerifyOtpLoginDto } from './dto/verify-otp-login.dto';
 import { RequestMfaOtpDto } from './dto/request-mfa-otp.dto';
 import { VerifyMfaOtpDto } from './dto/verify-mfa-otp.dto';
 import { CurrentUserId } from '../decorators/current-user.decorator';
+import { Access } from '../../access/access.decorator';
 
 /**
  * Email/SMS one-time-passcode endpoints.
@@ -33,6 +34,7 @@ import { CurrentUserId } from '../decorators/current-user.decorator';
  *   POST /v1/auth/otp/mfa/verify   → verify step-up, raises session amr
  */
 @ApiTags('auth')
+@Access.person()
 @Controller({ path: 'auth/otp', version: '1' })
 export class OtpController {
   private readonly logger = new LoggerService();
@@ -50,6 +52,7 @@ export class OtpController {
       '';
   }
 
+  @Access.public('sign-in start: mails a one-time code')
   @Post('request')
   @HttpCode(200)
   // Per address (LoginEmailThrottlerGuard + OtpService's cooldown and hourly
@@ -63,6 +66,7 @@ export class OtpController {
     return { sent: true };
   }
 
+  @Access.public('sign-in: the mailed code is the proof')
   @Post('verify')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })

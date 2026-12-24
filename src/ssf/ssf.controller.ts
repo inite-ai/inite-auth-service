@@ -18,12 +18,14 @@ import { SsfDeliveryService } from './ssf-delivery.service';
 import { SsfEmitterService } from './ssf-emitter.service';
 import { CreateStreamDto } from './dto/create-stream.dto';
 import { PollRequestDto } from './dto/poll-request.dto';
+import { Access } from '../access/access.decorator';
 
 /**
  * OpenID Shared Signals Framework transmitter API. Admin-scoped stream
  * management + poll delivery. Streams are tenant-scoped to the operator.
  */
 @ApiTags('ssf')
+@Access.operator('tenant')
 @Controller({ path: 'ssf', version: '1' })
 @UseGuards(AdminGuard)
 export class SsfController {

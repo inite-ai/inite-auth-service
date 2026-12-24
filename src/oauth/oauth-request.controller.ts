@@ -25,6 +25,7 @@ import { DeviceFlowService } from './device-flow.service';
 import { AuthorizeQuery } from './dto/oauth-requests';
 import { normalizeLoginHint } from './login-hint';
 import { normalizeCustomerMarker, normalizeOrganizationHint } from './customer-lane';
+import { Access } from '../access/access.decorator';
 
 
 /**
@@ -63,6 +64,7 @@ export class OAuthRequestController {
    * returns a `request_uri` (single-use, 60 s TTL) which the client
    * hands to the user agent on /authorize.
    */
+  @Access.clientAuth('RFC 9126: the client authenticates in the request')
   @Post('par')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async pushAuthorization(@Body() body: AuthorizeQuery) {
@@ -119,6 +121,7 @@ export class OAuthRequestController {
    * skip client_secret per spec §3.1). We return device_code,
    * user_code, and the verification URI to display.
    */
+  @Access.clientAuth('RFC 8628: the device names its client; a public client has no secret')
   @Post('device_authorization')
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   async deviceAuthorization(
@@ -156,6 +159,7 @@ export class OAuthRequestController {
    * this endpoint returns the resolved client + scope so the SPA
    * can render the consent screen + POST approval back.
    */
+  @Access.public('RFC 8628: the user code is the proof, and guesses are capped')
   @Get('device')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   async deviceVerify(@Query('user_code') userCode: string, @Req() req: Request) {
@@ -192,6 +196,7 @@ export class OAuthRequestController {
    * flips the device row to approved, attaching the user; 'deny'
    * marks denied so the device's next poll returns access_denied.
    */
+  @Access.session()
   @Post('device/approve')
   @UseGuards(JwtOrSessionGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })

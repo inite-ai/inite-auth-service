@@ -1,6 +1,7 @@
 import { Controller, Get, GoneException, NotFoundException, Param, Res, VERSION_NEUTRAL } from '@nestjs/common';
 import type { Response } from 'express';
 import { AgentsService } from './agents.service';
+import { Access } from '../access/access.decorator';
 
 /**
  * did:web resolution for agents: `did:web:<host>:agents:<id>` is fetched from
@@ -11,6 +12,7 @@ import { AgentsService } from './agents.service';
 export class AgentsController {
   constructor(private readonly agents: AgentsService) {}
 
+  @Access.public("an agent's DID document")
   @Get(':id/did.json')
   async didDocument(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
     const found = await this.agents.document(id);

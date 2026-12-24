@@ -33,8 +33,10 @@ import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-options.dto';
 import { DeletePasskeyDto } from './dto/delete-passkey.dto';
 import { PasskeyNoticeService } from './passkey-notice.service';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('auth')
+@Access.person()
 @Controller({ path: 'auth', version: '1' })
 export class PasskeyController {
   private readonly logger = new LoggerService();
@@ -118,6 +120,7 @@ export class PasskeyController {
     });
   }
 
+  @Access.public('sign-in start: a passkey challenge')
   @Post('passkey/authentication/options')
   @HttpCode(200)
   @Throttle({ default: { limit: 20, ttl: 60000 } })
@@ -130,6 +133,7 @@ export class PasskeyController {
     return await this.passkeyService.generateAuthenticationOptions();
   }
 
+  @Access.public('sign-in: the passkey assertion is the proof')
   @Post('passkey/authentication/verify')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async verifyAuthentication(
@@ -180,6 +184,7 @@ export class PasskeyController {
   }
 
   @AcceptsAuthResourceToken()
+  @Access.person({ audience: 'auth-resource' })
   @Get('passkey/list')
   @UseGuards(JwtAuthGuard)
   async listPasskeys(@CurrentUserId() userId: string) {

@@ -1,0 +1,867 @@
+{
+  "DELETE /scim/v2/Groups/:id": {
+    "handler": "ScimGroupsController.deleteGroup",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "DELETE /scim/v2/Users/:id": {
+    "handler": "ScimUsersController.deleteUser",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "DELETE /v1/admin/oauth-clients/:clientId": {
+    "handler": "AdminController.deleteOAuthClient",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "DELETE /v1/admin/organizations/:orgId": {
+    "handler": "OrganizationsController.remove",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "DELETE /v1/admin/organizations/:orgId/members/:userId": {
+    "handler": "OrganizationsController.removeMember",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "DELETE /v1/admin/saml/connections/:id": {
+    "handler": "SamlAdminController.remove",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "DELETE /v1/admin/settings/:key": {
+    "handler": "SettingsAdminController.reset",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "DELETE /v1/admin/users/:userId": {
+    "handler": "AdminController.deleteUser",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "DELETE /v1/app-orgs/:slug/invites/:id": {
+    "handler": "AppOrgsController.revoke",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "DELETE /v1/app-orgs/:slug/members/:sub": {
+    "handler": "AppOrgsController.removeMember",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "DELETE /v1/auth/identity/account": {
+    "handler": "IdentityController.deleteAccount",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "DELETE /v1/auth/identity/wallet/:walletId": {
+    "handler": "IdentityController.unlinkWallet",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "DELETE /v1/auth/session": {
+    "handler": "SessionController.revokeAllSessions",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "DELETE /v1/auth/session/:sessionId": {
+    "handler": "SessionController.revokeSession",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "DELETE /v1/oauth/consents/:clientId": {
+    "handler": "OAuthSessionController.revokeConsent",
+    "access": "session",
+    "guards": "session"
+  },
+  "DELETE /v1/ssf/streams/:streamId": {
+    "handler": "SsfController.remove",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /.well-known/apple-app-site-association": {
+    "handler": "HealthController.appleAppSiteAssociation",
+    "access": "public: passkey association file for Apple platforms",
+    "guards": "none"
+  },
+  "GET /.well-known/jwks.json": {
+    "handler": "HealthController.jwks",
+    "access": "public: the public signing keys",
+    "guards": "none"
+  },
+  "GET /.well-known/oauth-authorization-server": {
+    "handler": "HealthController.oauthAuthorizationServer",
+    "access": "public: RFC 8414 discovery",
+    "guards": "none"
+  },
+  "GET /.well-known/oauth-protected-resource": {
+    "handler": "HealthController.oauthProtectedResource",
+    "access": "public: RFC 9728 discovery",
+    "guards": "none"
+  },
+  "GET /.well-known/openid-configuration": {
+    "handler": "HealthController.openidConfiguration",
+    "access": "public: OIDC discovery",
+    "guards": "none"
+  },
+  "GET /.well-known/ssf-configuration": {
+    "handler": "HealthController.ssfConfiguration",
+    "access": "public: Shared Signals discovery",
+    "guards": "none"
+  },
+  "GET /agents/:id/did.json": {
+    "handler": "AgentsController.didDocument",
+    "access": "public: an agent's DID document",
+    "guards": "none"
+  },
+  "GET /health": {
+    "handler": "HealthController.health",
+    "access": "public: liveness",
+    "guards": "none"
+  },
+  "GET /metrics": {
+    "handler": "HealthController.metricsEndpoint",
+    "access": "public: monitoring network only: the handler answers 404 to anything that came through the proxy",
+    "guards": "none"
+  },
+  "GET /ready": {
+    "handler": "HealthController.ready",
+    "access": "public: readiness",
+    "guards": "none"
+  },
+  "GET /scim/v2/Groups": {
+    "handler": "ScimGroupsController.listGroups",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/Groups/:id": {
+    "handler": "ScimGroupsController.getGroup",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/ResourceTypes": {
+    "handler": "ScimDiscoveryController.resourceTypes",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/Schemas": {
+    "handler": "ScimDiscoveryController.schemas",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/ServiceProviderConfig": {
+    "handler": "ScimDiscoveryController.serviceProviderConfig",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/Users": {
+    "handler": "ScimUsersController.listUsers",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /scim/v2/Users/:id": {
+    "handler": "ScimUsersController.getUser",
+    "access": "machine scope=scim:read",
+    "guards": "machine scope=scim:read"
+  },
+  "GET /v1/admin/api-keys": {
+    "handler": "ApiKeysAdminController.list",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/audit-log": {
+    "handler": "AdminController.getAuditLog",
+    "access": null,
+    "guards": "operator tenant machine=admin:audit:read"
+  },
+  "GET /v1/admin/audit-log/export": {
+    "handler": "AdminController.exportAuditLog",
+    "access": null,
+    "guards": "operator tenant machine=admin:audit:read"
+  },
+  "GET /v1/admin/federation": {
+    "handler": "FederationAdminController.list",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "GET /v1/admin/oauth-clients": {
+    "handler": "AdminController.getAllOAuthClients",
+    "access": null,
+    "guards": "operator platform machine=admin:clients:read"
+  },
+  "GET /v1/admin/oauth-clients/:clientId": {
+    "handler": "AdminController.getOAuthClientById",
+    "access": null,
+    "guards": "operator platform machine=admin:clients:read"
+  },
+  "GET /v1/admin/organizations": {
+    "handler": "OrganizationsController.list",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/organizations/:orgId": {
+    "handler": "OrganizationsController.get",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/organizations/:orgId/members": {
+    "handler": "OrganizationsController.listMembers",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/organizations/:orgId/roles": {
+    "handler": "OrganizationsController.listRoles",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/saml/connections": {
+    "handler": "SamlAdminController.list",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/admin/settings": {
+    "handler": "SettingsAdminController.list",
+    "access": "operator platform machine=admin:settings:read",
+    "guards": "operator platform machine=admin:settings:read"
+  },
+  "GET /v1/admin/stats": {
+    "handler": "AdminController.getStats",
+    "access": null,
+    "guards": "operator platform machine=admin:stats:read"
+  },
+  "GET /v1/admin/users": {
+    "handler": "AdminController.getAllUsers",
+    "access": null,
+    "guards": "operator platform machine=admin:users:read"
+  },
+  "GET /v1/admin/users/:userId": {
+    "handler": "AdminController.getUserById",
+    "access": null,
+    "guards": "operator platform machine=admin:users:read"
+  },
+  "GET /v1/app-orgs": {
+    "handler": "AppOrgsController.list",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/app-orgs/:slug": {
+    "handler": "AppOrgsController.get",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/app-orgs/:slug/invites": {
+    "handler": "AppOrgsController.pending",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/app-orgs/:slug/members": {
+    "handler": "AppOrgsController.listMembers",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/app-orgs/:slug/roles": {
+    "handler": "AppOrgsController.roles",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/app-orgs/members/:sub": {
+    "handler": "AppOrgsController.memberships",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "GET /v1/auth/identity/did": {
+    "handler": "IdentityController.getDid",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/identity/did-document": {
+    "handler": "IdentityController.getDidDocument",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/identity/export": {
+    "handler": "IdentityController.exportData",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/identity/me": {
+    "handler": "IdentityController.getMe",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "GET /v1/auth/identity/security-status": {
+    "handler": "IdentityController.getSecurityStatus",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/identity/wallets": {
+    "handler": "IdentityController.getWallets",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/me": {
+    "handler": "AuthAccountController.getMe",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/oauth/:provider/callback": {
+    "handler": "FederationController.callback",
+    "access": "public: sign-in: the provider's code and this browser's state are the proof",
+    "guards": "none"
+  },
+  "GET /v1/auth/oauth/:provider/start": {
+    "handler": "FederationController.start",
+    "access": "public: sign-in start: sends the browser to the provider",
+    "guards": "none"
+  },
+  "GET /v1/auth/oauth/providers": {
+    "handler": "FederationController.listProviders",
+    "access": "public: which sign-in providers are switched on",
+    "guards": "none"
+  },
+  "GET /v1/auth/passkey/list": {
+    "handler": "PasskeyController.listPasskeys",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "GET /v1/auth/saml/:slug/metadata": {
+    "handler": "SamlController.metadata",
+    "access": "public: SAML service-provider metadata of a connection",
+    "guards": "none"
+  },
+  "GET /v1/auth/saml/:slug/start": {
+    "handler": "SamlController.start",
+    "access": "public: sign-in start: sends the browser to the identity provider",
+    "guards": "none"
+  },
+  "GET /v1/auth/security/audit": {
+    "handler": "AuthAccountController.getSecurityAudit",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "GET /v1/auth/session/active": {
+    "handler": "SessionController.getActiveSessions",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "GET /v1/auth/session/me": {
+    "handler": "AuthAccountController.getSessionUser",
+    "access": "session",
+    "guards": "none"
+  },
+  "GET /v1/auth/telegram/bots": {
+    "handler": "TelegramAuthController.bots",
+    "access": "public: which Telegram bots sign people in",
+    "guards": "none"
+  },
+  "GET /v1/auth/telegram/callback": {
+    "handler": "TelegramAuthController.callback",
+    "access": "public: sign-in: Telegram's signed answer is the proof",
+    "guards": "none"
+  },
+  "GET /v1/auth/telegram/start": {
+    "handler": "TelegramAuthController.start",
+    "access": "public: sign-in start: sends the browser to Telegram",
+    "guards": "none"
+  },
+  "GET /v1/auth/wallet/config": {
+    "handler": "WalletAuthController.browserConfig",
+    "access": "public: wallet sign-in settings for the login page",
+    "guards": "none"
+  },
+  "GET /v1/customer-lane/orgs": {
+    "handler": "StorefrontOrgsController.list",
+    "access": "machine scope=customer-lane:orgs",
+    "guards": "machine scope=customer-lane:orgs"
+  },
+  "GET /v1/oauth/authorize": {
+    "handler": "OAuthController.authorize",
+    "access": "public: RFC 6749 authorization endpoint: a browser with no session is sent to sign in",
+    "guards": "none"
+  },
+  "GET /v1/oauth/client-info": {
+    "handler": "OAuthSessionController.clientInfo",
+    "access": "public: what the consent screen shows about a client",
+    "guards": "none"
+  },
+  "GET /v1/oauth/consent-check": {
+    "handler": "OAuthSessionController.consentCheck",
+    "access": "session",
+    "guards": "session"
+  },
+  "GET /v1/oauth/consents": {
+    "handler": "OAuthSessionController.listConsents",
+    "access": "session",
+    "guards": "session"
+  },
+  "GET /v1/oauth/device": {
+    "handler": "OAuthRequestController.deviceVerify",
+    "access": "public: RFC 8628: the user code is the proof, and guesses are capped",
+    "guards": "none"
+  },
+  "GET /v1/oauth/logout": {
+    "handler": "OAuthSessionController.logout",
+    "access": "public: RP-initiated logout: ends the caller's own session",
+    "guards": "none"
+  },
+  "GET /v1/oauth/userinfo": {
+    "handler": "OAuthSessionController.userinfo",
+    "access": "person audience=any",
+    "guards": "person audience=any"
+  },
+  "GET /v1/ssf/streams": {
+    "handler": "SsfController.list",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "GET /v1/ssf/streams/:streamId": {
+    "handler": "SsfController.get",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "PATCH /scim/v2/Groups/:id": {
+    "handler": "ScimGroupsController.patchGroup",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "PATCH /scim/v2/Users/:id": {
+    "handler": "ScimUsersController.patchUser",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "POST /scim/v2/Groups": {
+    "handler": "ScimGroupsController.createGroup",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "POST /scim/v2/Users": {
+    "handler": "ScimUsersController.createUser",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "POST /v1/admin/api-keys": {
+    "handler": "ApiKeysAdminController.create",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/admin/api-keys/:id/revoke": {
+    "handler": "ApiKeysAdminController.revoke",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/admin/federation/:slug/disable": {
+    "handler": "FederationAdminController.disable",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/federation/:slug/enable": {
+    "handler": "FederationAdminController.enable",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/federation/:slug/test": {
+    "handler": "FederationAdminController.test",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/oauth-clients": {
+    "handler": "AdminController.createOAuthClient",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/oauth-clients/:clientId/rotate-secret": {
+    "handler": "AdminController.rotateClientSecret",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/organizations": {
+    "handler": "OrganizationsController.create",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/admin/organizations/:orgId/members": {
+    "handler": "OrganizationsController.upsertMember",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/admin/organizations/:orgId/roles": {
+    "handler": "OrganizationsController.createRole",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/admin/saml/connections": {
+    "handler": "SamlAdminController.create",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/users/:userId/disable": {
+    "handler": "AccountStateAdminController.disable",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/users/:userId/enable": {
+    "handler": "AccountStateAdminController.enable",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "POST /v1/admin/users/:userId/revoke-sessions": {
+    "handler": "AdminController.revokeUserSessions",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "POST /v1/app-orgs/:slug/invites": {
+    "handler": "AppOrgsController.invite",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "POST /v1/app-orgs/:slug/members/:sub/accept": {
+    "handler": "AppOrgsController.acceptMember",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "POST /v1/app-orgs/:slug/transfer": {
+    "handler": "AppOrgsController.transfer",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "POST /v1/app-orgs/invites/accept": {
+    "handler": "AppOrgsController.accept",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "POST /v1/auth/email/send-magic-link": {
+    "handler": "AuthController.sendMagicLink",
+    "access": "public: sign-in start: mails a link to the address given",
+    "guards": "none"
+  },
+  "POST /v1/auth/email/verify": {
+    "handler": "AuthController.verifyMagicLink",
+    "access": "public: sign-in: the mailed token is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/identity/2fa/backup-codes": {
+    "handler": "IdentityController.regenerateBackupCodes",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/2fa/disable": {
+    "handler": "IdentityController.disable2FA",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/2fa/enable": {
+    "handler": "IdentityController.enable2FA",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/2fa/setup": {
+    "handler": "IdentityController.setup2FA",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/2fa/verify": {
+    "handler": "IdentityController.verify2FA",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/change-password": {
+    "handler": "IdentityController.changePassword",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/email/change": {
+    "handler": "IdentityController.changeEmail",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/email/change/cancel": {
+    "handler": "IdentityController.cancelEmailChange",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/email/resend-verification": {
+    "handler": "IdentityController.resendEmailVerification",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/email/verify": {
+    "handler": "IdentityController.verifyEmail",
+    "access": "public: the mailed verification token is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/identity/wallet/link": {
+    "handler": "IdentityController.linkWallet",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/wallet/siwe-message": {
+    "handler": "IdentityController.generateSiweMessage",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/wallet/ton/link": {
+    "handler": "IdentityController.linkTonWallet",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/wallet/ton/payload": {
+    "handler": "IdentityController.issueTonPayload",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/otp/mfa/request": {
+    "handler": "OtpController.requestMfa",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/otp/mfa/verify": {
+    "handler": "OtpController.verifyMfa",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/otp/request": {
+    "handler": "OtpController.requestLogin",
+    "access": "public: sign-in start: mails a one-time code",
+    "guards": "none"
+  },
+  "POST /v1/auth/otp/verify": {
+    "handler": "OtpController.verifyLogin",
+    "access": "public: sign-in: the mailed code is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/passkey/authentication/options": {
+    "handler": "PasskeyController.generateAuthenticationOptions",
+    "access": "public: sign-in start: a passkey challenge",
+    "guards": "none"
+  },
+  "POST /v1/auth/passkey/authentication/verify": {
+    "handler": "PasskeyController.verifyAuthentication",
+    "access": "public: sign-in: the passkey assertion is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/passkey/delete": {
+    "handler": "PasskeyController.deletePasskey",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/passkey/registration/options": {
+    "handler": "PasskeyController.generateRegistrationOptions",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/passkey/registration/verify": {
+    "handler": "PasskeyController.verifyRegistration",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/passkey/step-up/options": {
+    "handler": "PasskeyStepUpController.options",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/auth/passkey/step-up/verify": {
+    "handler": "PasskeyStepUpController.verify",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/auth/password/login": {
+    "handler": "AuthController.loginWithPassword",
+    "access": "public: sign-in: the password is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/password/register": {
+    "handler": "AuthController.registerWithPassword",
+    "access": "public: sign-up with a password",
+    "guards": "none"
+  },
+  "POST /v1/auth/password/reset": {
+    "handler": "AuthController.resetPassword",
+    "access": "public: the mailed reset token is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/password/reset-request": {
+    "handler": "AuthController.requestPasswordReset",
+    "access": "public: mails a reset link to the address given",
+    "guards": "none"
+  },
+  "POST /v1/auth/saml/:slug/acs": {
+    "handler": "SamlController.acs",
+    "access": "public: sign-in: the signed SAML assertion is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/telegram/identities/import": {
+    "handler": "TelegramLinkController.importIdentities",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/telegram/link": {
+    "handler": "TelegramLinkController.link",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/telegram/unlink": {
+    "handler": "TelegramLinkController.unlink",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/telegram/webapp": {
+    "handler": "TelegramAuthController.webapp",
+    "access": "public: sign-in: the Telegram web app's signed init data is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/wallet/siwe/challenge": {
+    "handler": "WalletAuthController.challenge",
+    "access": "public: sign-in start: a message for the wallet to sign",
+    "guards": "none"
+  },
+  "POST /v1/auth/wallet/siwe/verify": {
+    "handler": "WalletAuthController.verify",
+    "access": "public: sign-in: the wallet's signature is the proof",
+    "guards": "none"
+  },
+  "POST /v1/oauth/consent/decision": {
+    "handler": "OAuthConsentController.decision",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/oauth/consent/request": {
+    "handler": "OAuthConsentController.request",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/oauth/create-code": {
+    "handler": "OAuthSessionController.createCode",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/oauth/device_authorization": {
+    "handler": "OAuthRequestController.deviceAuthorization",
+    "access": "client-auth: RFC 8628: the device names its client; a public client has no secret",
+    "guards": "none"
+  },
+  "POST /v1/oauth/device/approve": {
+    "handler": "OAuthRequestController.deviceApprove",
+    "access": "session",
+    "guards": "session"
+  },
+  "POST /v1/oauth/introspect": {
+    "handler": "OAuthSessionController.introspect",
+    "access": "client-auth: RFC 7662: the client authenticates in the request",
+    "guards": "none"
+  },
+  "POST /v1/oauth/par": {
+    "handler": "OAuthRequestController.pushAuthorization",
+    "access": "client-auth: RFC 9126: the client authenticates in the request",
+    "guards": "none"
+  },
+  "POST /v1/oauth/register": {
+    "handler": "OAuthRegisterController.register",
+    "access": "public: RFC 7591 open client registration, held to its quotas",
+    "guards": "none"
+  },
+  "POST /v1/oauth/revoke": {
+    "handler": "OAuthSessionController.revoke",
+    "access": "client-auth: RFC 7009: the client authenticates in the request",
+    "guards": "none"
+  },
+  "POST /v1/oauth/token": {
+    "handler": "TokenController.token",
+    "access": "client-auth: RFC 6749 token endpoint: each grant authenticates its client",
+    "guards": "none"
+  },
+  "POST /v1/service/users/partner-role": {
+    "handler": "PartnerRoleController.apply",
+    "access": "machine scope=roles:partner",
+    "guards": "machine scope=roles:partner"
+  },
+  "POST /v1/ssf/streams": {
+    "handler": "SsfController.create",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/ssf/streams/:streamId/disable": {
+    "handler": "SsfController.disable",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/ssf/streams/:streamId/enable": {
+    "handler": "SsfController.enable",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/ssf/streams/:streamId/poll": {
+    "handler": "SsfController.poll",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "POST /v1/ssf/streams/:streamId/verification": {
+    "handler": "SsfController.verify",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "PUT /scim/v2/Groups/:id": {
+    "handler": "ScimGroupsController.replaceGroup",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "PUT /scim/v2/Users/:id": {
+    "handler": "ScimUsersController.replaceUser",
+    "access": "machine scope=scim:write",
+    "guards": "machine scope=scim:write"
+  },
+  "PUT /v1/admin/federation/:slug": {
+    "handler": "FederationAdminController.upsert",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "PUT /v1/admin/oauth-clients/:clientId": {
+    "handler": "AdminController.updateOAuthClient",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "PUT /v1/admin/organizations/:orgId/roles/:slug": {
+    "handler": "OrganizationsController.updateRole",
+    "access": "operator tenant",
+    "guards": "operator tenant"
+  },
+  "PUT /v1/admin/settings/:key": {
+    "handler": "SettingsAdminController.set",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "PUT /v1/admin/users/:userId": {
+    "handler": "AdminController.updateUser",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "PUT /v1/admin/users/:userId/roles": {
+    "handler": "AdminController.updateUserRoles",
+    "access": null,
+    "guards": "operator platform"
+  },
+  "PUT /v1/app-orgs/:slug": {
+    "handler": "AppOrgsController.upsert",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "PUT /v1/app-orgs/:slug/members/:sub": {
+    "handler": "AppOrgsController.putMember",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "PUT /v1/app-orgs/:slug/roles/:role": {
+    "handler": "AppOrgsController.putRole",
+    "access": "machine scope=orgs:manage",
+    "guards": "machine scope=orgs:manage"
+  },
+  "PUT /v1/auth/identity/profile": {
+    "handler": "IdentityController.updateProfile",
+    "access": "person audience=auth-resource",
+    "guards": "person audience=auth-resource"
+  },
+  "PUT /v1/customer-lane/orgs/:slug": {
+    "handler": "StorefrontOrgsController.upsert",
+    "access": "machine scope=customer-lane:orgs",
+    "guards": "machine scope=customer-lane:orgs"
+  }
+}

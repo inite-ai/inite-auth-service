@@ -29,6 +29,7 @@ import { stampSession } from './session/session-cutoff';
 import * as crypto from 'crypto';
 import { establishSession } from './session/establish-session';
 import { VerifyMagicLinkDto } from './dto/verify-magic-link.dto';
+import { Access } from '../access/access.decorator';
 
 const LINK_REQUESTER_COOKIE = 'inite.ml';
 
@@ -50,6 +51,7 @@ export class AuthController {
 
   // ==================== Password Auth (Legacy) ====================
 
+  @Access.public('sign-up with a password')
   @Post('password/register')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async registerWithPassword(
@@ -98,6 +100,7 @@ export class AuthController {
     };
   }
 
+  @Access.public('sign-in: the password is the proof')
   @Post('password/login')
   // Per address (@Throttle), per account (LoginEmailThrottlerGuard), per
   // address across accounts (IpFloodGuard) and per network (LoginSubnetGuard).
@@ -179,6 +182,7 @@ export class AuthController {
 
   // ==================== Magic Link Auth ====================
 
+  @Access.public('sign-in start: mails a link to the address given')
   @Post('email/send-magic-link')
   // Per IP (the global throttler), per address (LoginEmailThrottlerGuard) and
   // per IP across addresses (IpFloodGuard): a sign-in link mints an account,
@@ -209,6 +213,7 @@ export class AuthController {
    * opens (one click). Fetching the link — a mail scanner, a preview, an
    * image tag on another site — uses nothing and signs nobody in.
    */
+  @Access.public('sign-in: the mailed token is the proof')
   @Post('email/verify')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async verifyMagicLink(
@@ -247,6 +252,7 @@ export class AuthController {
 
   // ==================== Password Reset ====================
 
+  @Access.public('mails a reset link to the address given')
   @Post('password/reset-request')
   @UseGuards(LoginEmailThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
@@ -259,6 +265,7 @@ export class AuthController {
     };
   }
 
+  @Access.public('the mailed reset token is the proof')
   @Post('password/reset')
   async resetPassword(
     @Body() body: ResetPasswordDto,

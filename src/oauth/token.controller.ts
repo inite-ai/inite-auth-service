@@ -28,6 +28,7 @@ import { DemoGrantThrottlerGuard } from "./demo-grant-throttler.guard";
 import { DemoGrantService } from "./demo-grant.service";
 import { demoInvalidGrant, isDemoGrantRequest } from "./demo-grant";
 import { tokenErrors } from "./oauth-error.interceptor";
+import { Access } from '../access/access.decorator';
 
 /**
  * OAuth 2.0 token endpoint. Thin HTTP dispatch: authenticate the client,
@@ -57,6 +58,7 @@ export class TokenController {
    * Token endpoint
    * POST /oauth/token
    */
+  @Access.clientAuth('RFC 6749 token endpoint: each grant authenticates its client')
   @Post('token')
   // RFC 6749 §5.1. A 201 makes strict clients discard the rotated token pair.
   @HttpCode(HttpStatus.OK)

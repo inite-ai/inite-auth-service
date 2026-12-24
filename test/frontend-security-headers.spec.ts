@@ -5,6 +5,8 @@ interface HeaderRule {
   source: string;
   headers: { key: string; value: string }[];
 }
+// The policy under test is the production one: a development server (the dev container) also allows eval.
+(process.env as Record<string, string>).NODE_ENV = 'production';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- the frontend config is CommonJS
 const nextConfig = require('../frontend/next.config.js') as { headers(): Promise<HeaderRule[]> };
 

@@ -1,5 +1,5 @@
 import { parseActor, parseInviteInput, parseTransferInput } from '../app-orgs.input';
-import { ADA, BOB, EDU, refusal, world, type User } from './app-orgs.fixture';
+import { ADA, BOB, EDU, join, refusal, world, type User } from './app-orgs.fixture';
 
 /** The education client writing on this person's behalf. */
 const as = (actor: string) => ({ ...EDU, actor });
@@ -44,8 +44,8 @@ async function centre() {
     permissions: ['org:billing'],
   });
   await svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
-  await svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'admin' });
-  await svc.members.put(EDU, 'edu-rto', { sub: CAT.did, role: 'teacher' });
+  await join(svc, 'edu-rto', { sub: BOB.did, role: 'admin' });
+  await join(svc, 'edu-rto', { sub: CAT.did, role: 'teacher' });
   w.audit.record.mockClear();
   return w;
 }
@@ -88,6 +88,8 @@ describe('app orgs rule 10: members, on a person’s behalf', () => {
     await w.svc.members.put(as(ADA.did), 'edu-rto', { sub: DAN.did, role: 'admin' });
     await w.svc.members.put(as(ADA.did), 'edu-rto', { sub: BOB.did, role: 'teacher' });
     expect([roleOf(w, DAN), roleOf(w, BOB)]).toEqual(['admin', 'teacher']);
+    // Dan was added, not asked: his membership waits for him (rule 11).
+    expect(w.members.find((m) => m.userId === DAN.id)?.status).toBe('pending');
   });
 
   it('nobody grants an org permission they do not hold', async () => {
@@ -138,7 +140,7 @@ describe('app orgs rule 10: members, on a person’s behalf', () => {
 
   it('without an actor the product acts by itself, as before, and the audit says so', async () => {
     const w = await centre();
-    await w.svc.members.put(EDU, 'edu-rto', { sub: DAN.did, role: 'admin' });
+    await join(w.svc, 'edu-rto', { sub: DAN.did, role: 'admin' });
     expect(roleOf(w, DAN)).toBe('admin');
     expect(audited(w)[0]).toEqual(
       expect.objectContaining({ metadata: expect.objectContaining({ actor: null }) }),

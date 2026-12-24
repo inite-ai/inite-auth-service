@@ -101,14 +101,17 @@ function memberModel(members: Member[], orgs: Org[], users: User[]) {
         }),
     ),
     count: jest.fn(
-      async ({ where }: { where: Where & { userId: { not: string } } }) =>
+      async ({ where }: { where: Where & { userId?: { not: string } } }) =>
         members.filter(
           (m) =>
             m.organizationId === where.organizationId &&
-            m.role === where.role &&
+            (where.role === undefined || m.role === where.role) &&
             m.status === where.status &&
-            m.userId !== where.userId.not,
+            m.userId !== where.userId?.not,
         ).length,
+    ),
+    update: jest.fn(async (a: { where: Where; data: Partial<Member> }) =>
+      Object.assign(find(a.where)!, a.data),
     ),
     upsert: jest.fn(
       async (a: { where: Where; create: Member; update: Pick<Member, 'role' | 'status'> }) => {
@@ -273,3 +276,13 @@ export const refusal = (p: Promise<unknown>) =>
     (v) => v,
     (e: { status?: number; code?: string }) => [e.status, e.code],
   );
+
+/** Rule 11 in one step: the product adds the person and the person accepts. */
+export async function join(
+  svc: ReturnType<typeof world>['svc'],
+  slug: string,
+  m: { sub: string; role: string },
+) {
+  await svc.members.put(EDU, slug, m);
+  return svc.members.accept({ ...EDU, actor: m.sub }, slug, m.sub);
+}

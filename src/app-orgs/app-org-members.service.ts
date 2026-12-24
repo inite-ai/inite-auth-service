@@ -8,7 +8,13 @@ import {
   ownedWhere,
   orgViewOf,
 } from './app-orgs';
-import { ROLES_MANAGE, assertMay, assertMayChange, assertWithin } from './app-orgs-actor';
+import {
+  ROLES_MANAGE,
+  assertMay,
+  assertMayChange,
+  assertWithin,
+  forbidden,
+} from './app-orgs-actor';
 import type { RoleInput } from './app-orgs.input';
 import { SYSTEM_ROLE_PERMISSIONS } from '../rbac/permissions';
 
@@ -56,7 +62,8 @@ export class AppOrgMembersService {
   /**
    * PUT /:slug/members/:sub: add the person, or change their role. With an
    * actor, rule 10 decides inside the org lock, so two people acting at once
-   * each see the other's change.
+   * each see the other's change. A person who is not an active member yet is
+   * added as `pending` (rule 11): the answer's `status` says which.
    */
   put(caller: AppOrgsCaller, slug: string, m: { sub: string; role: string }): Promise<MemberView> {
     const actor = caller.actor ?? null;
@@ -73,9 +80,34 @@ export class AppOrgMembersService {
             next: await this.core.grantOf(org.id, m.role, tx),
           });
         }
-        return this.core.writeMembership(tx, { orgId: org.id, userId: user.id, role: m.role });
+        return this.core.writeMembership(tx, {
+          orgId: org.id,
+          userId: user.id,
+          role: m.role,
+          direct: true,
+        });
       });
       return { sub: m.sub, role: row.role, status: row.status };
+    });
+  }
+
+  /**
+   * POST /:slug/members/:sub/accept: the person takes up a membership they
+   * were added to (rule 11). The product says who is asking in Inite-Actor,
+   * and it has to be the person themself.
+   */
+  accept(caller: AppOrgsCaller, slug: string, sub: string): Promise<MemberView> {
+    const metadata = { slug };
+    return this.core.audited(caller, { event: 'member_accept', sub, metadata }, async () => {
+      if (caller.actor !== sub) {
+        throw forbidden('Only the person themself accepts a membership (Inite-Actor)');
+      }
+      const org = await this.core.ownedOrg(caller, slug);
+      const user = await this.core.userByDid(sub);
+      const row = await this.core.inOrgLock(org.id, (tx) =>
+        this.core.acceptMembership(tx, org.id, user.id),
+      );
+      return { sub, role: row.role, status: row.status };
     });
   }
 

@@ -214,7 +214,8 @@ auth's user id.
 | `GET /` | | `[{ id, slug, name, tenantId, active }]`, the caller's orgs |
 | `GET /:slug` | | `{ id, slug, name, tenantId, active }` |
 | `GET /:slug/members` | | `[{ sub, role, status }]` |
-| `PUT /:slug/members/:sub` | `{ role }` | `{ sub, role, status }`; add or change the role |
+| `PUT /:slug/members/:sub` | `{ role }` | `{ sub, role, status }`; add or change the role. A person who is not an active member yet is added with `status: "pending"` (the first member of an empty org is active at once) |
+| `POST /:slug/members/:sub/accept` | | `{ sub, role, status: "active" }`; the person takes up a pending membership. `Inite-Actor` must be that person's DID |
 | `DELETE /:slug/members/:sub` | | `204` (also when not a member) |
 | `GET /members/:sub` | | `[{ id, slug, tenantId, role }]`: the caller's orgs the person is an active member of |
 | `GET /:slug/roles` | | `[{ slug, name, permissions, system }]`, system roles first |

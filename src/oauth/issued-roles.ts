@@ -1,5 +1,6 @@
 import type { User } from '@prisma/client';
 import { platformRoleClaim } from './platform-role-claim';
+import { CUSTOM_ROLE_PREFIX } from '../rbac/reserved-roles';
 
 /**
  * The words a resource server may read as "operates the platform". They are
@@ -36,6 +37,10 @@ export interface IssuedRolesInput {
  *      token also says `platform_role: "superadmin"`. For everyone else the
  *      org-scoped answer is `org_role` (with `org_id`), and only there.
  *
+ *   3. An organisation's own role that carries a reserved name (a row older
+ *      than rbac/reserved-roles.ts) is not in `roles` at all; `org_role`
+ *      says it as `custom:<name>`.
+ *
  * Resource servers: read `platform_role` for an operator and `org_role` +
  * `org_id` for a tenant's owner or admin (docs/ROLES-CLAIMS.md). `roles` is
  * kept for the account's own roles and for readers not yet moved.
@@ -43,7 +48,7 @@ export interface IssuedRolesInput {
 export function issuedRoles(input: IssuedRolesInput): string[] {
   const all = [
     ...input.accountRoles.filter((r): r is string => typeof r === 'string'),
-    ...(input.orgRole ? [input.orgRole] : []),
+    ...(input.orgRole && !input.orgRole.startsWith(CUSTOM_ROLE_PREFIX) ? [input.orgRole] : []),
   ];
   const operator = platformRoleClaim(input.user).platform_role === 'superadmin';
   const roles = [...new Set(operator ? all : all.filter((r) => !isPlatformRoleName(r)))];

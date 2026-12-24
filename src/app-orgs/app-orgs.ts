@@ -36,6 +36,14 @@
  *      permission, nobody changes themselves, only an owner touches a role
  *      that manages the org, nobody grants beyond what they hold). The owner
  *      hands the org over with POST /:slug/transfer, actor required.
+ *  11. Nobody is put into an org without agreeing. An invite is accepted by
+ *      the person (rule 8). A direct add (PUT /:slug/members/:sub) of a
+ *      person who is not an active member yet writes the membership as
+ *      `pending`; it becomes active when the person accepts (POST
+ *      /:slug/members/:sub/accept, Inite-Actor naming that same person) or
+ *      accepts an invite to the org. A pending membership gives no right in
+ *      the org and is never in a token. The one direct add that is active at
+ *      once is the first member of an org nobody is in yet.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { isSlug } from '../oauth/customer-lane';

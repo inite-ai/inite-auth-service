@@ -149,6 +149,16 @@ export class AppOrgsController {
     );
   }
 
+  @Post(':slug/members/:sub/accept')
+  @HttpCode(200)
+  acceptMember(
+    @Req() req: CallerRequest,
+    @Param('slug') slug: string,
+    @Param('sub') sub: string,
+  ): Promise<MemberView> {
+    return answer(() => this.members.accept(who(req), slugOf(slug), parseSub(sub)));
+  }
+
   @Delete(':slug/members/:sub')
   @HttpCode(204)
   removeMember(

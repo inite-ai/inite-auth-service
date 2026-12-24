@@ -10,6 +10,7 @@ import { DEMO_ORG_ID, type DemoPersona } from '../organizations/demo-tenant';
 import { ConsentService } from './consent.service';
 import { sanitizeCustomClaims } from './custom-claims';
 import { orgClaims } from './org-claims';
+import { issuedRoles } from './issued-roles';
 import { TokenRequestBody } from './dto/oauth-requests';
 import { AuditCtx } from './token-support';
 import {
@@ -183,7 +184,9 @@ export class DemoGrantService {
         email_verified: user.emailVerified,
         name: user.name,
         picture: user.avatarUrl,
-        roles: [...new Set([...metaRoles, role])],
+        // Same rule as a sign-in: a demo persona is never a platform operator,
+        // so its `admin` is in org_role alone (issued-roles.ts).
+        roles: issuedRoles({ user: { metadata: null }, accountRoles: metaRoles, orgRole: role }),
         ...orgClaims({
           org: org.companyId,
           orgId: org.id,

@@ -16,6 +16,7 @@ import { AgentsService } from './agents.service';
 import { hashRefreshToken, refreshTokenSecret } from './refresh-token-secret';
 import { platformRoleClaim } from './platform-role-claim';
 import { userScope } from './admin-scopes';
+import { issuedRoles } from './issued-roles';
 import { type RefreshBoundClient } from './refresh-bounds';
 import { isDemoOrganization } from '../organizations/demo-tenant';
 import { orgClaims, type OrgContext } from './org-claims';
@@ -248,13 +249,19 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * Resolve the roles + org context to stamp on issued tokens. Backward
    * compatible: by default (RBAC_TOKEN_CLAIMS_ENABLED unset) it returns just
    * the legacy metadata.roles so existing consumers are unchanged. When
-   * enabled, roles become the UNION of metadata.roles and the user's active
-   * membership roles, and org/org_id claims are added for the org matching the
+   * enabled, roles become metadata.roles plus the person's role in the ONE org
+   * the token names, and org/org_id claims are added for the org matching the
    * client's tenant (companyId) — falling back to the user's first membership.
+   * A role held in any other org is not in the token (issued-roles.ts).
    */
   private async resolveOrgContext(input: GenerateTokensInput): Promise<OrgContext> {
     const metadata = input.user.metadata as { roles?: string[] } | null;
-    const metaRoles: string[] = metadata?.roles ?? [];
+    const metaRoles: string[] = Array.isArray(metadata?.roles) ? metadata.roles : [];
+    // Every `roles` this method returns goes through issuedRoles: the org
+    // role of the org the token names only, and no bare `admin` for anyone
+    // but a platform operator (issued-roles.ts).
+    const rolesFor = (orgRole?: string | null) =>
+      issuedRoles({ user: input.user, accountRoles: metaRoles, orgRole });
     // The client row is fetched regardless of the RBAC flag: per-client
     // custom claims (policy/packs) are a vertical-facing channel, not an
     // RBAC feature, and must survive the flag being off.
@@ -264,7 +271,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     });
     const customClaims = sanitizeCustomClaims(clientRow?.customClaims);
     const base: OrgContext = {
-      roles: metaRoles.length ? metaRoles : ['user'],
+      roles: rolesFor(),
       ...(Object.keys(customClaims).length > 0 ? { customClaims } : {}),
     };
     if (!this.settings.flag('RBAC_TOKEN_CLAIMS_ENABLED')) {
@@ -280,7 +287,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       if (!provisioned) return base;
       return {
         ...base,
-        roles: [...new Set([...metaRoles, 'owner'])],
+        roles: rolesFor('owner'),
         org: provisioned.companyId,
         orgId: provisioned.id,
         orgRole: 'owner',
@@ -291,10 +298,10 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     const tenant = tokenTenant(clientRow, input.tenant);
     const chosen =
       memberships.find((m) => m.organization.companyId === tenant) ?? memberships[0]!; // memberships is non-empty (checked above)
-    const roles = [...new Set([...metaRoles, ...staffRoles(memberships)])];
     return {
       ...base,
-      roles: roles.length ? roles : ['user'],
+      // A customer's role is in org_role alone (customer-lane.ts rule 6).
+      roles: rolesFor(staffRoles([chosen])[0]),
       org: chosen.organization.companyId,
       orgId: chosen.organizationId,
       orgRole: chosen.role,

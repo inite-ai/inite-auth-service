@@ -361,7 +361,11 @@ describe('partner role door: who may hold the scope', () => {
 describe('partner role door: the next token carries the roles (rule 6)', () => {
   it('the issuer stamps metadata.roles as the door left them on the next issue', async () => {
     const { svc, users } = service([
-      { email: 'ana@example.com', metadata: { roles: ['user', 'admin'], isAdmin: true } },
+      // A platform operator: only theirs is an `admin` the issuer still stamps.
+      {
+        email: 'ana@example.com',
+        metadata: { roles: ['user', 'admin'], isAdmin: true, isSuperadmin: true },
+      },
     ]);
     await svc.apply(INITE, grant);
 

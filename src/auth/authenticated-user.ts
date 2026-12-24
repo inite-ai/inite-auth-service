@@ -28,6 +28,10 @@ export interface MachinePrincipal {
   audience: string | string[] | null;
   companyId: string | null;
   scope: Set<string>;
+  /** The token's client registered itself (RFC 7591, a `dcr_` client id). */
+  dynamicClient?: boolean;
+  /** The token came out of an RFC 8693 exchange: it carries `act`. */
+  delegated?: boolean;
 }
 
 export type AuthenticatedUser = UserPrincipal | MachinePrincipal;

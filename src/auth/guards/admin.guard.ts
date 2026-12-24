@@ -10,13 +10,17 @@ import type {
   MachinePrincipal,
   UserPrincipal,
 } from '../authenticated-user';
+import { resolveAdminScope } from '../../admin/admin-scope';
 
 /**
  * Admit two distinct principals to admin endpoints:
  *
- *   1. **User** with `metadata.isAdmin === true` or `metadata.roles`
- *      including `'admin'` / `'superadmin'`. Path used by the admin
- *      UI in browser.
+ *   1. **User** whose own row (`users.metadata`, read from the database on
+ *      every request, never from the token) says `isAdmin` or carries the
+ *      `admin` / `superadmin` role. Path used by the admin UI in browser.
+ *      A role in an organisation (a membership, the token's `roles` or
+ *      `org_role`) is never read here: owning or administering an
+ *      organisation is not administering this server.
  *
  *   2. **Machine** (M2M token via `client_credentials`) whose JWT
  *      `scope` claim contains `'admin'`. Path used by `@inite/auth-admin`
@@ -40,10 +44,15 @@ export class AdminGuard extends JwtAuthGuard implements CanActivate {
     const user = request.user;
 
     if (user?.kind === 'machine') {
-      return this.assertMachineAdmin(user);
+      this.assertMachineAdmin(user);
+    } else if (!this.isUserAdmin(user)) {
+      throw new ForbiddenException('Admin access required');
     }
 
-    if (!this.isUserAdmin(user)) {
+    // Fail closed: the flag or the scope alone opens nothing. The principal
+    // must resolve to a scope, the platform's or one company's, and every
+    // handler behind this guard filters by that same answer.
+    if (!user || !resolveAdminScope(user)) {
       throw new ForbiddenException('Admin access required');
     }
 

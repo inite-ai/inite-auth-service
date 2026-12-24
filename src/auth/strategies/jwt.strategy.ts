@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { JwksService } from '../../common/jwks.service';
+import { isDynamicClientId } from '../../oauth/oauth-scopes.registry';
 
 /**
  * The claims we read off an incoming access token. Both user and machine
@@ -17,6 +18,7 @@ interface JwtPayload {
   aud?: string | string[];
   client_id?: string;
   companyId?: string;
+  act?: unknown;
 }
 
 @Injectable()
@@ -81,6 +83,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         audience: payload.aud ?? null,
         companyId: payload.companyId ?? null,
         scope,
+        // Told apart so no admin guard reads either as a provisioned service
+        // (admin-scope.ts): a self-registered client, and an exchanged token,
+        // which names another party's subject and has dropped its userId.
+        dynamicClient: isDynamicClientId(payload.client_id) || isDynamicClientId(payload.sub),
+        delegated: payload.act !== undefined,
       };
     }
 

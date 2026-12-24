@@ -136,7 +136,9 @@ describe('demo grant: a read-only 2 h token of a demo persona', () => {
         org_slug: DEMO_ORG_SLUG,
         org_role: orgRole,
         demo: true,
-        roles: [orgRole],
+        // The persona's role is in org_role; `roles` never says a bare
+        // `admin` for anyone but a platform operator (issued-roles.ts).
+        roles: [orgRole === 'admin' ? 'user' : orgRole],
         scope: 'openid profile estate:read',
       });
       expect(claims.platform_role).toBeUndefined();

@@ -30,6 +30,7 @@ import { AuditModule } from './audit/audit.module';
 import { SecurityEventsModule } from './security-events/security-events.module';
 import { AccountModule } from './account/account.module';
 import { CommonModule } from './common/common.module';
+import { MailBudgetModule } from './common/mail-budget/mail-budget.module';
 import { DpopModule } from './oauth/dpop.module';
 import { HealthController } from './common/health.controller';
 import { RequestContextMiddleware } from './common/request-context.middleware';
@@ -103,6 +104,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
 
     // Common Module (global)
     CommonModule,
+    MailBudgetModule,
 
     // Audit (global) — durable OAuth + client lifecycle audit trail
     AuditModule,

@@ -22,6 +22,7 @@ import { SYSTEM_ROLE_PERMISSIONS } from '../../rbac/permissions';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 /**
  * The customer lane (customer-lane.ts): a storefront's customers sign in
@@ -201,7 +202,7 @@ function fakeRedis() {
 /** Sign in by emailed code against the shared database; returns the user. */
 async function signInByCode(d: Db, email: string) {
   let code = '';
-  const mail = { sendOtpCode: jest.fn(async (_to: string, c: string) => ((code = c), true)) };
+  const mail = { sendOtpCode: jest.fn(async (_to: unknown, c: string) => ((code = c), true)) };
   const otp = new OtpService(
     d.prisma as never,
     fakeRedis() as never,
@@ -209,6 +210,8 @@ async function signInByCode(d: Db, email: string) {
     d.identity as never,
     { enabled: false } as never,
     fakeSignupPolicy(),
+    undefined,
+    openMailBudget(),
   );
   await otp.requestEmailLoginCode(email);
   return (await otp.verifyEmailLoginCode(email, code)).user;
@@ -728,6 +731,8 @@ describe('customer lane: sends are rate limited', () => {
       d.identity as never,
       { enabled: false } as never,
       fakeSignupPolicy(),
+      undefined,
+      openMailBudget(),
     );
     await otp.requestEmailLoginCode('guest@example.test');
     await expect(otp.requestEmailLoginCode('GUEST@example.test')).rejects.toMatchObject({

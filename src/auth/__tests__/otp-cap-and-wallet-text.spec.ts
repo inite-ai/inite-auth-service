@@ -2,6 +2,7 @@ import { ethers } from 'ethers';
 import { OtpService } from '../otp/otp.service';
 import { WalletAuthService } from '../wallet/wallet-auth.service';
 import { EvmSignatureService } from '../../common/evm-signature.service';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 /** A Redis whose every call yields first, so calls made together interleave. */
 class InterleavingRedis {
@@ -48,11 +49,11 @@ describe('e-mail code: the attempt cap holds under concurrency', () => {
   function build() {
     const redis = new InterleavingRedis();
     let sent = '';
-    const email = { sendOtpCode: async (_to: string, code: string) => !!(sent = code) };
+    const email = { sendOtpCode: async (_to: unknown, code: string) => !!(sent = code) };
     const user = { id: 'u1', email: 'v@example.com', emailVerified: true };
     const prisma = { user: { findUnique: async () => user, update: async () => user } };
     const policy = { isRefusedEmail: () => false };
-    const service = new OtpService(prisma as never, redis as never, email as never, {} as never, { enabled: false } as never, policy as never);
+    const service = new OtpService(prisma as never, redis as never, email as never, {} as never, { enabled: false } as never, policy as never, undefined, openMailBudget());
     return { service, code: () => sent };
   }
 

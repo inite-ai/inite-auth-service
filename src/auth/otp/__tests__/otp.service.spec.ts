@@ -1,5 +1,6 @@
 import { OtpService } from '../otp.service';
 import { fakeSignupPolicy } from '../../../common/signup/signup-policy.test-fixture';
+import { openMailBudget } from '../../../common/mail-budget/mail-budget.test-fixture';
 
 /**
  * Unit coverage for the OTP factor core. A tiny in-memory fake stands in for
@@ -44,7 +45,7 @@ function setup(opts: { smsEnabled?: boolean } = {}) {
   const redis = fakeRedis();
   let captured = '';
   const email = {
-    sendOtpCode: jest.fn(async (_to: string, code: string) => {
+    sendOtpCode: jest.fn(async (_to: unknown, code: string) => {
       captured = code;
       return true;
     }),
@@ -76,6 +77,8 @@ function setup(opts: { smsEnabled?: boolean } = {}) {
     identityService as unknown as ConstructorParameters<typeof OtpService>[3],
     sms as unknown as ConstructorParameters<typeof OtpService>[4],
     fakeSignupPolicy(),
+    undefined,
+    openMailBudget(),
   );
   return { service, redis, email, sms, prisma, getCode: () => captured };
 }

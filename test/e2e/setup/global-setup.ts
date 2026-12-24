@@ -34,8 +34,9 @@ async function emptyDatabase(): Promise<void> {
 }
 
 /**
- * The one counter in Redis that is not per visitor: the sign-ups of everyone
- * in the hour (SIGNUP_GLOBAL_HOURLY_LIMIT). The database starts empty on
+ * The counters in Redis that are not per visitor: the sign-ups of everyone
+ * in the hour (SIGNUP_GLOBAL_HOURLY_LIMIT) and the mail to unproven addresses
+ * of the hour and the day (MAIL_UNPROVEN_*_LIMIT). The database starts empty on
  * every run and so must this count, or a few runs in one hour refuse the
  * suite's own sign-ups. Everything else in Redis is keyed by a session, an
  * account or a visitor's address, all new on each run, and is left alone.
@@ -50,7 +51,10 @@ async function forgetEarlierSignUps(): Promise<void> {
   });
   try {
     await redis.connect();
-    await redis.del('signup:global');
+    // The per-domain and per-mailbox counters too: a second run inside the
+    // hour would otherwise start with gmail.com already spent.
+    const counters = await redis.keys('mail:unproven:*');
+    await redis.del('signup:global', 'mail:unproven:h', 'mail:unproven:d', ...counters);
   } finally {
     redis.disconnect();
   }
@@ -112,6 +116,12 @@ function appEnvironment(port: number, smtpPort: number): Record<string, string> 
     // The resource server the test clients name (src/oauth/resource-registry.ts).
     OAUTH_RESOURCE_REGISTRY: RESOURCE_SERVER,
     DEMO_GRANT_ENABLED: 'true',
+    // The suite signs up more strangers in a run than the production
+    // ceilings for mail to unproven addresses allow in an hour (30) or a day
+    // (200). The ceilings stay on, higher; the per-domain and per-mailbox
+    // limits keep their defaults, and mail-budget.e2e-spec.ts runs into them.
+    MAIL_UNPROVEN_HOURLY_LIMIT: '2000',
+    MAIL_UNPROVEN_DAILY_LIMIT: '20000',
     OTEL_SDK_DISABLED: 'true',
     // dotenv (src/main.ts) reads this path instead of a developer's .env.
     DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),

@@ -5,6 +5,7 @@ import * as Handlebars from "handlebars";
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { EmailTemplateContext } from "./email.config";
+import { recipientDomain } from "../common/mail-budget/mail-address";
 
 export interface SendTemplatedEmailInput {
   templateName: string;
@@ -188,6 +189,7 @@ export class EmailTransport {
       return false;
     }
 
+    const domain = recipientDomain(data.to);
     try {
       const mailOptions = {
         from: data.from || this.getFromAddress(),
@@ -196,16 +198,15 @@ export class EmailTransport {
         html: data.html,
       };
 
-      this.logger.log(`📧 Sending email to ${data.to}`);
-      this.logger.log(`📧 Subject: ${data.subject}`);
-
+      // Neither the address nor the subject is logged: one is personal
+      // data, the other can carry a one-time code.
       const info = await transporter.sendMail(mailOptions);
-      this.logger.log(
-        `✅ Email sent successfully to ${data.to}, messageId: ${info.messageId}`,
-      );
+      this.logger.log(`Email sent to an address at ${domain}, messageId: ${info.messageId}`);
       return true;
     } catch (error) {
-      this.logger.error(`Failed to send email to ${data.to}:`, error);
+      this.logger.error(
+        `Failed to send email to an address at ${domain}: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
       return false;
     }
   }
@@ -229,8 +230,7 @@ export class EmailTransport {
       });
     } catch (error) {
       this.logger.error(
-        `Failed to send templated email ${templateName} to ${to}:`,
-        error,
+        `Failed to send templated email ${templateName}: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
       return false;
     }

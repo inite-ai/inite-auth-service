@@ -4,6 +4,7 @@ import { sameState } from '../federation/federation-state-cookie';
 import { OtpService } from '../otp/otp.service';
 import { PasskeyNoticeService } from '../passkey-notice.service';
 import { TelegramLinkService } from '../telegram/telegram-link.service';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 describe('step-up: two factors are two classes of factor', () => {
   const stepUp = new StepUpService();
@@ -21,7 +22,7 @@ describe('step-up: two factors are two classes of factor', () => {
   it('an SMS step-up code is not sent to a number the caller supplies', async () => {
     const sms = { enabled: true, send: jest.fn(async () => true) };
     const prisma = { user: { findUnique: async () => ({ email: 'a@example.com', name: null }) } };
-    const otp = new OtpService(prisma as never, {} as never, {} as never, {} as never, sms as never, {} as never);
+    const otp = new OtpService(prisma as never, {} as never, {} as never, {} as never, sms as never, {} as never, undefined, openMailBudget());
     await expect(otp.requestMfaCode('u1', 'sms', '+14155550123')).rejects.toThrow('no verified phone number');
     expect(sms.send).not.toHaveBeenCalled();
   });

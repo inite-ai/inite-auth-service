@@ -7,6 +7,7 @@ import { AuthService } from '../auth.service';
 import type { PasskeyService } from '../passkey.service';
 import { establishSession } from '../session/establish-session';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 jest.mock('../session/establish-session', () => ({
   establishSession: jest.fn().mockResolvedValue(undefined),
@@ -38,6 +39,8 @@ function authService(env: Record<string, string>): AuthService {
     none,
     none,
     fakeSettings(env),
+    undefined,
+    openMailBudget(),
   );
 }
 

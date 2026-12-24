@@ -10,6 +10,7 @@ import { durationSeconds } from '../../oauth/token-expiry';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
 import { ORGANISATION_SETTINGS } from './organisation-settings';
+import { MAIL_SETTINGS } from './mail-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
 import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
@@ -108,6 +109,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   },
   ...SIGNUP_SETTINGS,
   ...SIGN_IN_PRESSURE_SETTINGS,
+  ...MAIL_SETTINGS,
   // --- Tokens ---
   {
     key: 'RBAC_TOKEN_CLAIMS_ENABLED',

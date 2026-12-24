@@ -59,7 +59,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
       
       const payload = mode === 'login'
         ? { email, password }
-        : { email, password, name: name || email.split('@')[0] }
+        : { email, password, name: name.trim() || undefined }
 
       // Use fetch for OAuth flow (needs credentials), axios for direct
       const data = isOAuthFlow(oauthParams)

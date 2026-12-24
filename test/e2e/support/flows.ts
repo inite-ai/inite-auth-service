@@ -33,7 +33,10 @@ export function pkce(): Pkce {
 
 /** Password sign-up. The account's e-mail is not verified yet. */
 export async function register(visitor: Visitor): Promise<Person> {
-  const email = `person-${unique()}@e2e.test`;
+  // A domain of its own: mail to unproven addresses is limited per recipient
+  // domain (MAIL_UNPROVEN_PER_DOMAIN_HOURLY_LIMIT), and the suite signs up
+  // more people in a run than one domain may be mailed in an hour.
+  const email = `person@${unique()}.e2e.test`;
   // Long and random: the sign-up checks passwords against breach lists.
   const password = `E2e-${randomBytes(18).toString('base64url')}`;
   const res = await visitor.post('/v1/auth/password/register', {

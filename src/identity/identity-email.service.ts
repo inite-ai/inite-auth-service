@@ -5,6 +5,7 @@ import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
 import { AccountStateService } from '../account/account-state.service';
 import { mailedTokenHash } from './pending-email-change';
+import { MailBudgetService, type MailDoor } from '../common/mail-budget/mail-budget.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -27,6 +28,7 @@ export class IdentityEmailService {
     private readonly identityService: IdentityService,
     private readonly accountState: AccountStateService,
     private readonly signupPolicy: SignupPolicyService,
+    private readonly mailBudget: MailBudgetService,
   ) {}
 
   /**
@@ -61,6 +63,12 @@ export class IdentityEmailService {
       throw new BadRequestException('Email is already in use');
     }
 
+    // The new address is nobody's proven one yet: its mail is counted with
+    // the rest of the mail to unproven addresses. Over the budget nothing
+    // is stored or sent and the answer is the usual one.
+    const admission = await this.mailBudget.admit({ to: newEmail, door: 'email-change' });
+    if (!admission) return;
+
     const token = crypto.randomBytes(32).toString('hex');
     const expires = new Date();
     expires.setHours(expires.getHours() + 24);
@@ -78,8 +86,7 @@ export class IdentityEmailService {
 
     const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
     const verificationLink = `${rpOrigin}/verify-email?token=${token}&type=change`;
-    // A user requesting an email change always has a current email on file.
-    await this.emailService.sendEmailChangeVerification(newEmail, user.email!, verificationLink);
+    await this.emailService.sendEmailChangeVerification(admission, verificationLink);
     await this.noticeBestEffort(user.email, newEmail, 'requested');
   }
 
@@ -115,14 +122,21 @@ export class IdentityEmailService {
   }
 
   /**
-   * Resend email verification
+   * Send the verification link: after a password sign-up (`register`) and
+   * when the account asks again. Counted against the budget for mail to
+   * unproven addresses before a new link is made, since a new link retires
+   * the one already in the mailbox; over the budget nothing changes and the
+   * caller is answered as usual.
    */
-  async resendEmailVerification(userId: string): Promise<void> {
+  async resendEmailVerification(userId: string, door: MailDoor = 'resend-verification'): Promise<void> {
     const user = await this.identityService.getIdentityById(userId);
 
     if (user.emailVerified) {
       throw new BadRequestException('Email is already verified');
     }
+    // An account with an unverified email necessarily has an email on file.
+    const admission = await this.mailBudget.admit({ to: user.email!, door });
+    if (!admission) return;
 
     const token = crypto.randomBytes(32).toString('hex');
     const expires = new Date();
@@ -139,18 +153,17 @@ export class IdentityEmailService {
 
     const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
     const verificationLink = `${rpOrigin}/verify-email?token=${token}`;
-    // An account with an unverified email necessarily has an email on file.
-    await this.emailService.sendEmailVerification(user.email!, verificationLink);
+    await this.emailService.sendEmailVerification(admission, verificationLink);
   }
 
   /**
    * The link a password sign-up needs before it is issued any token
-   * (verified-email.ts). Best effort, like the welcome mail: a failed send
-   * never fails the sign-up, and the account page sends it again.
+   * (verified-email.ts), and the only mail a sign-up sends. Best effort: a
+   * failed send never fails the sign-up, and the account page sends it again.
    */
   async sendVerificationBestEffort(userId: string): Promise<void> {
     try {
-      await this.resendEmailVerification(userId);
+      await this.resendEmailVerification(userId, 'register');
     } catch (error: unknown) {
       this.logger.error(`Verification mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
@@ -180,6 +193,7 @@ export class IdentityEmailService {
         },
       });
 
+      await this.welcomeBestEffort(user);
       return { success: true, message: 'Email verified successfully' };
     }
 
@@ -192,6 +206,16 @@ export class IdentityEmailService {
     }
 
     throw new BadRequestException('Invalid verification token');
+  }
+
+  /** The welcome mail, once the address is proven. A failed send never fails the verification. */
+  private async welcomeBestEffort(user: { email: string | null; name: string | null }): Promise<void> {
+    if (!user.email) return;
+    try {
+      await this.emailService.sendWelcome({ email: user.email, name: user.name ?? undefined });
+    } catch (error: unknown) {
+      this.logger.error(`Welcome mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
   }
 
   private async completeEmailChange(

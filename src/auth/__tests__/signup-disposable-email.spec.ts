@@ -3,6 +3,7 @@ import { MagicLinkService } from '../magic-link.service';
 import { OtpService } from '../otp/otp.service';
 import { SIGNUP_REFUSED_MESSAGE } from '../../common/signup/signup-policy.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 /**
  * Every door that creates an account from an address the caller typed
@@ -29,6 +30,9 @@ function authService(existing: unknown = null) {
     {} as never,
     {} as never,
     policy(),
+    undefined,
+    undefined,
+    openMailBudget(),
   );
   return { service, prisma, identity, magic, email, hibp };
 }
@@ -105,7 +109,7 @@ describe('no account is created on a disposable e-mail domain', () => {
       }),
     };
     let code = '';
-    const mail = { sendOtpCode: jest.fn(async (_to: string, c: string) => ((code = c), true)) };
+    const mail = { sendOtpCode: jest.fn(async (_to: unknown, c: string) => ((code = c), true)) };
     const prisma = { user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
     const identity = { createIdentity: jest.fn() };
     const service = new OtpService(
@@ -115,6 +119,8 @@ describe('no account is created on a disposable e-mail domain', () => {
       identity as never,
       { enabled: false } as never,
       policy(),
+      undefined,
+      openMailBudget(),
     );
     return { service, mail, identity, store, code: () => code };
   }
@@ -180,6 +186,9 @@ describe('every e-mail door counts a new account against the network', () => {
         {} as never,
         {} as never,
         signup as never,
+        undefined,
+        undefined,
+        openMailBudget(),
       );
     await build(ok).registerWithPassword('a@example.com', 'correct horse battery');
     expect(ok.countSignup).toHaveBeenCalledTimes(1);
@@ -204,6 +213,9 @@ describe('every e-mail door counts a new account against the network', () => {
       {} as never,
       {} as never,
       ok as never,
+      undefined,
+      undefined,
+      openMailBudget(),
     );
     await expect(service.registerWithPassword('a@example.com', 'pw')).rejects.toMatchObject({
       status: 400,
@@ -266,7 +278,7 @@ describe('every e-mail door counts a new account against the network', () => {
         setIfAbsent: async (k: string, v: string) => !store.has(k) && !!store.set(k, v),
       };
       let code = '';
-      const mail = { sendOtpCode: async (_to: string, c: string) => ((code = c), true) };
+      const mail = { sendOtpCode: async (_to: unknown, c: string) => ((code = c), true) };
       const user = { id: 'u1', emailVerified: true };
       const identity = { createIdentity: jest.fn(async () => user) };
       const prisma = {
@@ -279,6 +291,8 @@ describe('every e-mail door counts a new account against the network', () => {
         identity as never,
         { enabled: false } as never,
         signup as never,
+        undefined,
+        openMailBudget(),
       );
       await otp.requestEmailLoginCode('a@example.com');
       return { result: otp.verifyEmailLoginCode('a@example.com', code), identity };

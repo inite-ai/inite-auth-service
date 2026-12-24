@@ -181,6 +181,47 @@ of it is an env var.
   `federation`, `saml`, `scim`), for which client if known, and whether the
   account starts with a proven or vouched-for contact. No address is in it.
 
+## Mail to addresses nobody has proven
+
+Anybody can type an address that is not theirs into a sign-up, a sign-in
+link or a code request; the person behind it then gets mail they did not ask
+for. An address is *proven* once somebody who reads its mailbox has completed
+a link or a code for an account with that address. Until then:
+
+- **One mail, none of it written by the caller.** A password sign-up sends
+  the verification mail and nothing else; the welcome mail follows the proof.
+  No mail to an unproven address prints a name, and an e-mail change mail to
+  the new address does not print the account's current one. No template
+  prints a value unescaped. A name is printed (to a proven address only)
+  when it does not read as markup or a link; `name` at sign-up is at most 80
+  characters of letters, digits, spaces and `. , ' ( ) _ + -`.
+- **A budget for every door together** (`src/common/mail-budget`). Counted
+  per mail, when it is about to be sent, across password sign-up, resend of
+  the verification mail, sign-in link, e-mail code, e-mail change, password
+  reset for an account that never proved its address, and the security
+  notices to such an account: `MAIL_UNPROVEN_HOURLY_LIMIT` (default 30),
+  `MAIL_UNPROVEN_DAILY_LIMIT` (200) and
+  `MAIL_UNPROVEN_PER_DOMAIN_HOURLY_LIMIT` (10; a large mailbox provider is
+  one domain like any other). 0 turns a limit off.
+- **Per mailbox**, across doors: `MAIL_PER_RECIPIENT_COOLDOWN_SECONDS`
+  (default 60) between two mails and `MAIL_PER_RECIPIENT_DAILY_LIMIT`
+  (default 5) in 24 hours. Counted on a canonical form of the address (lower
+  case, no `+tag`, for Gmail no dots and one domain), which is used for
+  counting only: mail is stored and delivered as typed, and the counters
+  hold a hash.
+- **A refusal is silent.** The door answers exactly as it does on success,
+  makes no link or code (so one already in the mailbox keeps working) and
+  sends nothing. The log has `mail.unproven.budget_exhausted` or
+  `mail.unproven.recipient_limited` with the door and the recipient domain,
+  never the address. If the counters cannot be reached, the mail is not sent.
+- **Not counted:** mail to an address a verified account has.
+
+All five are runtime settings (Admin → Settings → Sign-up protection). The
+budget bounds how many strangers can be mailed; it can also be spent by
+somebody to delay real sign-ups by e-mail for the rest of the hour. Sign-in
+of verified accounts, and sign-up through a provider, a passkey or a wallet,
+do not depend on it.
+
 ## Public clients ask before product scopes
 
 A first-party client skips the consent screen only when it is confidential.

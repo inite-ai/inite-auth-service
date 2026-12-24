@@ -43,7 +43,7 @@ export const EMAIL_TEMPLATES = {
       app: params.app,
       translations: {
         title: 'Welcome to INITE',
-        greeting: `Hello ${params.user.name || params.user.email}!`,
+        greeting: params.user.name ? `Hello ${params.user.name}!` : 'Hello!',
         message: 'Welcome to INITE! Your decentralized identity is now ready.',
         features: {
           intro: 'With INITE, you can:',
@@ -82,7 +82,7 @@ export const EMAIL_TEMPLATES = {
       app: params.app,
       translations: {
         title: 'Reset Your Password',
-        message: `Hello ${params.user.name || params.user.email},`,
+        greeting: params.user.name ? `Hello ${params.user.name},` : 'Hello,',
         instructions: 'You requested to reset your password. Click the button below to create a new password:',
         button: 'Reset Password',
         expiry: 'This link will expire in 1 hour.',
@@ -111,7 +111,8 @@ export const EMAIL_TEMPLATES = {
       app: params.app,
       translations: {
         title: 'Sign in to INITE',
-        message: `Hello ${params.user.name || params.user.email},<br><br>Click the button below to sign in to your INITE account:`,
+        greeting: params.user.name ? `Hello ${params.user.name},` : 'Hello,',
+        message: 'Click the button below to sign in to your INITE account:',
         button: 'Sign In',
         expiry: 'This link will expire in 15 minutes.',
         security: 'If you did not request this, please ignore this email or contact support if you have concerns.',
@@ -135,7 +136,7 @@ export const EMAIL_TEMPLATES = {
       deviceInfo: params.deviceInfo || 'new device or browser',
       translations: {
         title: 'Sign-in from new device',
-        message: `Hello, ${params.user.name || params.user.email}!`,
+        message: params.user.name ? `Hello, ${params.user.name}!` : 'Hello!',
         description: 'We detected a sign-in to your INITE account from a device or browser you haven\'t used before.',
         deviceLabel: 'Device:',
         warning: 'If this wasn\'t you, we recommend changing your password in security settings.',

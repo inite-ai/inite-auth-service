@@ -15,6 +15,7 @@ import { EmailService } from '../../email/email.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
+import { MailBudgetService, requireMailBudget, type MailDoor } from '../../common/mail-budget/mail-budget.service';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { logAccountCreated } from '../../common/signup/account-created';
 import { assertAccountActive } from '../../account/account-state';
@@ -52,6 +53,7 @@ export class OtpService {
     @Inject(SMS_PROVIDER) private readonly sms: SmsProvider,
     private readonly signupPolicy: SignupPolicyService,
     @Optional() private readonly accountState?: AccountStateService,
+    @Optional() private readonly mailBudgetService?: MailBudgetService,
   ) {
     this.logger.setContext('OtpService');
   }
@@ -79,6 +81,7 @@ export class OtpService {
     await this.generateAndSend({
       subject: `login:email:${email.toLowerCase()}`,
       channel: 'email',
+      door: 'email-code',
       sendTo: email,
       name: user?.name ?? undefined,
     });
@@ -112,6 +115,7 @@ export class OtpService {
       await this.generateAndSend({
         subject: `mfa:${userId}`,
         channel: 'email',
+        door: 'mfa-code',
         sendTo: user.email,
         name: user.name ?? undefined,
       });
@@ -138,6 +142,7 @@ export class OtpService {
     subject: string;
     channel: OtpChannel;
     sendTo: string;
+    door: MailDoor;
     name?: string;
   }): Promise<void> {
     if (opts.channel === 'sms' && !this.sms.enabled) {
@@ -145,6 +150,13 @@ export class OtpService {
     }
 
     await this.enforceRateLimits(opts.subject);
+
+    // Asked before the code is made: a new code retires the one already in
+    // the mailbox, so a mail that will not go out must not make one. The
+    // caller's answer is the same either way.
+    const admission =
+      opts.channel === 'email' ? await requireMailBudget(this.mailBudgetService).admit({ to: opts.sendTo, door: opts.door }) : null;
+    if (opts.channel === 'email' && !admission) return;
 
     // 6-digit code, uniformly random. randomInt is rejection-sampled so no
     // modulo bias. Stored only as a hash.
@@ -163,8 +175,8 @@ export class OtpService {
 
     const ttlMinutes = Math.round(CODE_TTL_SECONDS / 60);
     const sent =
-      opts.channel === 'email'
-        ? await this.email.sendOtpCode(opts.sendTo, code, {
+      admission
+        ? await this.email.sendOtpCode(admission, code, {
             ttlMinutes,
             name: opts.name,
           })

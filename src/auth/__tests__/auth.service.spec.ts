@@ -16,6 +16,8 @@ import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { AccountStateService } from '../../account/account-state.service';
+import { MailBudgetService } from '../../common/mail-budget/mail-budget.service';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -78,6 +80,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: IdentityService, useValue: { createIdentity: jest.fn(), getIdentityById: jest.fn() } },
         { provide: MagicLinkService, useValue: {} },
+        { provide: MailBudgetService, useValue: openMailBudget() },
         { provide: EmailService, useValue: { sendWelcome: jest.fn(), sendNewDeviceLogin: jest.fn(), sendPasswordReset: jest.fn().mockResolvedValue(true) } },
         { provide: JwtService, useValue: jwtService },
         { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue('https://auth.example.com') } },

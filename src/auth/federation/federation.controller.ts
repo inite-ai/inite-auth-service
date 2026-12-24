@@ -17,6 +17,7 @@ import { FederationEmailConflictError } from './contracts/federation-email-confl
 import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
 import { stampSession } from '../session/session-cutoff';
+import { sameState, STATE_COOKIE } from './federation-state-cookie';
 
 /**
  * Social login / external IdP federation endpoints.
@@ -62,9 +63,17 @@ export class FederationController {
     @Res() res: Response,
   ): Promise<void> {
     const oauthParams = extractOAuthParams(query);
-    const { url } = await this.federation.getAuthorizationUrl(provider, {
+    const { url, state } = await this.federation.getAuthorizationUrl(provider, {
       returnTo: this.loginUrl(oauthParams),
       oauthParams,
+    });
+    // The callback is honoured only in the browser that started the flow.
+    res.cookie(STATE_COOKIE, state, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: 10 * 60 * 1000,
+      path: '/',
     });
     res.redirect(url);
   }
@@ -83,6 +92,9 @@ export class FederationController {
   ): Promise<void> {
     let result;
     try {
+      const started = (req.cookies as Record<string, string> | undefined)?.[STATE_COOKIE];
+      res.clearCookie(STATE_COOKIE, { path: '/', secure: true });
+      if (!sameState(started, query.state)) throw new Error('state is not bound to this browser');
       result = await this.federation.handleCallback(provider, query);
     } catch (err) {
       const code =

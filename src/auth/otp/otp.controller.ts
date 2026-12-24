@@ -119,7 +119,8 @@ export class OtpController {
 
     // Record the satisfied factor on the session so step-up enforcement can
     // see the raised assurance level (see RFC 9470 / acr handling).
-    if (req.session) {
+    // Only the session of the account that proved the factor is raised.
+    if (req.session && req.session.userId === userId) {
       const amr: string[] = Array.isArray(req.session.amr)
         ? req.session.amr
         : [];

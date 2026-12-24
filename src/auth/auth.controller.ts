@@ -2,9 +2,7 @@ import { SESSION_COOKIE } from '../common/session-cookie';
 import {
   Controller,
   Post,
-  Get,
   Body,
-  Query,
   UseGuards,
   Req,
   Res,
@@ -28,6 +26,11 @@ import { SendMagicLinkDto } from './dto/send-magic-link.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { stampSession } from './session/session-cutoff';
+import * as crypto from 'crypto';
+import { establishSession } from './session/establish-session';
+import { VerifyMagicLinkDto } from './dto/verify-magic-link.dto';
+
+const LINK_REQUESTER_COOKIE = 'inite.ml';
 
 @ApiTags('auth')
 @Controller({ path: 'auth', version: '1' })
@@ -182,62 +185,47 @@ export class AuthController {
   // and on the customer lane a membership, so it is capped like a login.
   @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
-  async sendMagicLink(@Body() body: SendMagicLinkDto) {
-    await this.authService.sendMagicLink(body.email, body.oauthParams);
-    this.logger.auth('Magic link sent', {
-      email: body.email,
-      hasOAuthFlow: !!body.oauthParams?.clientId,
+  async sendMagicLink(@Body() body: SendMagicLinkDto, @Res({ passthrough: true }) res: ExpressResponse) {
+    // Remember the asking browser: the link resumes its OAuth continuation
+    // only where this cookie comes back (magic-link.service.ts).
+    const requester = crypto.randomBytes(32).toString('base64url');
+    res.cookie(LINK_REQUESTER_COOKIE, requester, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: 15 * 60 * 1000,
+      path: '/',
     });
+    await this.authService.sendMagicLink(body.email, body.oauthParams, requester);
+    this.logger.auth('Magic link sent', { hasOAuthFlow: !!body.oauthParams?.clientId });
     return {
       success: true,
       message: 'Magic link sent to your email',
     };
   }
 
-  @Get('email/verify')
+  /**
+   * A sign-in link is used by a POST the person makes from the page the link
+   * opens (one click). Fetching the link — a mail scanner, a preview, an
+   * image tag on another site — uses nothing and signs nobody in.
+   */
+  @Post('email/verify')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async verifyMagicLink(
-    @Query('token') token: string,
+    @Body() body: VerifyMagicLinkDto,
     @Req() req: Request,
     @Res() res: ExpressResponse,
   ) {
-    const result = await this.authService.verifyMagicLink(token);
+    const requester = (req.cookies as Record<string, string> | undefined)?.[LINK_REQUESTER_COOKIE];
+    const result = await this.authService.verifyMagicLink(body.token, requester);
+    res.clearCookie(LINK_REQUESTER_COOKIE, { path: '/' });
 
-    // Новая сессия при входе по ссылке (не возврат в старую), как при password login
-    if (req.session) {
-      const userId = result.user.id;
-      await new Promise<void>((resolve, reject) => {
-        req.session.regenerate((err: unknown) => {
-          if (err) {
-            this.logger.error('Session regenerate error', err instanceof Error ? err.message : String(err), { action: 'magic-link-verify' });
-            reject(err);
-            return;
-          }
-          req.session.userId = userId;
-          stampSession(req.session);
-          // Magic-link uses email control as the auth factor — RFC
-          // 8176 doesn't define a perfect AMR, but 'mfa' fits the
-          // "knowledge + control of inbox" semantic.
-          req.session.amr = ['magic-link'];
-          req.session.save((saveErr: unknown) => {
-            if (saveErr) {
-              this.logger.error('Session save error', saveErr instanceof Error ? saveErr.message : String(saveErr), { action: 'magic-link-verify' });
-              reject(saveErr);
-            } else {
-              this.logger.session('New session after magic link verify', { sessionId: req.session.id, userId });
-              const signedSessionId = 's:' + signature.sign(req.session.id, this.sessionSecret);
-              res.cookie(SESSION_COOKIE, signedSessionId, {
-                httpOnly: true,
-                secure: true,
-                sameSite: 'lax',
-                maxAge: 7 * 24 * 60 * 60 * 1000,
-                path: '/',
-              });
-              resolve();
-            }
-          });
-        });
-      });
-    }
+    // A new session, never the one the browser arrived with.
+    await establishSession(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId: result.user.id,
+      amr: ['magic-link'],
+    });
 
     this.authService.notifyNewDeviceIfNeeded(result.user.id, {
       userAgent: req.get('user-agent') || req.headers['user-agent'],

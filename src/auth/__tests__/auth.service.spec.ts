@@ -15,6 +15,7 @@ import { JwksService } from '../../common/jwks.service';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
+import { AccountStateService } from '../../account/account-state.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -73,6 +74,7 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        { provide: AccountStateService, useValue: { endSessions: jest.fn(), proveEmail: jest.fn() } },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: IdentityService, useValue: { createIdentity: jest.fn(), getIdentityById: jest.fn() } },
         { provide: MagicLinkService, useValue: {} },

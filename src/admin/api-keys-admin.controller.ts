@@ -56,6 +56,7 @@ export class ApiKeysAdminController {
       : undefined;
     const result = await this.apiKeys.issue({
       name: dto.name,
+      byPlatformOperator: scope.kind === 'superadmin',
       companyId,
       audience: dto.audience,
       scopes: dto.scopes,

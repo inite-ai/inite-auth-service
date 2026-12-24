@@ -1,15 +1,17 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Optional, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
+import type { User } from '@prisma/client';
 import { NormalizedProfile } from './contracts/normalized-profile';
 import { FederationState } from './contracts/federation-state';
 import { FederationResult } from './contracts/federation-result';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { FederationProviders } from './federation-providers.service';
 import { assertAccountActive } from '../../account/account-state';
+import { AccountStateService, requireAccountState } from '../../account/account-state.service';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -24,6 +26,7 @@ export class FederationService {
     private readonly redis: RedisService,
     private readonly identityService: IdentityService,
     private readonly providers: FederationProviders,
+    @Optional() private readonly accountState?: AccountStateService,
   ) {
     this.logger.setContext('FederationService');
   }
@@ -41,7 +44,7 @@ export class FederationService {
   async getAuthorizationUrl(
     providerId: string,
     opts: { returnTo: string; oauthParams: Record<string, string> },
-  ): Promise<{ url: string }> {
+  ): Promise<{ url: string; state: string }> {
     const cfg = this.providers.resolveConfig(providerId);
     const endpoints = await this.providers.getEndpoints(cfg);
 
@@ -75,7 +78,8 @@ export class FederationService {
     };
     await this.redis.set(STATE_KEY(state), JSON.stringify(stateData), STATE_TTL_SECONDS);
 
-    return { url: `${endpoints.authorizationEndpoint}?${params.toString()}` };
+    // `state` goes back to the caller as well, to be bound to the browser.
+    return { url: `${endpoints.authorizationEndpoint}?${params.toString()}`, state };
   }
 
   /**
@@ -177,22 +181,14 @@ export class FederationService {
       ? await this.prisma.user.findUnique({ where: { email: profile.email } })
       : null;
 
-    if (emailUser) {
-      if (!profile.emailVerified) {
-        throw new FederationEmailConflictError(profile.email as string);
-      }
-      assertAccountActive(emailUser);
-      await this.linkIdentity(emailUser.id, profile);
-      this.logger.auth('Federated identity linked to existing user', {
-        provider: profile.provider,
-        userId: emailUser.id,
-      });
-      return { user: this.shapeUser(emailUser), isNewUser: false };
-    }
+    if (emailUser) return this.linkByEmail(emailUser, profile);
 
     // JIT-create. Reuse identity issuance so the new user gets a DID.
+    // An address the provider does not vouch for is not written as the
+    // account's address: it would hold that address against its owner. It
+    // stays on the identity row (snapshot) only.
     let user = await this.identityService.createIdentity(
-      profile.email ?? undefined,
+      (profile.emailVerified ? profile.email : null) ?? undefined,
       profile.displayName ?? undefined,
     );
     if (profile.emailVerified || profile.avatarUrl) {
@@ -210,6 +206,28 @@ export class FederationService {
       userId: user.id,
     });
     return { user: this.shapeUser(user), isNewUser: true };
+  }
+
+  /** A local account already holds the address the provider names. */
+  private async linkByEmail(
+    emailUser: User,
+    profile: NormalizedProfile,
+  ): Promise<{ user: FederationResult['user']; isNewUser: boolean }> {
+    if (!profile.emailVerified) {
+      throw new FederationEmailConflictError(profile.email as string);
+    }
+    assertAccountActive(emailUser);
+    // The provider vouches for the address: if nobody had proven it here
+    // yet, what was put on the account before goes (proveEmail).
+    if (!emailUser.emailVerified) {
+      await requireAccountState(this.accountState).proveEmail(emailUser.id, { method: `federation:${profile.provider}` });
+    }
+    await this.linkIdentity(emailUser.id, profile);
+    this.logger.auth('Federated identity linked to existing user', {
+      provider: profile.provider,
+      userId: emailUser.id,
+    });
+    return { user: this.shapeUser(emailUser), isNewUser: false };
   }
 
   private async linkIdentity(userId: string, profile: NormalizedProfile): Promise<void> {

@@ -17,6 +17,23 @@ import type { Response } from 'express';
  * for aal2). Unrecognized acr tokens are treated as "no enforceable
  * constraint" so custom RP values don't lock users out.
  */
+/**
+ * The class each `amr` value (RFC 8176) belongs to. Values not listed prove
+ * a sign-in happened and add no second class.
+ */
+const FACTOR_CLASS: Record<string, 'knowledge' | 'channel' | 'federated' | 'totp'> = {
+  pwd: 'knowledge',
+  pin: 'knowledge',
+  kba: 'knowledge',
+  otp: 'channel',
+  sms: 'channel',
+  'magic-link': 'channel',
+  email: 'channel',
+  totp: 'totp',
+  federated: 'federated',
+  saml: 'federated',
+};
+
 @Injectable()
 export class StepUpService {
   /**
@@ -44,8 +61,13 @@ export class StepUpService {
   sessionRank(amr: string[]): number {
     if (!amr || amr.length === 0) return 0;
     if (this.isPhishingResistant(amr)) return 3;
-    const distinct = new Set(amr.map((m) => m.toLowerCase()));
-    return distinct.size >= 2 ? 2 : 1;
+    // Two factors are two CLASSES of factor, not two words: a federated
+    // sign-in that also says `saml`, or a link and a code that reach the
+    // same mailbox, is one. An explicit `mfa` is the issuer's own statement.
+    const lower = amr.map((m) => m.toLowerCase());
+    if (lower.includes('mfa')) return 2;
+    const classes = new Set(lower.map((m) => FACTOR_CLASS[m]).filter(Boolean));
+    return classes.size >= 2 ? 2 : 1;
   }
 
   /** Canonical acr string the session achieved, for the id_token `acr` claim. */

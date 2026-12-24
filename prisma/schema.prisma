@@ -601,6 +601,8 @@ model MagicLink {
   used        Boolean   @default(false)
   usedAt      DateTime? @map("usedAt")
   oauthParams Json?     @map("oauthParams")
+  /// SHA-256 of the cookie value of the browser that asked for the link.
+  requesterHash String? @map("requesterHash")
   createdAt   DateTime  @default(now()) @map("createdAt")
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)

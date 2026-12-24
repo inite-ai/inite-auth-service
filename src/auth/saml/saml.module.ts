@@ -7,6 +7,8 @@ import { SamlService } from './saml.service';
 import { SamlConnectionStore } from './saml-connection.store';
 import { SamlAdminService } from './saml-admin.service';
 import { SamlEnabledGuard } from './saml-enabled.guard';
+import { SamlAccountService } from './saml-account.service';
+import { IdentityModule } from '../../identity/identity.module';
 
 /**
  * SAML 2.0 Service Provider (inbound enterprise SSO), gated by SAML_ENABLED.
@@ -15,9 +17,9 @@ import { SamlEnabledGuard } from './saml-enabled.guard';
  * are global.
  */
 @Module({
-  imports: [AuthModule, FederationModule],
+  imports: [AuthModule, FederationModule, IdentityModule],
   controllers: [SamlController, SamlAdminController],
-  providers: [SamlService, SamlConnectionStore, SamlAdminService, SamlEnabledGuard],
+  providers: [SamlService, SamlAccountService, SamlConnectionStore, SamlAdminService, SamlEnabledGuard],
   exports: [SamlService, SamlConnectionStore],
 })
 export class SamlModule {}

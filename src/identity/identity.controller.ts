@@ -20,7 +20,6 @@ import { EvmWalletLinkService } from './evm-wallet-link.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUserId } from '../auth/decorators/current-user.decorator';
 import { LinkWalletDto } from './dto/link-wallet.dto';
-import { IssueCredentialDto } from './dto/issue-credential.dto';
 import { WalletMessageDto } from './dto/wallet-message.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangeEmailDto } from './dto/change-email.dto';
@@ -102,19 +101,6 @@ export class IdentityController {
   ) {
     await this.identityService.unlinkWallet(userId, walletId);
     return { success: true };
-  }
-
-  @Post('credentials/issue')
-  @UseGuards(JwtAuthGuard)
-  async issueCredential(
-    @CurrentUserId() userId: string,
-    @Body() body: IssueCredentialDto,
-  ) {
-    return await this.identityService.issueCredential(
-      userId,
-      body.type,
-      body.claims,
-    );
   }
 
   /** The message a wallet must sign to be linked: single use, five minutes. */

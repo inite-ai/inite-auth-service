@@ -15,6 +15,7 @@ import { AuthenticatedUser } from '../authenticated-user';
 import { resolveAdminScope, AdminScope } from '../../admin/admin-scope';
 import { SamlAdminService } from './saml-admin.service';
 import { CreateSamlConnectionDto } from './dto/create-saml-connection.dto';
+import { SuperadminGuard } from '../guards/superadmin.guard';
 
 /**
  * Admin API to provision per-tenant SAML IdP connections, tenant-scoped like the
@@ -38,12 +39,15 @@ export class SamlAdminController {
     return this.saml.list(this.scope(user));
   }
 
+  /** Platform operators only: a connection carries a certificate that signs people in. */
   @Post()
+  @UseGuards(SuperadminGuard)
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateSamlConnectionDto) {
     return this.saml.create(this.scope(user), dto);
   }
 
   @Delete(':id')
+  @UseGuards(SuperadminGuard)
   async remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     await this.saml.remove(this.scope(user), id);
     return { success: true };

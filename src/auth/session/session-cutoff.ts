@@ -23,7 +23,11 @@ interface CutoffStore {
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
 }
 
-export async function cutSessions(redis: CutoffStore, userId: string, at = Date.now()): Promise<void> {
+export async function cutSessions(
+  redis: CutoffStore,
+  userId: string,
+  at = Date.now(),
+): Promise<void> {
   await redis.set(KEY(userId), String(at), CUTOFF_TTL_SECONDS);
 }
 

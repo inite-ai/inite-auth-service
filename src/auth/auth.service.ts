@@ -19,7 +19,7 @@ import { SettingsService } from '../common/settings/settings.service';
 import type { PasskeyAuthn } from './operator-assurance';
 import { firstPartyToken, type TokenSubject } from './first-party-token';
 import { assertAccountActive, isAccountDisabled, type AccountStateRow } from '../account/account-state';
-import { AccountStateService } from '../account/account-state.service';
+import { AccountStateService, requireAccountState } from '../account/account-state.service';
 
 
 @Injectable()
@@ -52,10 +52,7 @@ export class AuthService {
    * persistence layer (see eslint import/no-restricted-paths).
    */
   async getUserDid(userId: string): Promise<string | null> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { did: true },
-    });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
     return user?.did ?? null;
   }
 
@@ -199,7 +196,7 @@ export class AuthService {
   /**
    * Send magic link to email
    */
-  async sendMagicLink(email: string, oauthParams?: OAuthParamsDto): Promise<void> {
+  async sendMagicLink(email: string, oauthParams?: OAuthParamsDto, requester?: string): Promise<void> {
     const existingUser = await this.prisma.user.findUnique({ where: { email } });
     // A link to a disposable-mail address would create the account on click.
     // Nothing is sent and the answer stays the generic one, so the endpoint
@@ -210,7 +207,7 @@ export class AuthService {
     }
     const purpose = existingUser ? 'login' : 'register';
 
-    const token = await this.magicLinkService.generateMagicLink(email, purpose, oauthParams);
+    const token = await this.magicLinkService.generateMagicLink(email, purpose, { oauthParams, requester });
 
     const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
     const magicLinkUrl = `${frontendUrl}/verify?token=${token}`;
@@ -221,13 +218,13 @@ export class AuthService {
   /**
    * Verify magic link and authenticate
    */
-  async verifyMagicLink(token: string): Promise<{
+  async verifyMagicLink(token: string, requester?: string): Promise<{
     user: User;
     accessToken: string;
     isNewUser: boolean;
     oauthParams: OAuthParamsDto | null;
   }> {
-    const { user, isNewUser, oauthParams } = await this.magicLinkService.verifyMagicLink(token);
+    const { user, isNewUser, oauthParams } = await this.magicLinkService.verifyMagicLink(token, requester);
 
     if (isNewUser) {
       await this.sendWelcomeEmail(user);
@@ -297,6 +294,11 @@ export class AuthService {
 
     await this.enforceHibp(newPassword);
 
+    // The reset link is the first proof of this address: what was on the
+    // account before it does not survive (AccountStateService.proveEmail).
+    const accountState = requireAccountState(this.accountState);
+    if (!user.emailVerified) await accountState.proveEmail(user.id, { method: 'password-reset' });
+
     const passwordHash = await bcrypt.hash(newPassword, 10);
     const updated = await this.prisma.user.update({
       where: { id: user.id },
@@ -313,7 +315,7 @@ export class AuthService {
 
     // Whoever was signed in with the old password is signed out: refresh
     // tokens and browser sessions end here, before the caller binds a new one.
-    await this.accountState?.endSessions(user.id);
+    await accountState.endSessions(user.id);
 
     const oauthParams = (user.passwordResetOAuthParams ?? null) as OAuthParamsDto | null;
     return { user: updated, accessToken: this.generateTokenForUser(updated), oauthParams };

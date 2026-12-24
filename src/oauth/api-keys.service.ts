@@ -14,12 +14,13 @@
  * introspection callers are already authenticated confidential clients).
  */
 
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ApiKey } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { supportedScopes } from './oauth-scopes.registry';
 import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../account/account-state';
+import { isAdminLevelScope, PLATFORM_SCOPES } from './admin-scopes';
 
 const KEY_PREFIX = 'ik_';
 /** Chars of the raw key kept in clear for operator display ("ik_a1b2c3"). */
@@ -27,6 +28,8 @@ const DISPLAY_PREFIX_LENGTH = 9;
 
 export interface IssueApiKeyInput {
   name: string;
+  /** The caller is a platform operator; only then may the key hold admin-level scopes. */
+  byPlatformOperator?: boolean;
   /** Tenant the key belongs to (Organization.companyId). */
   companyId: string;
   /** RFC 8707 audience the key is valid for, e.g. 'brain'. */
@@ -77,6 +80,20 @@ export class ApiKeysService {
     if (input.userId) {
       const user = await this.prisma.user.findUnique({ where: { id: input.userId } });
       if (!user) throw new BadRequestException(`Unknown userId "${input.userId}"`);
+      // Introspection answers `sub` = this person inside this tenant, so the
+      // person has to be one of the tenant's own, and usable.
+      const membership = await this.prisma.membership.findUnique({
+        where: { userId_organizationId: { userId: input.userId, organizationId: organization.id } },
+        select: { status: true },
+      });
+      if (membership?.status !== 'active' || isAccountDisabled(user)) {
+        throw new BadRequestException('userId must be an active member of the organization');
+      }
+    }
+    // Admin-level and platform scopes are a platform operator's to hand out.
+    const elevated = input.scopes.filter((s) => isAdminLevelScope(s) || PLATFORM_SCOPES.includes(s));
+    if (elevated.length > 0 && !input.byPlatformOperator) {
+      throw new ForbiddenException(`Only a platform operator issues a key with: ${elevated.join(', ')}`);
     }
 
     const rawKey = KEY_PREFIX + crypto.randomBytes(32).toString('base64url');

@@ -187,6 +187,22 @@ export class EmailService {
     });
   }
 
+  /** Security: a passkey was added to or removed from the account. */
+  async sendPasskeyChanged(user: { email: string; name?: string }, change: 'added' | 'removed'): Promise<boolean> {
+    const frontend = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
+    return await this.transport.sendEmail({
+      to: user.email,
+      subject: `[INITE] A passkey was ${change}`,
+      html: `
+        <h1>Passkey ${change === 'added' ? 'Added' : 'Removed'}</h1>
+        <p>Hi${user.name ? ` ${user.name}` : ''},</p>
+        <p>A passkey was just ${change === 'added' ? 'added to' : 'removed from'} your INITE account.</p>
+        <p>If this was you — no action needed.</p>
+        <p><strong>If this wasn't you</strong>, review the passkeys and sessions of your account at <a href="${frontend}/account">${frontend}/account</a> and change your password.</p>
+      `,
+    });
+  }
+
   /**
    * Security: notify on password change. The "if this wasn't you,
    * reset your password" link is the canonical compromise-recovery

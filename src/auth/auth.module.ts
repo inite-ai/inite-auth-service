@@ -15,6 +15,7 @@ import { IpFloodGuard } from './guards/ip-flood.guard';
 import { LoginSubnetGuard } from './guards/login-subnet.guard';
 import { IdentityModule } from '../identity/identity.module';
 import { EmailModule } from '../email/email.module';
+import { PasskeyNoticeService } from './passkey-notice.service';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { EmailModule } from '../email/email.module';
   providers: [
     AuthService,
     PasskeyService,
+    PasskeyNoticeService,
     MagicLinkService,
     HibpService,
     LoginSecurityService,

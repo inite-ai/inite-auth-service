@@ -87,6 +87,7 @@ describe('FederationService.resolveUser', () => {
       did: 'did:key:2',
       email: 'alice@example.com',
       name: 'Alice',
+      emailVerified: true,
     });
 
     const res = await service.resolveUser(profile({ emailVerified: true }));

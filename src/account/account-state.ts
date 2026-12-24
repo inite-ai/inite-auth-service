@@ -71,7 +71,10 @@ export const accountDisabled = (): UnauthorizedException =>
 
 /** RFC 6749 §5.2, at the token endpoint: nothing a disabled account holds is a grant. */
 export const accountDisabledNoGrant = (): BadRequestException =>
-  new BadRequestException({ error: 'invalid_grant', error_description: 'The grant is no longer valid' });
+  new BadRequestException({
+    error: 'invalid_grant',
+    error_description: 'The grant is no longer valid',
+  });
 
 /** Throws on a row that is disabled. The row must carry ACCOUNT_STATE_SELECT. */
 export function assertAccountActive(user: AccountStateRow | null | undefined): void {
@@ -92,6 +95,9 @@ interface StateLookup {
  * consent, device approval, a session handed over by another module).
  */
 export async function refuseDisabledAccount(prisma: StateLookup, userId: string): Promise<void> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: ACCOUNT_STATE_SELECT });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: ACCOUNT_STATE_SELECT,
+  });
   assertAccountActive(user);
 }

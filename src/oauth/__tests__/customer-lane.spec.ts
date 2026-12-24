@@ -20,6 +20,7 @@ import { LoginEmailThrottlerGuard } from '../../auth/guards/login-throttler.guar
 import { IpFloodGuard } from '../../auth/guards/ip-flood.guard';
 import { SYSTEM_ROLE_PERMISSIONS } from '../../rbac/permissions';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -195,6 +196,7 @@ async function signInByCode(d: Db, email: string) {
     mail as never,
     d.identity as never,
     { enabled: false } as never,
+    new SignupPolicyService(fakeSettings({})),
   );
   await otp.requestEmailLoginCode(email);
   return (await otp.verifyEmailLoginCode(email, code)).user;
@@ -713,6 +715,7 @@ describe('customer lane: sends are rate limited', () => {
       mail as never,
       d.identity as never,
       { enabled: false } as never,
+      new SignupPolicyService(fakeSettings({})),
     );
     await otp.requestEmailLoginCode('guest@example.test');
     await expect(otp.requestEmailLoginCode('GUEST@example.test')).rejects.toMatchObject({

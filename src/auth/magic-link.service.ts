@@ -5,12 +5,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OAuthParamsDto } from '../common/dto/oauth-params.dto';
 import { IdentityService } from '../identity/identity.service';
 import { Prisma, User } from '@prisma/client';
+import { SignupPolicyService } from '../common/signup/signup-policy.service';
 
 @Injectable()
 export class MagicLinkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly identityService: IdentityService,
+    private readonly signupPolicy: SignupPolicyService,
   ) {}
 
   /**
@@ -84,6 +86,8 @@ export class MagicLinkService {
       }
       user = found;
     } else {
+      // A link issued before the address's domain was blocked creates nothing.
+      this.signupPolicy.assertEmailAllowed(magicLink.email);
       user = await this.identityService.createIdentity(magicLink.email);
       isNewUser = true;
     }

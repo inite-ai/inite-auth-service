@@ -16,6 +16,7 @@ const fieldCryptoProvider = {
   inject: [ConfigService],
 };
 import { EvmSignatureService } from './evm-signature.service';
+import { SignupPolicyService } from './signup/signup-policy.service';
 
 @Global()
 @Module({
@@ -29,6 +30,7 @@ import { EvmSignatureService } from './evm-signature.service';
     AppSettingsStore,
     SettingsService,
     EvmSignatureService,
+    SignupPolicyService,
   ],
   exports: [
     LoggerService,
@@ -40,6 +42,7 @@ import { EvmSignatureService } from './evm-signature.service';
     AppSettingsStore,
     SettingsService,
     EvmSignatureService,
+    SignupPolicyService,
   ],
 })
 export class CommonModule {}

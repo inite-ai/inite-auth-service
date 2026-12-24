@@ -99,6 +99,26 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     description: 'Oldest auth_date a Telegram widget payload or initData is accepted with (e.g. 1h, 1d).',
     default: '1d',
   },
+  // --- Sign-up protection ---
+  {
+    key: 'SIGNUP_BLOCKED_EMAIL_DOMAINS',
+    type: 'csv',
+    group: 'Sign-up protection',
+    label: 'Extra blocked e-mail domains',
+    description:
+      'Domains no new account may be created on, in addition to the bundled list of ' +
+      'disposable-mail providers (src/common/signup/disposable-email-domains.ts). ' +
+      'Subdomains match. Accounts that already exist keep signing in.',
+  },
+  {
+    key: 'SIGNUP_ALLOWED_EMAIL_DOMAINS',
+    type: 'csv',
+    group: 'Sign-up protection',
+    label: 'Allowed e-mail domains (exceptions)',
+    description:
+      'Domains exempt from the disposable-mail block: an entry here wins over the bundled ' +
+      'list and over the extra blocked domains. Subdomains match.',
+  },
   // --- Tokens ---
   {
     key: 'RBAC_TOKEN_CLAIMS_ENABLED',

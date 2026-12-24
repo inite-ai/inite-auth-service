@@ -2,6 +2,7 @@ import { Catch, ArgumentsHost, HttpException } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request } from 'express';
 import { createLogger } from './logger.service';
+import { reportHttpRefusal } from '../security-events/http-refusal';
 
 /**
  * Catch-all exception filter that adds structured server-side logging WITHOUT
@@ -35,6 +36,10 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
           path: req.url,
         });
       }
+      // A 403 is a policy refusal and a 429 a rate-limit hit: both are
+      // security events (security-events/http-refusal.ts). The response is
+      // not touched.
+      reportHttpRefusal(req, exception);
       super.catch(exception, host);
       return;
     }

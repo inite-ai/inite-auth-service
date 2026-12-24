@@ -43,6 +43,7 @@ import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import { refuseUnverifiedToken } from '../auth/verified-email';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
+import { emitSecurityEvent } from '../security-events/emit';
 
 export interface GenerateTokensInput {
   user: User;
@@ -413,6 +414,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       });
     }
     if (row) await this.signalTokenRevoked(row.user?.did, row.companyId);
+    if (row) emitSecurityEvent({ event: 'token.revoked', clientId, actor: { kind: 'machine', clientId } });
   }
 
   /**

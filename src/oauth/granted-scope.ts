@@ -1,14 +1,12 @@
-import { Logger } from '@nestjs/common';
 import type { User } from '@prisma/client';
 import type { OAuthAuditService } from '../audit/oauth-audit.service';
 import type { SettingsService } from '../common/settings/settings.service';
 import { userScope } from './admin-scopes';
 import { entitledScope, worksInOrganisation } from './scope-entitlement';
+import { emitSecurityEvent } from '../security-events/emit';
 
-/** The audit event and log prefix of a product scope left out of a person's token. */
+/** The security event and audit name of a product scope left out of a person's token. */
 export const SCOPES_WITHHELD_EVENT = 'token.scopes_withheld.no_organisation';
-
-const logger = new Logger('GrantedScope');
 
 interface Asked {
   user: User;
@@ -24,7 +22,7 @@ interface Asked {
  * organisation the person works in (scope-entitlement.ts). Every user grant and every rotation
  * passes here, so the access token, the response's `scope` and the stored
  * refresh token all say the same. What is left out for want of an
- * organisation is said in the log and the audit trail, never to the caller
+ * organisation is said as a security event and in the audit trail, never to the caller
  * as an error: the sign-in completes.
  */
 export function grantedScope(
@@ -36,9 +34,14 @@ export function grantedScope(
   const { scope, dropped } = entitledScope(deps.settings, byRole, worksInOrganisation(org));
   if (dropped.length === 0) return scope;
   const refresh = Boolean(asked.rotatedFrom);
-  logger.warn(
-    `${SCOPES_WITHHELD_EVENT} ${JSON.stringify({ userId: asked.user.id, clientId: asked.clientId, dropped, refresh })}`,
-  );
+  emitSecurityEvent({
+    event: SCOPES_WITHHELD_EVENT,
+    subjectUserId: asked.user.id,
+    actor: { kind: 'person', userId: asked.user.id, clientId: asked.clientId },
+    clientId: asked.clientId,
+    reason: 'no_organisation',
+    details: { dropped, refresh },
+  });
   // Best effort: a failed audit write must not fail the sign-in.
   void deps.audit
     ?.record({

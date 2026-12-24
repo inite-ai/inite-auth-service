@@ -14,6 +14,7 @@ import { ClientMetadataDocuments, isMetadataDocumentClientId, MetadataDocumentEr
 import type { SafeFetchOptions } from '../common/safe-fetch';
 import { SettingsService } from '../common/settings/settings.service';
 import { metadataDocumentPolicy } from './client-metadata-policy';
+import { emitSecurityEvent } from '../security-events/emit';
 
 /** safeFetch options for client metadata documents (tests inject a resolver). */
 export const CLIENT_METADATA_FETCH_OPTIONS = Symbol('CLIENT_METADATA_FETCH_OPTIONS');
@@ -319,6 +320,12 @@ export class OAuthClientRegistryService {
         privacyPolicyUrl: meta.policy_uri ?? null,
         termsOfServiceUrl: meta.tos_uri ?? null,
       },
+    });
+    emitSecurityEvent({
+      event: 'client.registered',
+      clientId,
+      via: 'dcr',
+      details: { grants: allowedGrants, scopes: allowedScopes, authMethod: method, isPublic },
     });
     return { client, clientSecret };
   }

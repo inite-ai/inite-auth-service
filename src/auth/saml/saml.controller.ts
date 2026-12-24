@@ -23,6 +23,7 @@ import { SamlAccountService } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
 import { stampSession } from '../session/session-cutoff';
 import { Access } from '../../access/access.decorator';
+import { emitSecurityEvent } from '../../security-events/emit';
 
 /**
  * Public SAML 2.0 SP endpoints, gated by SAML_ENABLED.
@@ -106,6 +107,7 @@ export class SamlController {
         (err as Error)?.message ?? 'unknown',
         { slug },
       );
+      emitSecurityEvent({ event: 'signin.refused', door: 'saml', reason: 'saml_failed', details: { provider: slug } });
       res.redirect(this.loginUrl('saml_failed'));
       return;
     }

@@ -22,6 +22,7 @@ import { TelegramWebAppService, TELEGRAM_AMR } from './telegram-webapp.service';
 import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { Access } from '../../access/access.decorator';
+import { emitSecurityEvent } from '../../security-events/emit';
 
 const STATE_COOKIE = 'inite.tg_state';
 const STATE_COOKIE_PATH = '/v1/auth/telegram';
@@ -117,6 +118,7 @@ export class TelegramAuthController {
     } catch (err) {
       if (!(err instanceof TelegramAuthError)) throw err;
       this.logger.warn('Telegram widget sign-in refused', { reason: err.reason });
+      emitSecurityEvent({ event: 'signin.refused', door: 'telegram', reason: err.reason });
       res.redirect(this.loginUrl({}, 'telegram_failed'));
       return;
     }

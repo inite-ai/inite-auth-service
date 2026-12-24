@@ -16,6 +16,7 @@ import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { OAuthService } from './oauth.service';
 import { StepUpService } from './step-up.service';
 import { Access } from '../access/access.decorator';
+import { emitSecurityEvent } from '../security-events/emit';
 
 /** RFC 6749 §4.1.2 answers, built here so the page never assembles a redirect itself. */
 function answerUrl(redirectUri: string, params: Record<string, string | undefined>): string {
@@ -130,6 +131,7 @@ export class OAuthConsentController {
     const request = await this.tickets.consume(input.ticket, holder);
     if (input.decision === 'deny') {
       this.logger.oauth('Consent denied', { clientId: request.clientId, userId: holder.userId });
+      this.consentEvent('consent.refused', holder.userId, request);
       return {
         redirect_to: answerUrl(request.redirectUri, {
           error: 'access_denied',
@@ -143,7 +145,23 @@ export class OAuthConsentController {
     // server asked this session.
     await this.consent.record(holder.userId, request.clientId, request.scope);
     this.logger.oauth('Consent approved', { clientId: request.clientId, userId: holder.userId });
+    this.consentEvent('consent.granted', holder.userId, request);
     return { redirect_to: redirectTo };
+  }
+
+  private consentEvent(
+    event: 'consent.granted' | 'consent.refused',
+    userId: string,
+    request: ConsentTicketRequest,
+  ): void {
+    emitSecurityEvent({
+      event,
+      subjectUserId: userId,
+      actor: { kind: 'person', userId },
+      clientId: request.clientId,
+      audience: request.resource ?? null,
+      details: { scopes: ConsentService.scopesOf(request.scope) },
+    });
   }
 
   /**

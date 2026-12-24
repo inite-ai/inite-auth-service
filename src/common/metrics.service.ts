@@ -31,6 +31,9 @@ export class MetricsService implements OnModuleInit {
   readonly authAttempts: Counter<string>;
   readonly accountLockouts: Counter<string>;
   readonly auditWriteFailures: Counter<string>;
+  readonly securityEvents: Counter<string>;
+  readonly securityEventWriteFailures: Counter<string>;
+  readonly signIns: Counter<string>;
 
   constructor() {
     this.tokensIssued = new Counter({
@@ -73,6 +76,28 @@ export class MetricsService implements OnModuleInit {
     this.auditWriteFailures = new Counter({
       name: 'audit_log_write_failures_total',
       help: 'DB write failures on the OAuth audit log',
+      registers: [this.registry],
+    });
+
+    // Labels are catalogue names and reason codes only: never a client id, a
+    // user id or an address. Those questions are answered from the events.
+    this.securityEvents = new Counter({
+      name: 'security_events_total',
+      help: 'Security events emitted, by catalogue name and outcome',
+      labelNames: ['event', 'outcome'] as const,
+      registers: [this.registry],
+    });
+
+    this.securityEventWriteFailures = new Counter({
+      name: 'security_event_write_failures_total',
+      help: 'Security events that reached the log but not the security_events table',
+      registers: [this.registry],
+    });
+
+    this.signIns = new Counter({
+      name: 'auth_signin_total',
+      help: 'Sign-ins by method (door), outcome and reason code',
+      labelNames: ['method', 'outcome', 'reason'] as const,
       registers: [this.registry],
     });
   }

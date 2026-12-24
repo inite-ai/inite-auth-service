@@ -19,6 +19,7 @@ import { extractOAuthParams } from './contracts/oauth-passthrough';
 import { stampSession } from '../session/session-cutoff';
 import { sameState, STATE_COOKIE } from './federation-state-cookie';
 import { Access } from '../../access/access.decorator';
+import { emitSecurityEvent } from '../../security-events/emit';
 
 /**
  * Social login / external IdP federation endpoints.
@@ -110,6 +111,7 @@ export class FederationController {
         (err as Error)?.message ?? 'unknown',
         { provider },
       );
+      emitSecurityEvent({ event: 'signin.refused', door: 'federation', reason: code, details: { provider } });
       res.redirect(this.loginUrl({}, code));
       return;
     }

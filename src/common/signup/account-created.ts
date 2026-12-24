@@ -1,15 +1,7 @@
-import { Logger } from '@nestjs/common';
+import { emitSecurityEvent } from '../../security-events/emit';
+import type { SignupDoor } from '../../security-events/catalogue';
 
-/** Every way an account comes to exist. */
-export type SignupDoor =
-  | 'password'
-  | 'email-code'
-  | 'magic-link'
-  | 'wallet'
-  | 'telegram'
-  | 'federation'
-  | 'saml'
-  | 'scim';
+export type { SignupDoor };
 
 export interface AccountCreated {
   door: SignupDoor;
@@ -20,23 +12,23 @@ export interface AccountCreated {
   contactProven: boolean;
 }
 
-/** The one prefix every account creation is logged under. */
+/** The catalogue name every account creation is recorded under. */
 export const ACCOUNT_CREATED_EVENT = 'account.created';
 
-const logger = new Logger('AccountCreated');
-
 /**
- * One line per account created, the same shape from every door: which door,
- * for which client if known, and whether a contact was proven. No address
- * of any kind is in it: the user id is the only reference.
+ * One security event per account created, the same shape from every door:
+ * which door, for which client if known, and whether a contact was proven.
+ * No e-mail or wallet address is in it: the user id is the only reference.
  */
 export function logAccountCreated(created: AccountCreated): void {
-  logger.log(
-    `${ACCOUNT_CREATED_EVENT} ${JSON.stringify({
-      door: created.door,
-      userId: created.userId,
-      clientId: created.clientId ?? null,
-      contactProven: created.contactProven,
-    })}`,
-  );
+  emitSecurityEvent({
+    event: ACCOUNT_CREATED_EVENT,
+    door: created.door,
+    subjectUserId: created.userId,
+    // SCIM provisions on an organisation's behalf; every other door is the person.
+    actor:
+      created.door === 'scim' ? { kind: 'system' } : { kind: 'person', userId: created.userId },
+    clientId: created.clientId ?? null,
+    details: { contactProven: created.contactProven },
+  });
 }

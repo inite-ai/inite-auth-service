@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { WalletAuthService } from '../wallet/wallet-auth.service';
 import { FederationService } from '../federation/federation.service';
 import type { NormalizedProfile } from '../federation/contracts/normalized-profile';
@@ -6,6 +5,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { fakeSubnetLimiter } from '../../common/signup/signup-policy.test-fixture';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { requestContext } from '../../common/request-context';
+import { captureSecurityEvents } from '../../security-events/security-events.test-fixture';
 
 /**
  * Every door that makes an account out of a sign-in by somebody unknown:
@@ -223,26 +223,31 @@ describe('doors that create an account from a sign-in', () => {
     });
   });
 
-  describe('the line logged for every account created', () => {
-    it('names the door, the user id and whether a contact was proven, and no address', async () => {
-      const lines: string[] = [];
-      const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation((m: unknown) => void lines.push(String(m)));
+  describe('the security event of every account created', () => {
+    it('names the door, the user id and whether a contact was proven, and no wallet or e-mail address', async () => {
+      const captured = captureSecurityEvents();
       try {
         const w = walletWorld({});
         await fromNetwork('203.0.113.9', () => w.signIn());
       } finally {
-        spy.mockRestore();
+        captured.restore();
       }
-      const line = lines.find((l) => l.startsWith('account.created '));
-      expect(line).toBeDefined();
-      expect(JSON.parse(line!.slice('account.created '.length))).toEqual({
+      const line = captured.parsed().find((l) => l.event === 'account.created');
+      expect(line).toMatchObject({
+        stream: 'security_event',
+        event: 'account.created',
+        outcome: 'success',
         door: 'wallet',
-        userId: 'u1',
+        subjectUserId: 'u1',
         clientId: null,
-        contactProven: false,
+        details: { contactProven: false },
+        // The client address is a field of its own (the trusted-proxy
+        // resolution), with its network; it is nowhere else in the event.
+        ip: '203.0.113.9',
+        ipNet: '203.0.113.0/24',
       });
-      expect(line).not.toContain(ADDRESS);
-      expect(line).not.toContain('203.0.113');
+      expect(JSON.stringify(line)).not.toContain(ADDRESS);
+      expect(JSON.stringify(line!.details)).not.toContain('203.0.113');
     });
   });
 });

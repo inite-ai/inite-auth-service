@@ -31,8 +31,65 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Unit tests
-        run: npm test
+      # The unit suite, held to the coverage floor in jest.config.js.
+      - name: Unit tests and coverage floor
+        run: npm run test:cov
+
+  # The end-to-end suite (docs/E2E-TESTS.md): the app booted in-process against
+  # a real Postgres and Redis, driven over HTTP. Its setup empties the database
+  # and runs scripts/migrate.js, so every migration applies from nothing here.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: auth_e2e
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auth_e2e"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Test-only values for the job's own service containers.
+      E2E_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/auth_e2e
+      E2E_REDIS_HOST: 127.0.0.1
+      E2E_REDIS_PORT: '6379'
+      E2E_APP_LOG_FILE: ${{ runner.temp }}/e2e-app.log
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck the suite
+        run: npx tsc -p test/e2e/tsconfig.json
+
+      - name: End-to-end tests
+        run: npm run test:e2e
+
+      - name: Application log
+        if: failure()
+        run: tail -n 300 "$E2E_APP_LOG_FILE" || true
 
   frontend:
     runs-on: ubuntu-latest

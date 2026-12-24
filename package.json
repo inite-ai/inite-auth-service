@@ -20,6 +20,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:e2e:up": "docker compose -f test/e2e/docker-compose.yml up -d --wait",
+    "test:e2e:down": "docker compose -f test/e2e/docker-compose.yml down",
     "prisma:generate": "npx prisma generate",
     "prisma:migrate": "npx prisma migrate dev",
     "prisma:migrate:deploy": "npx prisma migrate deploy",

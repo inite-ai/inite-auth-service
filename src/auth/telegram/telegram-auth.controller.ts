@@ -21,6 +21,7 @@ import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramWebAppService, TELEGRAM_AMR } from './telegram-webapp.service';
 import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
+import { Access } from '../../access/access.decorator';
 
 const STATE_COOKIE = 'inite.tg_state';
 const STATE_COOKIE_PATH = '/v1/auth/telegram';
@@ -65,6 +66,7 @@ export class TelegramAuthController {
       this.config.get<string>('SESSION_SECRET') || this.config.get<string>('JWT_SECRET') || '';
   }
 
+  @Access.public('which Telegram bots sign people in')
   @Get('bots')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   @ApiOperation({ summary: "The Telegram bots a client's login page may offer" })
@@ -72,6 +74,7 @@ export class TelegramAuthController {
     return { bots: this.telegram.botsForClient(typeof clientId === 'string' ? clientId : '') };
   }
 
+  @Access.public('sign-in start: sends the browser to Telegram')
   @Get('start')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Begin a Telegram Login Widget sign-in for an /authorize in flight' })
@@ -97,6 +100,7 @@ export class TelegramAuthController {
     }
   }
 
+  @Access.public("sign-in: Telegram's signed answer is the proof")
   @Get('callback')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Login Widget redirect target: links/creates the user' })
@@ -124,6 +128,7 @@ export class TelegramAuthController {
     res.redirect(this.loginUrl(result.oauthParams));
   }
 
+  @Access.public("sign-in: the Telegram web app's signed init data is the proof")
   @Post('webapp')
   @HttpCode(200)
   // A Mini App signs in once per open; 30/min per IP covers a shared NAT.

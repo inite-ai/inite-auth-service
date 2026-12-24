@@ -21,6 +21,7 @@ import {
   PartnerRoleRefusal,
   parsePartnerRoleInput,
 } from './partner-role';
+import { Access } from '../access/access.decorator';
 
 /** A refusal in the service's words: {error, error_description, code}. */
 function httpOf(err: unknown): unknown {
@@ -40,6 +41,7 @@ function httpOf(err: unknown): unknown {
  */
 @ApiTags('service')
 @ApiBearerAuth()
+@Access.machine('roles:partner')
 @Controller({ path: 'service/users', version: '1' })
 @UseGuards(PartnerRoleGuard)
 @Throttle({ default: { limit: 60, ttl: 60000 } })

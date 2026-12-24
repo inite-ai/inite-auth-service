@@ -22,6 +22,7 @@ import { SamlService } from './saml.service';
 import { SamlAccountService } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
 import { stampSession } from '../session/session-cutoff';
+import { Access } from '../../access/access.decorator';
 
 /**
  * Public SAML 2.0 SP endpoints, gated by SAML_ENABLED.
@@ -56,6 +57,7 @@ export class SamlController {
       '';
   }
 
+  @Access.public('SAML service-provider metadata of a connection')
   @Get(':slug/metadata')
   @ApiOperation({ summary: 'SAML SP metadata (EntityDescriptor) for a connection' })
   async metadata(@Param('slug') slug: string, @Res() res: Response): Promise<void> {
@@ -63,6 +65,7 @@ export class SamlController {
     res.type('application/xml').send(this.saml.metadata(connection));
   }
 
+  @Access.public('sign-in start: sends the browser to the identity provider')
   @Get(':slug/start')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Begin SP-initiated SAML SSO — redirects to the IdP' })
@@ -77,6 +80,7 @@ export class SamlController {
   }
 
   // eslint-disable-next-line max-params -- NestJS route handler (@Param/@Body/@Req/@Res)
+  @Access.public('sign-in: the signed SAML assertion is the proof')
   @Post(':slug/acs')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @ApiOperation({ summary: 'Assertion Consumer Service — consumes the signed assertion' })

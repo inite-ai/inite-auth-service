@@ -14,8 +14,10 @@ import { LoggerService } from '../common/logger.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { CurrentUserId } from './decorators/current-user.decorator';
 import { sessionAuthn } from './session/session-authn';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('auth')
+@Access.person()
 @Controller({ path: 'auth', version: '1' })
 export class AuthAccountController {
   private readonly logger = new LoggerService();
@@ -47,6 +49,7 @@ export class AuthAccountController {
    * Get current user from session (SSO)
    * Returns user data and access token if session is valid
    */
+  @Access.session()
   @Get('session/me')
   async getSessionUser(@Req() req: Request) {
     const userId = req.session?.userId;

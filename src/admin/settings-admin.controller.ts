@@ -15,6 +15,7 @@ import { AuthenticatedUser } from '../auth/authenticated-user';
 import { SettingsAdminService } from './settings-admin.service';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 import { OperatorPasskeyGate } from './operator-passkey-gate.service';
+import { Access } from '../access/access.decorator';
 
 /**
  * Admin API for operator-tunable runtime settings (feature flags, token TTLs,
@@ -24,6 +25,7 @@ import { OperatorPasskeyGate } from './operator-passkey-gate.service';
  * audit-logged.
  */
 @ApiTags('admin')
+@Access.operator('platform')
 @Controller({ path: 'admin/settings', version: '1' })
 @UseGuards(SuperadminGuard)
 export class SettingsAdminController {
@@ -33,6 +35,7 @@ export class SettingsAdminController {
   ) {}
 
   @MachineScope('admin:settings:read')
+  @Access.operator('platform', { machine: 'admin:settings:read' })
   @Get()
   list() {
     return this.settings.list();

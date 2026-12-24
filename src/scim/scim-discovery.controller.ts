@@ -14,6 +14,7 @@ import { ScimExceptionFilter } from './scim-exception.filter';
 import { SCIM_CONTENT_TYPE } from './scim.contracts';
 import { scimBaseUrl } from './scim-support';
 import { serviceProviderConfig, resourceTypes, schemas } from './scim-discovery';
+import { Access } from '../access/access.decorator';
 
 /**
  * SCIM 2.0 discovery (RFC 7644 §4) at /scim/v2 — ServiceProviderConfig,
@@ -24,6 +25,7 @@ import { serviceProviderConfig, resourceTypes, schemas } from './scim-discovery'
 @ApiBearerAuth('access-token')
 @UseGuards(ScimGuard)
 @UseFilters(ScimExceptionFilter)
+@Access.machine('scim:read')
 @Controller({ path: 'scim/v2', version: VERSION_NEUTRAL })
 export class ScimDiscoveryController {
   @Get('ServiceProviderConfig')

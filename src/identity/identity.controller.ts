@@ -32,8 +32,10 @@ import { DeleteAccountDto } from './dto/delete-account.dto';
 import { RegenerateBackupCodesDto } from './dto/regenerate-backup-codes.dto';
 import { LinkTonWalletDto } from './dto/link-ton-wallet.dto';
 import { selfProfile } from './self-profile';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('identity')
+@Access.person()
 @Controller({ path: 'auth/identity', version: '1' })
 export class IdentityController {
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
@@ -47,6 +49,7 @@ export class IdentityController {
   ) {}
 
   @AcceptsAuthResourceToken()
+  @Access.person({ audience: 'auth-resource' })
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUserId() userId: string) {
@@ -137,6 +140,7 @@ export class IdentityController {
   // ==================== Profile Management ====================
 
   @AcceptsAuthResourceToken()
+  @Access.person({ audience: 'auth-resource' })
   @Put('profile')
   @UseGuards(JwtAuthGuard)
   async updateProfile(
@@ -172,6 +176,7 @@ export class IdentityController {
     return { success: true, message: 'Pending email change cancelled' };
   }
 
+  @Access.public('the mailed verification token is the proof')
   @Post('email/verify')
   async verifyEmail(@Body() body: VerifyEmailDto) {
     return await this.emailService.verifyEmail(body.token);

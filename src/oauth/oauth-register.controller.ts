@@ -8,6 +8,7 @@ import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { RegisterClientDto } from './dto/register-client.dto';
 import { DcrMetadataPipe } from './dcr-metadata.pipe';
 import { registerErrors } from './oauth-error.interceptor';
+import { Access } from '../access/access.decorator';
 
 /**
  * RFC 7591 Dynamic Client Registration endpoint.
@@ -30,6 +31,7 @@ export class OAuthRegisterController {
     private readonly policy: DcrPolicyService,
   ) {}
 
+  @Access.public('RFC 7591 open client registration, held to its quotas')
   @Post('register')
   @HttpCode(201)
   @Throttle({ default: { limit: 10, ttl: 60000 } })

@@ -19,6 +19,7 @@ import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramLinkDto } from './dto/telegram-link.dto';
 import { TelegramImportDto } from './dto/telegram-import.dto';
 import { TelegramUnlinkDto } from './dto/telegram-unlink.dto';
+import { Access } from '../../access/access.decorator';
 
 /** The scope a first-party product's machine token needs to import its old links. */
 export const TELEGRAM_LINK_SCOPE = 'telegram:link';
@@ -38,6 +39,7 @@ export const TELEGRAM_LINK_SCOPE = 'telegram:link';
  *        → carries over links the product verified before; never moves one.
  */
 @ApiTags('auth')
+@Access.person()
 @Controller({ path: 'auth/telegram', version: '1' })
 export class TelegramLinkController {
   constructor(

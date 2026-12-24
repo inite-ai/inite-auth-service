@@ -16,6 +16,7 @@ import { resolveAdminScope, AdminScope } from '../../admin/admin-scope';
 import { SamlAdminService } from './saml-admin.service';
 import { CreateSamlConnectionDto } from './dto/create-saml-connection.dto';
 import { SuperadminGuard } from '../guards/superadmin.guard';
+import { Access } from '../../access/access.decorator';
 
 /**
  * Admin API to provision per-tenant SAML IdP connections, tenant-scoped like the
@@ -23,6 +24,7 @@ import { SuperadminGuard } from '../guards/superadmin.guard';
  * never returned.
  */
 @ApiTags('admin')
+@Access.operator('platform')
 @Controller({ path: 'admin/saml/connections', version: '1' })
 @UseGuards(AdminGuard)
 export class SamlAdminController {
@@ -34,6 +36,7 @@ export class SamlAdminController {
     return scope;
   }
 
+  @Access.operator('tenant')
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
     return this.saml.list(this.scope(user));

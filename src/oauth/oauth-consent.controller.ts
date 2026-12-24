@@ -15,6 +15,7 @@ import { CreateCodeInput } from './dto/create-code.input';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { OAuthService } from './oauth.service';
 import { StepUpService } from './step-up.service';
+import { Access } from '../access/access.decorator';
 
 /** RFC 6749 §4.1.2 answers, built here so the page never assembles a redirect itself. */
 function answerUrl(redirectUri: string, params: Record<string, string | undefined>): string {
@@ -39,6 +40,7 @@ function answerUrl(redirectUri: string, params: Record<string, string | undefine
  * server-built URL of a registered redirect URI; it decides nothing.
  */
 @ApiTags('oauth')
+@Access.session()
 @Controller({ path: 'oauth/consent', version: '1' })
 @UseGuards(JwtOrSessionGuard)
 export class OAuthConsentController {

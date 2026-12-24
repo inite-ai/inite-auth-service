@@ -11,6 +11,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { SuperadminGuard } from '../auth/guards/superadmin.guard';
 import { FederationAdminService } from './federation-admin.service';
 import { UpsertFederationDto } from './dto/upsert-federation.dto';
+import { Access } from '../access/access.decorator';
 
 /**
  * Admin API for DB-backed social/OIDC federation provider config. Federation is
@@ -19,6 +20,7 @@ import { UpsertFederationDto } from './dto/upsert-federation.dto';
  * authenticate + admin + superadmin-scope for the whole controller.
  */
 @ApiTags('admin')
+@Access.operator('platform')
 @Controller({ path: 'admin/federation', version: '1' })
 @UseGuards(SuperadminGuard)
 export class FederationAdminController {

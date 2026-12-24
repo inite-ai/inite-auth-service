@@ -45,6 +45,7 @@ import {
   parseRoleInput,
   parseSub,
 } from './app-orgs.input';
+import { Access } from '../access/access.decorator';
 
 type CallerRequest = Request & { appOrgsCaller: AppOrgsCaller };
 
@@ -91,6 +92,7 @@ const who = (req: CallerRequest): AppOrgsCaller => ({
  */
 @ApiTags('app-orgs')
 @ApiBearerAuth()
+@Access.machine('orgs:manage')
 @Controller({ path: 'app-orgs', version: '1' })
 @UseGuards(AppOrgsGuard)
 @Throttle({ default: { limit: 300, ttl: 60000 } })

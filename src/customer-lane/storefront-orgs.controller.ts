@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { StorefrontOrgsGuard } from './storefront-orgs.guard';
 import { StorefrontOrgsService } from './storefront-orgs.service';
 import { type LaneCaller, type OrgView, OrgRefusal, parseOrgInput } from './storefront-orgs';
+import { Access } from '../access/access.decorator';
 
 /** A refusal in the service's words: {error, error_description, code}, the shape the kit reads. */
 function httpOf(err: unknown): unknown {
@@ -34,6 +35,7 @@ function httpOf(err: unknown): unknown {
  */
 @ApiTags('customer-lane')
 @ApiBearerAuth()
+@Access.machine('customer-lane:orgs')
 @Controller({ path: 'customer-lane/orgs', version: '1' })
 @UseGuards(StorefrontOrgsGuard)
 @Throttle({ default: { limit: 300, ttl: 60000 } })

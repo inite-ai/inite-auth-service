@@ -1,0 +1,85 @@
+{
+  "about": "Routes that do not yet meet src/access/__tests__/access-policy.spec.ts. Cut on 2026-12-24; entries are only ever removed.",
+  "routes": {
+    "DELETE /v1/admin/oauth-clients/:clientId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "DELETE /v1/admin/users/:userId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/audit-log": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/audit-log/export": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/oauth-clients": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/oauth-clients/:clientId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/stats": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/users": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/admin/users/:userId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "GET /v1/auth/session/me": {
+      "kind": "guards-differ",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: the handler reads the browser session itself and answers authenticated:false without one; no guard stands in front of it"
+    },
+    "POST /v1/admin/oauth-clients": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "POST /v1/admin/oauth-clients/:clientId/rotate-secret": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "POST /v1/admin/users/:userId/revoke-sessions": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "PUT /v1/admin/oauth-clients/:clientId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "PUT /v1/admin/users/:userId": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    },
+    "PUT /v1/admin/users/:userId/roles": {
+      "kind": "undeclared",
+      "since": "2026-12-24",
+      "reason": "baseline 2026-12-24, review: admin.controller.ts is at the 300-line ceiling, so its declarations wait for the split of the controller; what its guards amount to is in the snapshot"
+    }
+  }
+}

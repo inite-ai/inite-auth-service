@@ -6,6 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { AccountStateService } from '../account/account-state.service';
 import { AccountStateDto } from './dto/account-state.dto';
+import { Access } from '../access/access.decorator';
 
 const actorOf = (user: AuthenticatedUser): string => (user.kind === 'user' ? user.did : user.sub);
 
@@ -15,6 +16,7 @@ const actorOf = (user: AuthenticatedUser): string => (user.kind === 'user' ? use
  * cannot lift it itself (src/account/account-state.ts).
  */
 @ApiTags('admin')
+@Access.operator('platform')
 @Controller({ path: 'admin/users', version: '1' })
 @UseGuards(AdminGuard, SuperadminGuard)
 export class AccountStateAdminController {

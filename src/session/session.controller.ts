@@ -11,8 +11,10 @@ import { ApiTags } from '@nestjs/swagger';
 import { SessionService } from './session.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUserId } from '../auth/decorators/current-user.decorator';
+import { Access } from '../access/access.decorator';
 
 @ApiTags('auth')
+@Access.person({ audience: 'auth-resource' })
 @Controller({ path: 'auth/session', version: '1' })
 @UseGuards(JwtAuthGuard)
 export class SessionController {

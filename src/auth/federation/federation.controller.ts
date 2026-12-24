@@ -18,6 +18,7 @@ import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
 import { stampSession } from '../session/session-cutoff';
 import { sameState, STATE_COOKIE } from './federation-state-cookie';
+import { Access } from '../../access/access.decorator';
 
 /**
  * Social login / external IdP federation endpoints.
@@ -46,12 +47,14 @@ export class FederationController {
       '';
   }
 
+  @Access.public('which sign-in providers are switched on')
   @Get('providers')
   @ApiOperation({ summary: 'List enabled social login providers' })
   listProviders() {
     return { providers: this.federation.getEnabledProviders() };
   }
 
+  @Access.public('sign-in start: sends the browser to the provider')
   @Get(':provider/start')
   // Per-IP cap on starting a federated login (cheap, but stops abuse of the
   // redirect/state machinery). 20/min is generous for real users.
@@ -79,6 +82,7 @@ export class FederationController {
   }
 
   // eslint-disable-next-line max-params -- NestJS route handler (parameters are @Body/@Req/@Res/@Param/@Query)
+  @Access.public("sign-in: the provider's code and this browser's state are the proof")
   @Get(':provider/callback')
   // The provider redirect target: code exchange + a DB write. Cap per-IP so a
   // flood of forged callbacks can't hammer the token endpoints.

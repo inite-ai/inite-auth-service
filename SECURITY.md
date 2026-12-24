@@ -94,6 +94,20 @@ of it is an env var.
   `federation`, `saml`, `scim`), for which client if known, and whether the
   account starts with a proven or vouched-for contact. No address is in it.
 
+## Public clients ask before product scopes
+
+A first-party client skips the consent screen only when it is confidential.
+A public client (no secret: a CLI, a native or browser application, the
+device grant included) cannot be authenticated, so anyone can present its
+`client_id` (RFC 9700 §2.1); "first-party" on its row does not say who is
+asking. A request through one for anything beyond `openid profile email
+offline_access` shows the consent screen (`/v1/oauth/consent/request`;
+`create-code` and `prompt=none` answer `consent_required`), and the approval
+is remembered per person and client like any other: the same scopes are not
+asked again, a wider set is. The device page always lists the scopes being
+approved. `PUBLIC_CLIENT_CONSENT_REQUIRED` (Admin → Settings → Tokens, on by
+default) turns the rule off.
+
 ## Product scopes need an organisation
 
 A client's `allowedScopes` says what the client may ask for, not who is

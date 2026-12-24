@@ -9,6 +9,18 @@ import type { SettingDef } from './settings.registry';
  */
 export const ORGANISATION_SETTINGS: readonly SettingDef[] = [
   {
+    key: 'PUBLIC_CLIENT_CONSENT_REQUIRED',
+    type: 'flag',
+    group: 'Tokens',
+    label: 'Public clients always ask for product scopes',
+    description:
+      "An own (first-party) application skips the consent screen only when it is confidential. A public " +
+      'client (no secret: a CLI, a native or browser app) cannot prove it is itself, so a request through ' +
+      'it for anything beyond openid, profile, email and offline_access shows the consent screen, and the ' +
+      'approval is remembered per person and client. Off = every first-party client skips the screen.',
+    default: 'true',
+  },
+  {
     key: 'PERSONAL_WORKSPACE_PROVISIONING_ENABLED',
     type: 'flag',
     group: 'Tokens',

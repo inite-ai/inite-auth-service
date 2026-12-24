@@ -21,9 +21,7 @@ describe('the sign-in UI is never framed by another site and loads script only f
     rules = await nextConfig.headers();
   });
   const ruleFor = (path: string) => {
-    const rule = rules.find((r) =>
-      r.source === '/embed/:path*' ? path.startsWith('/embed/') : !path.startsWith('/embed/'),
-    );
+    const rule = rules.find((r) => new RegExp('^' + r.source + '$').test(path));
     return Object.fromEntries((rule?.headers ?? []).map((h) => [h.key, h.value]));
   };
 
@@ -45,11 +43,14 @@ describe('the sign-in UI is never framed by another site and loads script only f
     },
   );
 
-  it('the first rule covers every path that is not the iframe login', () => {
+  it('one rule covers every path, the old iframe login path included', () => {
     const pattern = new RegExp('^' + rules[0]!.source.replace('/(', '/(') + '$');
     expect(pattern.test('/consent')).toBe(true);
     expect(pattern.test('/admin/users')).toBe(true);
-    expect(pattern.test('/embed/login')).toBe(false);
+    // The iframe login is gone: its old path is no exception.
+    expect(pattern.test('/embed/login')).toBe(true);
+    expect(rules).toHaveLength(1);
+    expect(ruleFor('/embed/login')['X-Frame-Options']).toBe('DENY');
   });
 
   it('production allows no eval and no plain-http connections', () => {

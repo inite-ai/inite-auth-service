@@ -21,6 +21,14 @@ export interface UserPrincipal {
   clientId?: string | null;
   /** The passkey ceremony the token states (`amr` ∋ fido + `auth_time`), if any. */
   passkeyAt?: Date | null;
+  /**
+   * What the token was made for (token-use.ts): Auth's own first-party token,
+   * or an OAuth access token issued to a client. Bearer guards admit an
+   * access token only at the routes that say so.
+   */
+  tokenUse: 'session' | 'access';
+  /** Access token only: its audience includes this issuer and its client is first-party. */
+  authResource?: boolean;
 }
 
 export interface MachinePrincipal {
@@ -34,6 +42,8 @@ export interface MachinePrincipal {
   dynamicClient?: boolean;
   /** The token came out of an RFC 8693 exchange: it carries `act`. */
   delegated?: boolean;
+  /** Set by AdminGuard once the client row proved a marked machine operator. */
+  operatorClient?: { companyId: string | null } | null;
 }
 
 export type AuthenticatedUser = UserPrincipal | MachinePrincipal;

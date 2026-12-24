@@ -1,4 +1,7 @@
-import { Body, Controller, HttpCode, Post, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, UseInterceptors } from '@nestjs/common';
+import type { Request } from 'express';
+import { clientIp } from '../common/client-ip';
+import { DcrPolicyService } from './dcr-policy.service';
 import { ApiBody, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
@@ -22,14 +25,22 @@ import { registerErrors } from './oauth-error.interceptor';
 @ApiTags('oauth')
 @Controller({ path: 'oauth', version: '1' })
 export class OAuthRegisterController {
-  constructor(private readonly clientRegistry: OAuthClientRegistryService) {}
+  constructor(
+    private readonly clientRegistry: OAuthClientRegistryService,
+    private readonly policy: DcrPolicyService,
+  ) {}
 
   @Post('register')
   @HttpCode(201)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseInterceptors(registerErrors)
   @ApiBody({ type: RegisterClientDto })
-  async register(@Body(DcrMetadataPipe) dto: unknown) {
+  async register(@Body(DcrMetadataPipe) dto: unknown, @Req() req: Request) {
+    // Name and daily caps, before a row exists (dcr-policy.service.ts).
+    await this.policy.beforeRegister({
+      name: (dto as RegisterClientDto).client_name,
+      ip: clientIp(req),
+    });
     const { client, clientSecret } =
       await this.clientRegistry.registerDynamicClient(dto as RegisterClientDto);
 

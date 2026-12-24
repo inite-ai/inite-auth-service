@@ -50,24 +50,6 @@ function SignInBox() {
 }
 ```
 
-## Iframe drop-in
-
-For sites that don't want to build their own UI:
-
-```ts
-import { mountEmbed } from '@inite/auth-sdk'
-
-const container = document.getElementById('login')!
-const { done, destroy } = mountEmbed({
-  clientId: 'your-app-id',
-  container,
-})
-
-const session = await done
-console.log(session.user)
-destroy() // remove the iframe
-```
-
 ## Authenticated requests
 
 The SDK exposes `authedFetch` that injects the bearer token and refreshes once on 401:

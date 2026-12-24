@@ -38,7 +38,7 @@ export const DOCS_GROUPS: DocGroup[] = [
       {
         slug: 'sdk',
         title: 'SDK reference',
-        description: '@inite/auth-sdk — IniteAuth class, React adapter, mountEmbed.',
+        description: '@inite/auth-sdk — IniteAuth class, React adapter.',
       },
       {
         slug: 'oauth-flows',

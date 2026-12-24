@@ -244,7 +244,7 @@ my-app-one.example.com   my-app-two.example.com   my-app-three.example.com
 
 - [QUICK-START.md](QUICK-START.md) — run it locally in minutes
 - [ENV-SETUP.md](ENV-SETUP.md) — full environment / secrets reference
-- [INTEGRATION-GUIDE.md](INTEGRATION-GUIDE.md) — client integration (PKCE, SDK, embed)
+- [INTEGRATION-GUIDE.md](INTEGRATION-GUIDE.md) — client integration (PKCE, SDK)
 - [ADMIN-SETUP.md](ADMIN-SETUP.md) — admin panel & operations
 - [SECURITY.md](SECURITY.md) — security model, threat model & disclosure
 - [ROADMAP.md](ROADMAP.md) — what's next, toward SOTA parity

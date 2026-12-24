@@ -1,3 +1,5 @@
+import { machineGrantableScopes } from './operator-client';
+import { CLIENT_TOKEN_USE } from '../auth/token-use';
 import { Injectable, BadRequestException, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -8,8 +10,13 @@ import { SettingsService } from '../common/settings/settings.service';
 import { MCP_AUTHORIZATION_DETAILS_TYPE } from './authorization-details.config';
 import { sanitizeCustomClaims } from './custom-claims';
 import { agentDid, isSelfAgent } from './self-agent';
-import { isRegisteredResource } from './resource-registry';
-import { isDynamicClientId } from './oauth-scopes.registry';
+import { assertMachineAudience } from './machine-audience';
+import {
+  assertExchangeableSubject,
+  assertOwnActor,
+  exchangedTtl,
+  EXCHANGE_TOKEN_USE,
+} from './exchange-subject';
 import { expirySeconds } from './token-expiry';
 import { exchangeableScopes } from './admin-scopes';
 import { operatorSubject } from './operator-grant';
@@ -39,6 +46,19 @@ export class OAuthM2mService {
     private readonly settings: SettingsService,
     @Optional() private readonly prisma?: PrismaService,
   ) {}
+
+  /** A person's token is exchanged only while the person has an account. */
+  private async assertSubjectAccount(subject: Record<string, unknown>): Promise<void> {
+    const userId = subject.userId;
+    if (typeof userId !== 'string' || !this.prisma) return;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    if (!user) {
+      throw new BadRequestException({
+        error: 'invalid_grant',
+        error_description: 'subject_token names no account',
+      });
+    }
+  }
 
   /**
    * Issue a machine-to-machine access token via the
@@ -101,6 +121,8 @@ export class OAuthM2mService {
     const claims: Record<string, unknown> = {
       sub,
       client_id: client.clientId,
+      // The positive mark of a machine token (src/auth/token-use.ts).
+      token_use: CLIENT_TOKEN_USE,
       scopes: grantedScopes,
       scope: grantedScopes.join(' '),
       // Per-client vertical claims (policy/packs) — allow-listed keys
@@ -158,10 +180,12 @@ export class OAuthM2mService {
 
     // The operator claim crosses the exchange only on a fresh passkey
     // ceremony stated by the subject token (operator-grant.ts).
-    const { subject, ttlCap } = operatorSubject(
-      this.settings,
-      this.verifyExchangeToken(input.subjectToken),
-    );
+    const verified = this.verifyExchangeToken(input.subjectToken);
+    // Issued to this client, not itself an exchange, and its person still
+    // has an account (exchange-subject.ts).
+    assertExchangeableSubject(verified, client.clientId);
+    await this.assertSubjectAccount(verified);
+    const { subject, ttlCap } = operatorSubject(this.settings, verified);
     // A token of an account disabled since it was issued is not exchanged.
     if (this.prisma && typeof subject.userId === 'string') {
       await refuseDisabledAccount(this.prisma, subject.userId).catch(() => {
@@ -186,11 +210,13 @@ export class OAuthM2mService {
     let act: Record<string, unknown> = { sub: client.clientId };
     if (input.actorToken) {
       const actorClaims = this.verifyExchangeToken(input.actorToken);
+      assertOwnActor(actorClaims, client.clientId);
       act = { sub: actorClaims.sub, client_id: client.clientId };
     }
 
     const m2mTtl = expirySeconds(this.settings.value('JWT_M2M_ACCESS_TOKEN_EXPIRY', '5m'), 300);
-    const ttl = ttlCap === undefined ? m2mTtl : Math.min(m2mTtl, ttlCap);
+    // Never longer than what is left of the subject token.
+    const ttl = exchangedTtl(subject, ttlCap === undefined ? m2mTtl : Math.min(m2mTtl, ttlCap));
     const issuer = this.configService.get<string>(
       'JWT_ISSUER',
       'http://localhost:3002',
@@ -202,6 +228,7 @@ export class OAuthM2mService {
         sub: subject.sub,
         client_id: client.clientId,
         act,
+        token_use: EXCHANGE_TOKEN_USE,
         scopes: grantedScopes,
         scope: grantedScopes.join(' '),
         ...this.subjectIdentityClaims(subject),
@@ -234,7 +261,9 @@ export class OAuthM2mService {
     requestedScope: string | undefined,
   ): string[] {
     const requested = (requestedScope ?? '').split(/\s+/).filter(Boolean);
-    const allowed = client.allowedScopes ?? [];
+    // No person stands behind this grant, so operator scopes need the mark
+    // on the client row (operator-client.ts).
+    const allowed = machineGrantableScopes(client);
     const grantedScopes =
       requested.length === 0
         ? allowed.slice()
@@ -367,18 +396,7 @@ export class OAuthM2mService {
           `Audience "${audience}" is not allowed for this client`,
         );
       }
-      // A self-registered client with no allow-list may not name a bare
-      // identifier ("brain", "inite-ai") or a foreign host: that would mint
-      // a token a first-party resource server reads as its own (S6).
-      if (
-        allowedAud.length === 0 &&
-        isDynamicClientId(client.clientId) &&
-        !isRegisteredResource(audience)
-      ) {
-        throw new BadRequestException(
-          `Audience "${audience}" is not a registered INITE resource`,
-        );
-      }
+      assertMachineAudience(client, audience);
       return audience;
     }
     return allowedAud[0] ?? client.clientId;

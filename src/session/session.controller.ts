@@ -1,3 +1,4 @@
+import { AcceptsAuthResourceToken } from '../auth/token-use';
 import {
   Controller,
   Get,
@@ -17,11 +18,13 @@ import { CurrentUserId } from '../auth/decorators/current-user.decorator';
 export class SessionController {
   constructor(private readonly sessionService: SessionService) {}
 
+  @AcceptsAuthResourceToken()
   @Get('active')
   async getActiveSessions(@CurrentUserId() userId: string) {
     return await this.sessionService.getActiveSessions(userId);
   }
 
+  @AcceptsAuthResourceToken()
   @Delete(':sessionId')
   async revokeSession(
     @CurrentUserId() userId: string,
@@ -36,6 +39,7 @@ export class SessionController {
    * how the account page offers "sign out everywhere else" without logging
    * the user out of the tab they are securing the account from.
    */
+  @AcceptsAuthResourceToken()
   @Delete()
   async revokeAllSessions(
     @CurrentUserId() userId: string,

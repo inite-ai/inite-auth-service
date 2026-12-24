@@ -1,3 +1,5 @@
+import { PrismaService } from '../prisma/prisma.service';
+import { mayHoldOperatorScopes } from '../oauth/operator-client';
 import {
   Injectable,
   CanActivate,
@@ -19,6 +21,7 @@ import { SettingsService } from '../common/settings/settings.service';
  */
 interface ScimCaller {
   kind?: string;
+  clientId?: string | null;
   scope?: unknown;
   dynamicClient?: boolean;
   delegated?: boolean;
@@ -26,7 +29,13 @@ interface ScimCaller {
 
 @Injectable()
 export class ScimGuard extends JwtAuthGuard implements CanActivate {
-  constructor(private readonly settings: SettingsService) {
+  /** A machine door: the one kind of guard a client_credentials token passes. */
+  protected override readonly acceptsMachines = true;
+
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly prisma: PrismaService,
+  ) {
     super();
   }
 
@@ -42,10 +51,12 @@ export class ScimGuard extends JwtAuthGuard implements CanActivate {
     const user = request.user;
     this.assertProvisionedService(user);
 
+    await this.assertMarkedClient(user?.clientId);
+
     const scope = user?.scope instanceof Set ? user.scope : new Set<string>();
     const isRead = request.method === 'GET' || request.method === 'HEAD';
-    const ok = scope.has('admin')
-      || scope.has('scim:write')
+    // The catch-all `admin` is a person's scope: it opens nothing here.
+    const ok = scope.has('scim:write')
       || (isRead && scope.has('scim:read'));
     if (!ok) {
       throw new ForbiddenException(
@@ -66,6 +77,23 @@ export class ScimGuard extends JwtAuthGuard implements CanActivate {
     }
     if (user.dynamicClient === true || user.delegated === true) {
       throw new ForbiddenException('SCIM requires a provisioned service client');
+    }
+  }
+
+  /**
+   * The client row, read on every request: active and marked as a machine
+   * that may hold operator scopes (oauth/operator-client.ts). A scope string
+   * on a token is not enough to provision this server's users.
+   */
+  private async assertMarkedClient(clientId: string | null | undefined): Promise<void> {
+    const client = clientId
+      ? await this.prisma.oAuthClient.findUnique({
+          where: { clientId },
+          select: { clientId: true, active: true, firstParty: true, machineOperator: true },
+        })
+      : null;
+    if (!client?.active || !mayHoldOperatorScopes(client)) {
+      throw new ForbiddenException('SCIM requires a client marked for provisioning');
     }
   }
 }

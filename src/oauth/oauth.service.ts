@@ -20,7 +20,6 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
-import { refuseDemoSession } from '../auth/demo-boundary';
 import { refuseCodeFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 
@@ -84,12 +83,6 @@ export class OAuthService {
   normalizeScope(requestedScope: string, client?: ScopeBoundClient): string {
     return grantableScope(client, requestedScope);
   }
-
-  /**
-   * GET /oauth/session: neither a token that says `demo` nor a token of a
-   * demo persona becomes a browser session (demo-boundary.ts).
-   */
-  refuseDemoSession = (payload: Record<string, unknown>) => refuseDemoSession(this.prisma, payload);
 
   /**
    * Create authorization code.

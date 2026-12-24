@@ -281,6 +281,8 @@ export class AdminService {
     backchannelLogoutUri?: string | null;
     customClaims?: unknown;
     firstParty?: boolean;
+    machineOperator?: boolean;
+    operatorClaims?: boolean;
   }) {
     return this.clients.createOAuthClient(data);
   }
@@ -301,6 +303,8 @@ export class AdminService {
       backchannelLogoutUri: string | null;
       customClaims: unknown;
       firstParty: boolean;
+      machineOperator: boolean;
+      operatorClaims: boolean;
     }>,
   ) {
     return this.clients.updateOAuthClient(clientId, data);

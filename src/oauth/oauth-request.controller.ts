@@ -1,3 +1,4 @@
+import { requirePersonId } from '../auth/require-person';
 import {
   Controller,
   Get,
@@ -6,11 +7,9 @@ import {
   Body,
   Req,
   UseGuards,
-  UseInterceptors,
   BadRequestException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
@@ -65,7 +64,6 @@ export class OAuthRequestController {
    * hands to the user agent on /authorize.
    */
   @Post('par')
-  @UseInterceptors(IdempotencyInterceptor)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
   async pushAuthorization(@Body() body: AuthorizeQuery) {
     const clientId = body.client_id;
@@ -217,7 +215,7 @@ export class OAuthRequestController {
     const updated = await this.deviceFlow.approve({
       userCode: body.user_code,
       // JwtOrSessionGuard guarantees req.user carries a userId.
-      userId: (req.user as { userId: string }).userId,
+      userId: requirePersonId(req.user),
       // The approving session's passkey ceremony (or the one the approving
       // token states): the device's tokens get no more than it (issue #363).
       passkeyAt:

@@ -1,3 +1,4 @@
+import { assertId } from '../auth/require-person';
 import { agentDid, isSelfAgent, isSelfAgentId, selfAgentDocument } from './self-agent';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -127,6 +128,8 @@ export class AgentsService {
 
   /** A person's agents in use, newest first. */
   async list(userId: string): Promise<AgentSummary[]> {
+    // An absent id would drop out of the filter and widen it to everyone.
+    assertId(userId, 'userId');
     const rows = await this.prisma.agent.findMany({
       where: { userId, revokedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -148,6 +151,9 @@ export class AgentsService {
    * last token expires.
    */
   async revoke(userId: string, clientId: string): Promise<number> {
+    // An absent id would drop out of the filter and widen it to everyone.
+    assertId(userId, 'userId');
+    assertId(clientId, 'clientId');
     const live = await this.prisma.agent.findMany({
       where: { userId, clientId, revokedAt: null },
       select: { id: true, user: { select: { did: true } } },

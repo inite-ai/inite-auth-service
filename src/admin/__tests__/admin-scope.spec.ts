@@ -61,11 +61,12 @@ describe('admin-scope', () => {
       expect(resolveAdminScope(stranger)).toBeNull();
     });
 
-    it('refuses the admin scope on a self-registered or exchanged machine token', () => {
+    it('refuses the admin scope on every machine token: there is no machine operator', () => {
       const scope = new Set(['admin']);
       expect(resolveAdminScope({ kind: 'machine', scope, dynamicClient: true })).toBeNull();
       expect(resolveAdminScope({ kind: 'machine', scope, delegated: true })).toBeNull();
-      expect(resolveAdminScope({ kind: 'machine', scope })).toEqual({ kind: 'superadmin' });
+      expect(resolveAdminScope({ kind: 'machine', scope })).toBeNull();
+      expect(resolveAdminScope({ kind: 'machine', scope, companyId: 'acme' })).toBeNull();
     });
   });
 

@@ -1,3 +1,4 @@
+import { OperatorClientGate } from './operator-client-gate.service';
 import { Module, forwardRef } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
@@ -12,7 +13,7 @@ import { AccountStateAdminController } from './account-state-admin.controller';
 @Module({
   imports: [forwardRef(() => OAuthModule)],
   controllers: [AdminController, AccountStateAdminController, ApiKeysAdminController, SettingsAdminController],
-  providers: [AdminService, AdminClientsService, SettingsAdminService, OperatorPasskeyGate],
+  providers: [AdminService, AdminClientsService, SettingsAdminService, OperatorPasskeyGate, OperatorClientGate],
   exports: [AdminService],
 })
 export class AdminModule {}

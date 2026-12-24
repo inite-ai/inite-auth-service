@@ -1,3 +1,4 @@
+import { DcrPolicyService } from './dcr-policy.service';
 import { Module, forwardRef } from '@nestjs/common';
 import { OAuthService } from './oauth.service';
 import { CustomerLaneService } from './customer-lane.service';
@@ -51,6 +52,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     DeviceRequestGuard,
     CustomerLaneService,
     OAuthClientRegistryService,
+    DcrPolicyService,
     OAuthTokenIssuerService,
     PersonalWorkspaceService,
     OAuthM2mService,

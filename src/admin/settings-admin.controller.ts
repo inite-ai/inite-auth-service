@@ -1,3 +1,4 @@
+import { MachineScope } from './machine-operator';
 import {
   Controller,
   Get,
@@ -31,6 +32,7 @@ export class SettingsAdminController {
     private readonly operatorPasskey: OperatorPasskeyGate,
   ) {}
 
+  @MachineScope('admin:settings:read')
   @Get()
   list() {
     return this.settings.list();

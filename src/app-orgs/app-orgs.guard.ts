@@ -16,6 +16,9 @@ const refuse = (code: string, description: string) =>
  */
 @Injectable()
 export class AppOrgsGuard extends JwtAuthGuard implements CanActivate {
+  /** A machine door: the one kind of guard a client_credentials token passes. */
+  protected override readonly acceptsMachines = true;
+
   constructor(private readonly prisma: PrismaService) {
     super();
   }

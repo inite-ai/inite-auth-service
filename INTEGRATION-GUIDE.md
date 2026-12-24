@@ -651,8 +651,7 @@ curl -X POST https://auth.inite.ai/v1/oauth/token \
 Демо-токен работает только в продуктах. Собственные эндпойнты Auth его не
 принимают: любой запрос с `Authorization: Bearer <демо-токен>` (профиль,
 passkey, кошелёк, API-ключи, организации, `/v1/oauth/userinfo`,
-`/v1/oauth/create-code`, `/v1/oauth/device/approve`) и
-`GET /v1/oauth/session?token=` получают 401. Демо-персона не получает ни кода
+`/v1/oauth/create-code`, `/v1/oauth/device/approve`) получает 401. Демо-персона не получает ни кода
 авторизации, ни согласия (`access_denied`), ни пары токенов по
 `authorization_code`, `refresh_token` или `device_code` (`invalid_grant`).
 Работают, как и раньше: `POST /v1/oauth/introspect` и `/v1/oauth/revoke` (их

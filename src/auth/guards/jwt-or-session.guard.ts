@@ -4,12 +4,15 @@ import { createLogger } from '../../common/logger.service';
 import type { AuthenticatedUser } from '../authenticated-user';
 import { AuthService } from '../auth.service';
 import { isDemoPersonaUser } from '../demo-boundary';
+import { assertTokenAcceptedHere } from '../token-use';
 
 const logger = createLogger('JwtOrSessionGuard');
 
 /**
- * Guard that accepts either JWT token OR session userId
- * Used for endpoints that work with both frontend (session) and backend (JWT)
+ * Guard that accepts either the browser session or Auth's own first-party
+ * token. Every route behind it acts for a person (consent, codes, step-up),
+ * so a machine token, and an access token issued to a client for another
+ * audience, are refused (token-use.ts): `req.user.userId` is always set.
  */
 @Injectable()
 export class JwtOrSessionGuard extends AuthGuard('jwt') {
@@ -45,6 +48,9 @@ export class JwtOrSessionGuard extends AuthGuard('jwt') {
     // Try JWT
     try {
       const result = await super.canActivate(context);
+      assertTokenAcceptedHere(context, request.user as AuthenticatedUser | undefined, {
+        machines: false,
+      });
       logger.verbose('Auth via JWT');
       return result as boolean;
     } catch {

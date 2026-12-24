@@ -1,3 +1,4 @@
+import { assertId } from '../auth/require-person';
 import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { PrismaService } from '../prisma/prisma.service';
@@ -80,6 +81,9 @@ export class ConsentService {
 
   /** Remember an approval, adding its scopes to any given before. */
   async record(userId: string, clientId: string, scope: string): Promise<void> {
+    // An absent id would drop out of the filter and widen it to everyone.
+    assertId(userId, 'userId');
+    assertId(clientId, 'clientId');
     // A demo persona approves nothing (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, userId);
     await refuseDisabledAccount(this.prisma, userId);
@@ -100,6 +104,8 @@ export class ConsentService {
 
   /** The applications a person has let in, newest first. */
   async list(userId: string): Promise<ConnectedApp[]> {
+    // An absent id would drop out of the filter and widen it to everyone.
+    assertId(userId, 'userId');
     const rows = await this.prisma.oAuthConsent.findMany({
       where: { userId },
       include: { client: { select: { name: true, logoUrl: true } } },
@@ -120,6 +126,9 @@ export class ConsentService {
    * tokens, so it has to ask again rather than carry on quietly.
    */
   async revoke(userId: string, clientId: string): Promise<{ revokedTokens: number }> {
+    // An absent id would drop out of the filter and widen it to everyone.
+    assertId(userId, 'userId');
+    assertId(clientId, 'clientId');
     const [, tokens] = await this.prisma.$transaction([
       this.prisma.oAuthConsent.deleteMany({ where: { userId, clientId } }),
       this.prisma.refreshToken.updateMany({

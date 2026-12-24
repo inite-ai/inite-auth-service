@@ -15,7 +15,8 @@ describe('admin API: an operator needs a recent passkey', () => {
 
   function contextFor(user: unknown): ExecutionContext {
     return {
-      switchToHttp: () => ({
+      getHandler: () => () => undefined,
+    switchToHttp: () => ({
         getRequest: () => ({ user }),
         getResponse: () => ({ setHeader: (k: string, v: string) => (headers[k] = v) }),
       }),
@@ -74,7 +75,7 @@ describe('admin API: an operator needs a recent passkey', () => {
     );
   });
 
-  it('flag on: a company admin and a machine token are not operators and are unchanged', async () => {
+  it('flag on: a company admin is not an operator and is unchanged; a machine token is refused as ever', async () => {
     const scoped = {
       kind: 'user',
       userId: 'u2',
@@ -83,6 +84,8 @@ describe('admin API: an operator needs a recent passkey', () => {
     };
     await expect(guard(AdminGuard, ON).canActivate(contextFor(scoped))).resolves.toBe(true);
     const machine = { kind: 'machine', scope: new Set(['admin']), companyId: null };
-    await expect(guard(AdminGuard, ON).canActivate(contextFor(machine))).resolves.toBe(true);
+    await expect(guard(AdminGuard, ON).canActivate(contextFor(machine))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });

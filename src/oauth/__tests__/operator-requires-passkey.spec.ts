@@ -26,7 +26,7 @@ const operator = {
 function build(env: Record<string, string>) {
   const created: Array<Record<string, unknown>> = [];
   const prisma = {
-    oAuthClient: { findUnique: jest.fn().mockResolvedValue({ companyId: null }) },
+    oAuthClient: { findUnique: jest.fn().mockResolvedValue({ clientId: 'inite-app', companyId: null, operatorClaims: true }) },
     refreshToken: {
       create: jest.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
         created.push(data);
@@ -202,6 +202,7 @@ describe('the operator claim needs a recent passkey (RFC 8693 exchange)', () => 
         scope: 'openid admin',
         roles: ['superadmin', 'partner'],
         platform_role: 'superadmin',
+        client_id: client.clientId,
         ...extra,
       },
       { expiresIn: 600 },
@@ -253,7 +254,7 @@ describe('the operator claim needs a recent passkey (device flow)', () => {
   /** The real grant with the real issuer; only the approved row is given. */
   async function deviceGrant(passkeyAuthAt: Date | null) {
     const prisma = {
-      oAuthClient: { findUnique: jest.fn().mockResolvedValue({ companyId: null }) },
+      oAuthClient: { findUnique: jest.fn().mockResolvedValue({ clientId: 'inite-app', companyId: null, operatorClaims: true }) },
       refreshToken: { create: jest.fn().mockResolvedValue({}) },
     };
     const issuer = new OAuthTokenIssuerService(

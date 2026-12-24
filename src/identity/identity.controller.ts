@@ -1,3 +1,4 @@
+import { AcceptsAuthResourceToken } from '../auth/token-use';
 import {
   Controller,
   Get,
@@ -45,6 +46,7 @@ export class IdentityController {
     private readonly evmWalletLink: EvmWalletLinkService,
   ) {}
 
+  @AcceptsAuthResourceToken()
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUserId() userId: string) {
@@ -134,6 +136,7 @@ export class IdentityController {
 
   // ==================== Profile Management ====================
 
+  @AcceptsAuthResourceToken()
   @Put('profile')
   @UseGuards(JwtAuthGuard)
   async updateProfile(

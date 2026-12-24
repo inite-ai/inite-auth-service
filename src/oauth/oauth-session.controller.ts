@@ -24,6 +24,8 @@ import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { JwtOrSessionGuard } from '../auth/guards/jwt-or-session.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AcceptsAnyAccessToken } from '../auth/token-use';
+import { requirePersonId } from '../auth/require-person';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { LoggerService } from '../common/logger.service';
 import { CreateCodeInput } from './dto/create-code.input';
@@ -66,6 +68,7 @@ export class OAuthSessionController {
    * User info endpoint (OIDC)
    */
   @Get('userinfo')
+  @AcceptsAnyAccessToken()
   @UseGuards(JwtAuthGuard)
   async userinfo(@CurrentUser() principal: AuthenticatedUser) {
     if (principal.kind !== 'user') throw new UnauthorizedException('user access token required');
@@ -261,10 +264,9 @@ export class OAuthSessionController {
   @Post('create-code')
   @UseGuards(JwtOrSessionGuard)
   async createCode(@Req() req: Request, @Body() input: CreateCodeInput) {
-    // JwtOrSessionGuard populates req.user from either the JWT principal or a
-    // bare { userId } derived from the session, so we read only userId here.
-    // JwtOrSessionGuard guarantees req.user carries a userId.
-    const userId = (req.user as { userId: string }).userId;
+    // The session's person or the first-party token's: never a machine, never
+    // nobody (require-person.ts).
+    const userId = requirePersonId(req.user);
     const client = await this.clientRegistry.validateClient(input.clientId);
 
     if (!this.clientRegistry.validateRedirectUri(client, input.redirectUri)) {
@@ -332,7 +334,7 @@ export class OAuthSessionController {
     @Query('authorization_details') authorizationDetails?: string,
   ) {
     if (!clientId) throw new BadRequestException('client_id is required');
-    const userId = (req.user as { userId: string }).userId;
+    const userId = requirePersonId(req.user);
     const client = await this.clientRegistry.validateClient(clientId);
     const required = await this.consent.isRequired({
       userId,
@@ -347,7 +349,7 @@ export class OAuthSessionController {
   @Get('consents')
   @UseGuards(JwtOrSessionGuard)
   async listConsents(@Req() req: Request) {
-    const userId = (req.user as { userId: string }).userId;
+    const userId = requirePersonId(req.user);
     // Each third-party application acts as an agent with its own DID and,
     // when granted, wallet limits — shown next to it in the account.
     const [apps, agents] = await Promise.all([this.consent.list(userId), this.agents.list(userId)]);
@@ -364,52 +366,11 @@ export class OAuthSessionController {
   @Delete('consents/:clientId')
   @UseGuards(JwtOrSessionGuard)
   async revokeConsent(@Req() req: Request, @Param('clientId') clientId: string) {
-    const userId = (req.user as { userId: string }).userId;
+    const userId = requirePersonId(req.user);
     const result = await this.consent.revoke(userId, clientId);
     // The agent goes with it: retired, and resource servers told at once.
     await this.agents.revoke(userId, clientId);
     this.logger.oauth('Consent revoked', { clientId, userId, revokedTokens: result.revokedTokens });
     return result;
-  }
-
-  /**
-   * Set session from JWT token (SSO helper)
-   */
-  // eslint-disable-next-line max-params -- NestJS route handler (parameters are @Body/@Req/@Res/@Param/@Query)
-  @Get('session')
-  async setSession(
-    @Query('token') token: string,
-    @Query('redirect') redirect: string,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
-    if (!token) throw new BadRequestException('token is required');
-
-    try {
-      const payload = await this.authService.verifyToken(token);
-      // A demo token never becomes a browser session here (demo-boundary.ts).
-      await this.oauthService.refuseDemoSession(payload);
-      const userId = typeof payload.userId === 'string' ? payload.userId : undefined;
-
-      if (req.session) {
-        req.session.userId = userId;
-        this.logger.session('Set from token', { sessionId: req.session.id, userId });
-      }
-
-      if (redirect) {
-        try {
-          const url = new URL(redirect);
-          const isAllowed = await this.origins.isAllowedOrigin(url.origin);
-          if (isAllowed) return res.redirect(redirect);
-        } catch { /* invalid URL, ignore redirect */ }
-      }
-      return res.json({ success: true, message: 'Session established' });
-    } catch (error: unknown) {
-      this.logger.error(
-        'Token verification failed',
-        error instanceof Error ? error.message : String(error),
-      );
-      throw new UnauthorizedException('Invalid token');
-    }
   }
 }

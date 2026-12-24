@@ -1,3 +1,4 @@
+import { requirePersonId } from './require-person';
 import {
   Controller,
   ForbiddenException,
@@ -64,7 +65,7 @@ export class PasskeyStepUpController {
     @Res({ passthrough: true }) res: Response,
   ) {
     // JwtOrSessionGuard guarantees req.user carries a userId.
-    const userId = (req.user as { userId: string }).userId;
+    const userId = requirePersonId(req.user);
     // The challenge is read from Redis and consumed (see PasskeyController).
     const result = await this.passkeyService.verifyAuthenticationResponse(
       body.response as unknown as AuthenticationResponseJSON,

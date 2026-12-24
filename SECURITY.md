@@ -89,6 +89,13 @@ is its owner. Machine tokens (client_credentials) are bounded by the client
 alone. Token exchange applies the same rule to a person's subject token and
 carries `platform_role` across.
 
+## Which token opens what
+
+Auth's own endpoints accept only tokens made for Auth; a machine operator is
+an explicit, marked, audited client with granular read scopes; an operator's
+power travels only through marked clients. The rules, the routes and the
+upgrade grace are in [docs/TOKEN-ACCEPTANCE.md](docs/TOKEN-ACCEPTANCE.md).
+
 ## Refresh-token reuse grace
 
 Every refresh rotates the refresh token; presenting a revoked one is

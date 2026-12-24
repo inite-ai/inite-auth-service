@@ -99,24 +99,6 @@ function Profile() {
 
 See the [SDK reference](/docs/sdk) for the complete API.
 
-## 3. Iframe drop-in
-
-```html
-<div id="auth"></div>
-<script type="module">
-  import { mountEmbed } from 'https://esm.sh/@inite/auth-sdk'
-
-  const { done } = mountEmbed({
-    clientId: 'your-app-id',
-    container: document.getElementById('auth'),
-  })
-
-  const { user, accessToken } = await done
-</script>
-```
-
-The SDK injects an `<iframe>` pointing at `/embed/login`, handshakes the parent origin via `postMessage`, and resolves the `done` promise once the user signs in.
-
 ## Authenticated requests to your API
 
 Once you have the `accessToken`, send it as a bearer token to your own backend:

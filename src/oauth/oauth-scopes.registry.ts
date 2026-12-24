@@ -157,6 +157,21 @@ export const FIRST_PARTY_SCOPES = ['telegram'] as const;
 export const CUSTOMER_LANE_SCOPES = ['customer-lane:orgs'] as const;
 
 /**
+ * The granular scopes of a machine operator of this server
+ * (src/admin/machine-operator.ts): one per area of the admin API, read-only.
+ * Held only by a first-party client_credentials client that carries the
+ * `machineOperator` mark; never by a self-registered client (not in
+ * {@link DCR_VERTICAL_SCOPES}).
+ */
+export const ADMIN_MACHINE_SCOPES = [
+  'admin:stats:read',
+  'admin:users:read',
+  'admin:clients:read',
+  'admin:audit:read',
+  'admin:settings:read',
+] as const;
+
+/**
  * Machine scope of a product backend that puts the partner roles on a
  * person's account (POST /v1/service/users/partner-role,
  * src/service-roles/partner-role.ts): `partner` and `partner:<code>`, never
@@ -210,6 +225,7 @@ export function supportedScopes(): string[] {
     ...TENANT_SCOPES,
     ...FIRST_PARTY_SCOPES,
     ...CUSTOMER_LANE_SCOPES,
+    ...ADMIN_MACHINE_SCOPES,
   ];
 }
 

@@ -354,6 +354,18 @@ model OAuthClient {
   /// (new admin-registered clients default to true). Never honoured for a
   /// dynamically registered (`dcr_*`) client, whatever this column says.
   firstParty              Boolean   @default(false) @map("firstParty")
+  /// This client may hold operator scopes (`admin`, `scim:*`) on the
+  /// client_credentials grant. Default false; set only by a
+  /// platform operator on a fresh passkey session, never for a self-registered
+  /// client. Even so a machine token never passes the admin guards: the flag
+  /// opens the machine provisioning door (SCIM), nothing else.
+  machineOperator         Boolean   @default(false) @map("machineOperator")
+  /// Tokens issued to this client for an operator's account may state the
+  /// operator's power (`platform_role`, the platform role words). Default
+  /// false: an assistant, CLI or MCP client an operator connects gets the
+  /// person, not the power. Never honoured for a self-registered client or on
+  /// the device flow. Same rule for who may set it as machineOperator.
+  operatorClaims          Boolean   @default(false) @map("operatorClaims")
   /// Customer lane: this client signs in a tenant's own customers. With
   /// CUSTOMER_LANE_ENABLED, /authorize?organization=<slug> from this client
   /// gives a passwordless person a `customer` membership in that org (one the
@@ -560,6 +572,11 @@ model RefreshToken {
   /// audience and the resource server answered 401 on the next call.
   resource             String?   @map("resource")
   expiresAt            DateTime  @map("expiresAt")
+  /// When the sign-in behind this token family happened: set on the first
+  /// token and copied by every rotation, so a grant ends by age however
+  /// often it is refreshed (REFRESH_ABSOLUTE_LIFETIME*). Null on rows minted
+  /// before migration 0040: those count from their own createdAt.
+  familyStartedAt      DateTime? @map("familyStartedAt")
   rotatedFrom          String?   @map("rotatedFrom") @db.Uuid
   /// Refresh reuse grace (issue #287): the pair this token's rotation
   /// returned, AES-256-GCM encrypted under FIELD_ENCRYPTION_KEY (FieldCrypto

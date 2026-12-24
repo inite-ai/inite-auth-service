@@ -1,3 +1,4 @@
+import { AcceptsAuthResourceToken } from './token-use';
 import {
   Controller,
   Post,
@@ -178,6 +179,7 @@ export class PasskeyController {
     };
   }
 
+  @AcceptsAuthResourceToken()
   @Get('passkey/list')
   @UseGuards(JwtAuthGuard)
   async listPasskeys(@CurrentUserId() userId: string) {

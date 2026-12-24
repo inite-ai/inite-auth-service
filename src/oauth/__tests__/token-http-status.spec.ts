@@ -1,8 +1,7 @@
-import { BadRequestException, CallHandler, INestApplication, VersioningType } from '@nestjs/common';
+import { BadRequestException, INestApplication, VersioningType } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
-import { IdempotencyInterceptor } from '../../common/idempotency.interceptor';
 import { MetricsService } from '../../common/metrics.service';
 import { ClientAuthService } from '../client-auth.service';
 import { DemoGrantThrottlerGuard } from '../demo-grant-throttler.guard';
@@ -33,8 +32,6 @@ describe('OAuth token HTTP response (RFC 6749 section 5)', () => {
       .useValue({ canActivate: () => true })
       .overrideGuard(DemoGrantThrottlerGuard)
       .useValue({ canActivate: () => true })
-      .overrideInterceptor(IdempotencyInterceptor)
-      .useValue({ intercept: (_ctx: unknown, next: CallHandler) => next.handle() })
       .compile();
     app = moduleRef.createNestApplication();
     app.enableVersioning({ type: VersioningType.URI });

@@ -389,6 +389,21 @@ model OAuthClient {
   /// so the RP can invalidate its local session before the user's next
   /// request. Required for SSO sign-out parity across multiple RPs.
   backchannelLogoutUri    String?   @map("backchannelLogoutUri")
+  /// Set by a platform operator to stop this client for everyone
+  /// (src/oauth/client-suspension.ts): authorize, token, refresh and
+  /// introspection are refused while it is set. Unlike `active`, nothing a
+  /// client does itself (re-reading its metadata document, registering again)
+  /// writes these columns; only the operator's resume clears them.
+  suspendedAt             DateTime? @map("suspendedAt")
+  suspendedReason         String?   @map("suspendedReason")
+  /// DID of the operator who suspended it.
+  suspendedBy             String?   @map("suspendedBy")
+  /// RFC 7591 `software_id` as sent at open registration; null when none was.
+  softwareId              String?   @map("softwareId")
+  /// SHA-256 over the registered name and redirect URIs of a self-registered
+  /// client: what a second registration of the same software has in common
+  /// with the first when it sends no `software_id`.
+  softwareFingerprint     String?   @map("softwareFingerprint")
   createdAt               DateTime  @default(now()) @map("createdAt")
   updatedAt               DateTime  @updatedAt @map("updatedAt")
 
@@ -397,6 +412,8 @@ model OAuthClient {
   consents           OAuthConsent[]
   agents             Agent[]
 
+  @@index([softwareId])
+  @@index([softwareFingerprint])
   @@map("oauth_clients")
 }
 

@@ -17,6 +17,7 @@ import { establishSession } from '../session/establish-session';
 import { SiweChallengeDto } from './dto/siwe-challenge.dto';
 import { SiweVerifyDto } from './dto/siwe-verify.dto';
 import { Access } from '../../access/access.decorator';
+import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 
 /**
  * Sign-In With Ethereum (EIP-4361) LOGIN endpoints — unauthenticated.
@@ -62,6 +63,7 @@ export class WalletAuthController {
 
   @Access.public("sign-in: the wallet's signature is the proof")
   @Post('siwe/verify')
+  @SignInDoor('wallet')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({ summary: 'Verify a SIWE signature and start a session' })

@@ -30,6 +30,7 @@ import * as crypto from 'crypto';
 import { establishSession } from './session/establish-session';
 import { VerifyMagicLinkDto } from './dto/verify-magic-link.dto';
 import { Access } from '../access/access.decorator';
+import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
 
 const LINK_REQUESTER_COOKIE = 'inite.ml';
 
@@ -102,6 +103,7 @@ export class AuthController {
 
   @Access.public('sign-in: the password is the proof')
   @Post('password/login')
+  @SignInDoor('password')
   // Per address (@Throttle), per account (LoginEmailThrottlerGuard), per
   // address across accounts (IpFloodGuard) and per network (LoginSubnetGuard).
   @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, LoginSubnetGuard)
@@ -215,6 +217,7 @@ export class AuthController {
    */
   @Access.public('sign-in: the mailed token is the proof')
   @Post('email/verify')
+  @SignInDoor('magic_link')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async verifyMagicLink(
     @Body() body: VerifyMagicLinkDto,

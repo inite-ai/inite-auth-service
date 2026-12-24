@@ -160,6 +160,15 @@ function madeFromDocument(row: Pick<OAuthClient, 'isPublic' | 'tokenEndpointAuth
   return row.isPublic === true && row.tokenEndpointAuthMethod === 'none';
 }
 
+/**
+ * May the document rewrite this row? Not a suspended one: its document is
+ * not fetched and nothing is rewritten; the caller reads the row and refuses
+ * it (client-suspension.ts).
+ */
+function refreshable(row: Pick<OAuthClient, 'isPublic' | 'tokenEndpointAuthMethod' | 'suspendedAt'>): boolean {
+  return madeFromDocument(row) && !row.suspendedAt;
+}
+
 export class ClientMetadataDocuments {
   private readonly logger = new Logger(ClientMetadataDocuments.name);
   /** client_id URL -> when its row must be re-read from the document. */
@@ -190,7 +199,7 @@ export class ClientMetadataDocuments {
     if (until && until > Date.now()) return null; // the caller reads the row
     const existing = await this.prisma.oAuthClient.findUnique({ where: { clientId } });
     // A client registered another way under a URL-shaped id keeps its registration.
-    if (existing && !madeFromDocument(existing)) return null;
+    if (existing && !refreshable(existing)) return null;
     if (!existing) await this.assertUnderDailyCap();
     const doc = await this.fetchDocument(clientId);
     const row = rowFromDocument(clientId, doc.body);

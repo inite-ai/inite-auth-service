@@ -4,6 +4,7 @@ import { validateEnv } from './common/env.validation';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { NetworkThrottlerGuard } from './common/network-throttler.guard';
+import { THROTTLER_OPTIONS } from './common/throttle/throttler-options';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaModule } from './prisma/prisma.module';
@@ -44,11 +45,10 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
       validate: validateEnv,
     }),
 
-    // Rate limiting (global default: 60 req/min)
-    ThrottlerModule.forRoot([{
-      ttl: 60000,
-      limit: 60,
-    }]),
+    // Rate limiting (global default: 60 req/min). Counters live in Redis so a
+    // limit survives a restart and holds across instances
+    // (common/throttle/throttler-options.ts).
+    ThrottlerModule.forRootAsync(THROTTLER_OPTIONS),
 
     // Scheduled tasks
     ScheduleModule.forRoot(),

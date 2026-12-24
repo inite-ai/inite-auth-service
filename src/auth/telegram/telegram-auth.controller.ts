@@ -23,6 +23,7 @@ import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
+import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 
 const STATE_COOKIE = 'inite.tg_state';
 const STATE_COOKIE_PATH = '/v1/auth/telegram';
@@ -132,6 +133,7 @@ export class TelegramAuthController {
 
   @Access.public("sign-in: the Telegram web app's signed init data is the proof")
   @Post('webapp')
+  @SignInDoor('telegram')
   @HttpCode(200)
   // A Mini App signs in once per open; 30/min per IP covers a shared NAT.
   @Throttle({ default: { limit: 30, ttl: 60000 } })

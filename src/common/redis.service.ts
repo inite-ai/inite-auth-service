@@ -99,6 +99,79 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * One hit of a rate limit whose window and block live in Redis
+   * (throttle/redis-throttler.storage.ts): the hit count so far, what is left
+   * of the window, and what is left of a block (-2 when there is none). The
+   * window starts at the first hit and INCR leaves its expiry alone. One
+   * round-trip, atomic (MULTI).
+   */
+  async throttleHit(
+    keys: { hits: string; block: string },
+    windowMs: number,
+  ): Promise<{ hits: number; windowLeftMs: number; blockLeftMs: number }> {
+    const results = await this.client
+      .multi()
+      .set(keys.hits, '0', 'PX', windowMs, 'NX')
+      .incr(keys.hits)
+      .pttl(keys.hits)
+      .pttl(keys.block)
+      .exec();
+    const num = (i: number): number => {
+      const [err, value] = results?.[i] ?? [];
+      if (err || typeof value !== 'number') throw err ?? new Error('redis: unexpected reply');
+      return value;
+    };
+    return { hits: num(1), windowLeftMs: num(2), blockLeftMs: num(3) };
+  }
+
+  /** Conditional set with a TTL in milliseconds; true when this call set it. */
+  async setIfAbsentMs(key: string, value: string, ttlMs: number): Promise<boolean> {
+    return (await this.client.set(key, value, 'PX', ttlMs, 'NX')) === 'OK';
+  }
+
+  /** Does the key exist? */
+  async exists(key: string): Promise<boolean> {
+    return (await this.client.exists(key)) === 1;
+  }
+
+  /**
+   * A sliding window of distinct members: record `member` as seen at `nowMs`
+   * (a member seen again moves forward, it is not counted twice), forget the
+   * ones last seen before the window, and keep the key no longer than one
+   * window past its last write. Returns how many distinct members it holds.
+   */
+  async slidingAdd(key: string, member: string, at: { nowMs: number; windowMs: number }): Promise<number> {
+    const results = await this.client
+      .multi()
+      .zadd(key, at.nowMs, member)
+      .zremrangebyscore(key, 0, at.nowMs - at.windowMs)
+      .zcard(key)
+      .pexpire(key, at.windowMs)
+      .exec();
+    const [err, count] = results?.[2] ?? [];
+    if (err || typeof count !== 'number') throw err ?? new Error('redis: unexpected reply');
+    return count;
+  }
+
+  /** How many distinct members the sliding window holds now. */
+  async slidingCount(key: string, at: { nowMs: number; windowMs: number }): Promise<number> {
+    const results = await this.client
+      .multi()
+      .zremrangebyscore(key, 0, at.nowMs - at.windowMs)
+      .zcard(key)
+      .exec();
+    const [err, count] = results?.[1] ?? [];
+    if (err || typeof count !== 'number') throw err ?? new Error('redis: unexpected reply');
+    return count;
+  }
+
+  /** When the member at `rank` (0 = least recently seen) was last seen, in ms. */
+  async slidingSeenAt(key: string, rank: number): Promise<number | null> {
+    const [, score] = await this.client.zrange(key, rank, String(rank), 'WITHSCORES');
+    return score === undefined ? null : Number(score);
+  }
+
+  /**
    * Conditional set with TTL. Returns true if the key was set (didn't
    * exist), false if it already existed. Used for "do this thing at
    * most once per N seconds" debouncing — e.g. admin notifications

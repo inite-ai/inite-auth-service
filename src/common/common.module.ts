@@ -18,6 +18,8 @@ const fieldCryptoProvider = {
 import { EvmSignatureService } from './evm-signature.service';
 import { SignupPolicyService } from './signup/signup-policy.service';
 import { SubnetRateLimiter } from './signup/subnet-rate-limiter.service';
+import { RedisThrottlerStorage } from './throttle/redis-throttler.storage';
+import { SignInPressureService } from './throttle/sign-in-pressure.service';
 
 @Global()
 @Module({
@@ -33,6 +35,8 @@ import { SubnetRateLimiter } from './signup/subnet-rate-limiter.service';
     EvmSignatureService,
     SignupPolicyService,
     SubnetRateLimiter,
+    RedisThrottlerStorage,
+    SignInPressureService,
   ],
   exports: [
     LoggerService,
@@ -46,6 +50,8 @@ import { SubnetRateLimiter } from './signup/subnet-rate-limiter.service';
     EvmSignatureService,
     SignupPolicyService,
     SubnetRateLimiter,
+    RedisThrottlerStorage,
+    SignInPressureService,
   ],
 })
 export class CommonModule {}

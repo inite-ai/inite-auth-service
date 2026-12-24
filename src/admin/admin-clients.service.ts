@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from "@nestjs/common";
+import { Injectable, BadRequestException, ConflictException } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
 import * as crypto from "crypto";
 import { Prisma } from "@prisma/client";
@@ -249,6 +249,13 @@ export class AdminClientsService {
   }
 
   async deleteOAuthClient(clientId: string) {
+    // A suspended row is what keeps the client refused: deleted, an https
+    // client_id would be read again from its document, and a self-registered
+    // client's software could register again (oauth/client-suspension.ts).
+    const row = await this.prisma.oAuthClient.findUnique({ where: { clientId }, select: { suspendedAt: true } });
+    if (row?.suspendedAt) {
+      throw new ConflictException('A suspended client cannot be deleted; resume it first');
+    }
     // Atomic: dropping the client invalidates its auth codes + refresh tokens.
     // Run all three in one transaction so a mid-delete crash can't leave the
     // client alive with its grants already revoked (or vice-versa). The schema

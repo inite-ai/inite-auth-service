@@ -34,6 +34,7 @@ import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-op
 import { DeletePasskeyDto } from './dto/delete-passkey.dto';
 import { PasskeyNoticeService } from './passkey-notice.service';
 import { Access } from '../access/access.decorator';
+import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
 
 @ApiTags('auth')
 @Access.person()
@@ -135,6 +136,7 @@ export class PasskeyController {
 
   @Access.public('sign-in: the passkey assertion is the proof')
   @Post('passkey/authentication/verify')
+  @SignInDoor('passkey')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async verifyAuthentication(
     @Body() body: PasskeyResponseDto,

@@ -6,6 +6,7 @@ import type { OAuthService } from './oauth.service';
 import type { LaneOrg } from './customer-lane';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { assertS256Method } from './pkce-method';
+import { suspendedAtAuthorize } from './client-suspension';
 import { rawHasWalletGrant, withWalletAcr, withWalletScopeGrant } from './wallet-grant';
 
 export interface AuthorizationRequestDeps {
@@ -35,7 +36,10 @@ export async function checkAuthorizationRequest(
   deps: AuthorizationRequestDeps,
   p: ResolvedAuthorizeParams,
 ): Promise<CheckedAuthorizationRequest> {
-  const client = await deps.clientRegistry.validateClient(p.clientId);
+  // RFC 6749 §4.1.2.1: a suspended client is `unauthorized_client` here.
+  const client = await deps.clientRegistry.validateClient(p.clientId).catch((e: unknown) => {
+    throw suspendedAtAuthorize(e);
+  });
   if (!deps.clientRegistry.validateRedirectUri(client, p.redirectUri)) {
     throw new BadRequestException('Invalid redirect_uri');
   }

@@ -58,7 +58,9 @@ describe('a client never registers or shows a URI a browser would run', () => {
   });
 
   describe('dynamic registration (RFC 7591)', () => {
-    const prisma = { oAuthClient: { create: jest.fn(async ({ data }: { data: unknown }) => data) } };
+    const prisma = {
+      oAuthClient: { create: jest.fn(async ({ data }: { data: unknown }) => data), findFirst: jest.fn(async () => null) },
+    };
     const registry = new OAuthClientRegistryService(prisma as never);
     beforeEach(() => prisma.oAuthClient.create.mockClear());
 

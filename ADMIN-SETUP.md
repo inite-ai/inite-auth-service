@@ -69,6 +69,15 @@ Body: {
 
 # Delete client
 DELETE /v1/admin/oauth-clients/:clientId
+
+# Suspend a client for everyone (platform operator; see SECURITY.md).
+# The client is named in the body: a metadata-document client's id is a URL.
+POST /v1/admin/oauth-clients/suspend
+Body: { "clientId": "my-app", "reason": "why" }
+
+# Lift the suspension
+POST /v1/admin/oauth-clients/resume
+Body: { "clientId": "my-app", "reason": "why" }
 ```
 
 ---

@@ -130,6 +130,7 @@ export class OAuthSessionController {
 
     try {
       const payload = await this.authService.verifyToken(token);
+      if (await this.clientRegistry.isClientSuspended(payload.client_id)) return { active: false };
       return {
         active: true,
         sub: payload.sub,

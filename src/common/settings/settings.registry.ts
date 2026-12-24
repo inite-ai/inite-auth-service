@@ -11,6 +11,7 @@ import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
 import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
+import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
@@ -106,6 +107,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     default: '1d',
   },
   ...SIGNUP_SETTINGS,
+  ...SIGN_IN_PRESSURE_SETTINGS,
   // --- Tokens ---
   {
     key: 'RBAC_TOKEN_CLAIMS_ENABLED',

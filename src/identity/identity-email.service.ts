@@ -5,6 +5,7 @@ import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
 import { AccountStateService } from '../account/account-state.service';
 import { mailedTokenHash } from './pending-email-change';
+import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 
@@ -25,12 +26,16 @@ export class IdentityEmailService {
     private readonly configService: ConfigService,
     private readonly identityService: IdentityService,
     private readonly accountState: AccountStateService,
+    private readonly signupPolicy: SignupPolicyService,
   ) {}
 
   /**
    * Request an e-mail change. The new address gets the link that completes
    * it; the current address is told, so a change its owner did not ask for
-   * is seen while it can still be stopped.
+   * is seen while it can still be stopped. A disposable-mail address is
+   * refused as it is at sign-up, before anything is written or mailed: an
+   * account that exists (one with no address included) does not take an
+   * address no new account could be created on.
    */
   async requestEmailChange(userId: string, newEmail: string, password: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -48,6 +53,8 @@ export class IdentityEmailService {
         throw new UnauthorizedException('Invalid password');
       }
     }
+
+    this.signupPolicy.assertEmailAllowed(newEmail);
 
     const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
     if (existingUser) {
@@ -194,6 +201,9 @@ export class IdentityEmailService {
     if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
       throw new BadRequestException('Verification link has expired');
     }
+    // Asked again here: a change requested before the address was on the
+    // list (or before the rule covered this path) does not complete.
+    this.signupPolicy.assertEmailAllowed(user.pendingEmail);
     try {
       // Conditional on the hash, so a link completes one change once; the
       // unique index on `email` refuses an address registered in between.

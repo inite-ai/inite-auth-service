@@ -203,8 +203,7 @@ export class FederationService {
     // Nobody is linked and no account matches: whether this door creates
     // one is the operator's choice, and a new account counts against the
     // sign-up limits like any other (signup-policy.service.ts).
-    const door: SignupDoor = profile.provider === TELEGRAM_PROVIDER ? 'telegram' : 'federation';
-    await this.signupPolicy?.admit(door);
+    const door = await this.admitNewAccount(profile);
     let user = await this.identityService.createIdentity(
       (profile.emailVerified ? profile.email : null) ?? undefined,
       profile.displayName ?? undefined,
@@ -229,6 +228,19 @@ export class FederationService {
       userId: user.id,
     });
     return { user: this.shapeUser(user), isNewUser: true };
+  }
+
+  /**
+   * Whether an account may be created for this profile: the address a
+   * provider vouches for becomes the account's address, so it answers to
+   * the same disposable-mail rule as one typed at sign-up; then the door's
+   * switch and the sign-up limits.
+   */
+  private async admitNewAccount(profile: NormalizedProfile): Promise<SignupDoor> {
+    const door: SignupDoor = profile.provider === TELEGRAM_PROVIDER ? 'telegram' : 'federation';
+    if (profile.emailVerified && profile.email) this.signupPolicy?.assertEmailAllowed(profile.email);
+    await this.signupPolicy?.admit(door);
+    return door;
   }
 
   /** A local account already holds the address the provider names. */

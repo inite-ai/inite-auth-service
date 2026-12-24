@@ -111,6 +111,40 @@ describe('personal workspace provisioning in the token issuer', () => {
     expect(prisma.membership.upsert).not.toHaveBeenCalled();
   });
 
+  describe('a verified disposable-mail address is not a proven contact', () => {
+    const on = {
+      RBAC_TOKEN_CLAIMS_ENABLED: 'true',
+      PERSONAL_WORKSPACE_PROVISIONING_ENABLED: 'true',
+    };
+    const ask = { user, clientId: 'dcr_x', scope: 'openid brain:read brain:write' };
+
+    it.each([
+      ['on the bundled list', {}, 'a@mailinator.com'],
+      ['on a subdomain of it', {}, 'a@x.mailinator.com'],
+      ['on a domain the operator added', { SIGNUP_BLOCKED_EMAIL_DOMAINS: 'throwaway.test' }, 'a@throwaway.test'],
+    ])('gives no workspace to an address %s', async (_name, lists, email) => {
+      const issuer = makeIssuer({ ...on, ...lists });
+      prisma.user.findUnique.mockResolvedValue({ email, emailVerified: true });
+
+      await issuer.generateTokens(ask);
+
+      expect(accessClaims().org).toBeUndefined();
+      expect(accessClaims().scope).toBe('openid');
+      expect(prisma.organization.upsert).not.toHaveBeenCalled();
+      expect(prisma.membership.upsert).not.toHaveBeenCalled();
+    });
+
+    it('an allow-list entry wins', async () => {
+      const issuer = makeIssuer({ ...on, SIGNUP_ALLOWED_EMAIL_DOMAINS: 'mailinator.com' });
+      prisma.user.findUnique.mockResolvedValue({ email: 'a@mailinator.com', emailVerified: true });
+
+      await issuer.generateTokens(ask);
+
+      expect(accessClaims().org).toBe(expectedCompanyId);
+      expect(prisma.membership.upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('fails closed when the contact check errors', async () => {
     const issuer = makeIssuer({
       RBAC_TOKEN_CLAIMS_ENABLED: 'true',

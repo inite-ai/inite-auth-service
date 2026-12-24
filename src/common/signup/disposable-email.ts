@@ -56,3 +56,21 @@ export function isDisposableEmail(email: string, lists: DisposableEmailLists = {
   if (lists.allowed && candidates.some((d) => lists.allowed!.has(d))) return false;
   return candidates.some((d) => BUNDLED.has(d) || lists.blocked?.has(d) === true);
 }
+
+/** The two operator lists, as the settings hold them. */
+interface DomainSettings {
+  value(key: string, fallback?: string): string;
+}
+
+/**
+ * The disposable-mail rule with the operator's lists applied
+ * (SIGNUP_BLOCKED_EMAIL_DOMAINS, SIGNUP_ALLOWED_EMAIL_DOMAINS). The one
+ * reading of it: creating an account, attaching an address to one that
+ * exists, and counting an address as a proven contact all ask here.
+ */
+export function isRefusedEmailDomain(settings: DomainSettings, email: string): boolean {
+  return isDisposableEmail(email, {
+    blocked: domainList(settings.value('SIGNUP_BLOCKED_EMAIL_DOMAINS')),
+    allowed: domainList(settings.value('SIGNUP_ALLOWED_EMAIL_DOMAINS')),
+  });
+}

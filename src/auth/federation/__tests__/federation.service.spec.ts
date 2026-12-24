@@ -5,6 +5,7 @@ import { NormalizedProfile } from '../contracts/normalized-profile';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { IdentityService } from '../../../identity/identity.service';
+import { fakeSignupPolicy } from '../../../common/signup/signup-policy.test-fixture';
 
 /**
  * Unit coverage for the account-linking / JIT-create logic — the security-
@@ -31,7 +32,7 @@ function profile(overrides: Partial<NormalizedProfile> = {}): NormalizedProfile 
   };
 }
 
-function makeService() {
+function makeService(settings?: Record<string, string | undefined>) {
   const oAuthIdentity = {
     findUnique: jest.fn(),
     update: jest.fn(),
@@ -52,6 +53,8 @@ function makeService() {
     redis as unknown as RedisService,
     identityService as unknown as IdentityService,
     providers as unknown as FederationProviders,
+    undefined,
+    settings ? fakeSignupPolicy(settings) : undefined,
   );
   return { service, prisma, identityService, oAuthIdentity, user };
 }
@@ -128,6 +131,34 @@ describe('FederationService.resolveUser', () => {
       'Alice',
     );
     expect(oAuthIdentity.create).toHaveBeenCalled();
+  });
+
+  it('creates no account on a disposable-mail address a provider vouches for', async () => {
+    const { service, oAuthIdentity, user, identityService } = makeService({});
+    oAuthIdentity.findUnique.mockResolvedValue(null);
+    user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.resolveUser(profile({ email: 'alice@mailinator.com', emailVerified: true })),
+    ).rejects.toThrow('Registration is not available for this email address');
+    expect(identityService.createIdentity).not.toHaveBeenCalled();
+    expect(oAuthIdentity.create).not.toHaveBeenCalled();
+  });
+
+  it('an allow-list entry lets a provider-vouched address through', async () => {
+    const { service, oAuthIdentity, user, identityService } = makeService({
+      SIGNUP_ALLOWED_EMAIL_DOMAINS: 'mailinator.com',
+    });
+    oAuthIdentity.findUnique.mockResolvedValue(null);
+    user.findUnique.mockResolvedValue(null);
+    const created = { id: 'u9', did: 'did:key:9', email: 'alice@mailinator.com', name: 'Alice' };
+    identityService.createIdentity.mockResolvedValue(created);
+    user.update.mockResolvedValue(created);
+
+    const res = await service.resolveUser(profile({ email: 'alice@mailinator.com', emailVerified: true }));
+
+    expect(res.isNewUser).toBe(true);
+    expect(identityService.createIdentity).toHaveBeenCalledWith('alice@mailinator.com', 'Alice');
   });
 
   it('refuses to link when the email matches a local user but is UNVERIFIED', async () => {

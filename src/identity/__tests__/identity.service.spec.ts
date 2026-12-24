@@ -8,6 +8,8 @@ import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcryptjs';
 import { AccountStateService } from '../../account/account-state.service';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 
 describe('IdentityService', () => {
   let accountService: IdentityAccountService;
@@ -62,6 +64,7 @@ describe('IdentityService', () => {
         IdentityEmailService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: AccountStateService, useValue: { endSessions: jest.fn() } },
+        { provide: SignupPolicyService, useValue: fakeSignupPolicy() },
         { provide: DidService, useValue: { generateDid: jest.fn().mockResolvedValue({ did: 'did:key:test', publicKey: 'pk', privateKey: 'sk' }) } },
         {
           provide: EmailService,

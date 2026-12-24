@@ -1,3 +1,4 @@
+import { ruReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
 import { ruWallet } from './wallet/ru'
@@ -223,4 +224,5 @@ export const ru: Partial<Dict> = {
   // ---------- Аккаунт ----------
   ...ruAccount,
   ...ruWallet,
+  ...ruReauth,
 }

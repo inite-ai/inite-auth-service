@@ -13,6 +13,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { OtpService } from './otp.service';
 import { establishSession } from '../session/establish-session';
+import { stampSession } from '../session/session-cutoff';
 import { AuthService } from '../auth.service';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { LoginEmailThrottlerGuard } from '../guards/login-throttler.guard';
@@ -132,6 +133,9 @@ export class OtpController {
         : [];
       if (!amr.includes('otp')) amr.push('otp');
       req.session.amr = amr;
+      // A fresh proof by the session's own account: the confirmation a
+      // change to credentials asks for (recent-auth.guard.ts).
+      stampSession(req.session);
       await new Promise<void>((resolve) =>
         req.session.save(() => resolve()),
       );

@@ -86,6 +86,13 @@ export type SecurityEvent =
   | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' })
   | (Common & Target & { event: 'admin.action'; action: string; failed?: boolean })
   | (Common & { event: 'policy.refused'; reason: string; route: string })
+  | (Common & { event: 'email.change_requested'; subjectUserId: string })
+  /** A mailed verification code that matched nothing; `details.attempts` when an account was counted. */
+  | (Common & { event: 'email.verification_failed'; reason: string })
+  /** Too many wrong codes: what the account had pending no longer works. */
+  | (Common & { event: 'email.code_burned'; subjectUserId: string })
+  /** `details.kind`: `signup` (the account's own address) or `change` (a new one). */
+  | (Common & { event: 'email.verified'; subjectUserId: string })
   | (Common & { event: 'rate_limit.hit'; bucket: string })
   /** An audit-trail entry that has no catalogue event of its own yet (audit-mapping.ts). */
   | (Common & { event: 'audit.recorded'; name: string; failed?: boolean });
@@ -121,6 +128,10 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'client.registered': { outcome: 'success', class: 'change' },
   'admin.action': { outcome: 'success', class: 'change' },
   'policy.refused': { outcome: 'refused', class: 'volume', sampled: true },
+  'email.change_requested': { outcome: 'success', class: 'change' },
+  'email.verification_failed': { outcome: 'failure', class: 'volume' },
+  'email.code_burned': { outcome: 'refused', class: 'change' },
+  'email.verified': { outcome: 'success', class: 'change' },
   'rate_limit.hit': { outcome: 'refused', class: 'volume', sampled: true },
   'audit.recorded': { outcome: 'success', class: 'change' },
 };

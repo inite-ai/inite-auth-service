@@ -221,6 +221,26 @@ budget bounds how many strangers can be mailed; it can also be spent by
 somebody to delay real sign-ups by e-mail for the rest of the hour. Sign-in
 of verified accounts, and sign-up through a provider, a passkey or a wallet,
 do not depend on it.
+## Changes to credentials need a recent sign-in
+
+Changing the password or the e-mail address, adding or removing a passkey,
+enrolling or disabling TOTP (and regenerating backup codes), linking or
+unlinking a wallet, ending every session and deleting the account are
+refused unless the caller signed in, or confirmed with a passkey or an
+e-mailed code, no longer ago than `SENSITIVE_ACTION_MAX_AUTH_AGE_SECONDS`
+(Admin → Settings → Security features; 900 by default, `0` turns the check
+off). The time is the browser session's (stamped by every sign-in, by the
+passkey step-up and by `POST /v1/auth/otp/mfa/verify`) or the passkey
+ceremony a first-party token states; a bearer token with neither has no
+known time and is refused. The answer is RFC 9470's: `401`,
+`WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age=…`
+and a body with `error` and `max_age`; the account UI answers it with a
+confirmation prompt and repeats the request (`src/auth/recent-auth.guard.ts`).
+
+These routes, `PUT /v1/auth/identity/profile` and the session routes that
+end a session take this server's own token only. An access token a
+first-party product asked for with this server as its resource reads the
+profile, the session list and the passkey list, and changes nothing.
 
 ## Public clients ask before product scopes
 

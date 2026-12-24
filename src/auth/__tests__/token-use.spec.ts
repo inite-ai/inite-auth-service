@@ -171,11 +171,13 @@ describe('which routes take which token', () => {
     ['DELETE /oauth/consents/:clientId', OAuthSessionController, 'revokeConsent'],
     ['POST /auth/passkey/registration/options', PasskeyController, 'generateRegistrationOptions'],
     ['GET /auth/identity/wallets (anything unmarked)', IdentityController, 'getWallets'],
+    ['PUT /auth/identity/profile', IdentityController, 'updateProfile'],
+    ['DELETE /auth/session/:id', SessionController, 'revokeSession'],
+    ['DELETE /auth/session', SessionController, 'revokeAllSessions'],
   ];
   const SELF_SERVICE: Array<[string, { prototype: object }, string]> = [
     ['GET /auth/identity/me', IdentityController, 'getMe'],
     ['GET /auth/session/active', SessionController, 'getActiveSessions'],
-    ['DELETE /auth/session/:id', SessionController, 'revokeSession'],
     ['GET /auth/passkey/list', PasskeyController, 'listPasskeys'],
   ];
 

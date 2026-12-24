@@ -141,6 +141,23 @@ describe('OtpService', () => {
     ).rejects.toThrow(/wait/i);
   });
 
+  it('mails a step-up code to the account address, and only once it is proven', async () => {
+    const { service, email, prisma } = setup();
+    await service.requestMfaCode('u1', 'email');
+    expect(email.sendOtpCode).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'a@example.com' }),
+      expect.any(String),
+      expect.anything(),
+    );
+
+    email.sendOtpCode.mockClear();
+    prisma.user.findUnique.mockResolvedValueOnce({ id: 'u2', did: 'did:key:2', email: 'typed@example.com', name: 'B', emailVerified: false });
+    await expect(service.requestMfaCode('u2', 'email')).rejects.toMatchObject({
+      response: { error: 'email_not_verified' },
+    });
+    expect(email.sendOtpCode).not.toHaveBeenCalled();
+  });
+
   it('refuses the SMS channel when the provider is not configured', async () => {
     const { service } = setup({ smsEnabled: false });
     await expect(

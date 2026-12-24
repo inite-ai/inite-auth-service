@@ -9,7 +9,9 @@ import {
   Param,
   UseGuards,
   BadRequestException,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IdentityService } from './identity.service';
@@ -19,6 +21,7 @@ import { IdentityEmailService } from './identity-email.service';
 import { TonWalletService } from './ton-wallet.service';
 import { EvmWalletLinkService } from './evm-wallet-link.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RecentAuthGuard } from '../auth/recent-auth.guard';
 import { CurrentUserId } from '../auth/decorators/current-user.decorator';
 import { LinkWalletDto } from './dto/link-wallet.dto';
 import { WalletMessageDto } from './dto/wallet-message.dto';
@@ -77,7 +80,7 @@ export class IdentityController {
   }
 
   @Post('wallet/link')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async linkWallet(
     @CurrentUserId() userId: string,
@@ -99,7 +102,7 @@ export class IdentityController {
   }
 
   @Delete('wallet/:walletId')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async unlinkWallet(
     @CurrentUserId() userId: string,
     @Param('walletId') walletId: string,
@@ -110,7 +113,7 @@ export class IdentityController {
 
   /** The message a wallet must sign to be linked: single use, five minutes. */
   @Post('wallet/siwe-message')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async generateSiweMessage(
     @CurrentUserId() userId: string,
@@ -121,14 +124,14 @@ export class IdentityController {
 
   /** Mint the single-use payload a wallet must sign for ton_proof. */
   @Post('wallet/ton/payload')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async issueTonPayload(@CurrentUserId() userId: string) {
     return await this.tonWalletService.issuePayload(userId);
   }
 
   @Post('wallet/ton/link')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async linkTonWallet(
     @CurrentUserId() userId: string,
@@ -139,8 +142,7 @@ export class IdentityController {
 
   // ==================== Profile Management ====================
 
-  @AcceptsAuthResourceToken()
-  @Access.person({ audience: 'auth-resource' })
+  // Auth's own token only, like every other route that changes the account.
   @Put('profile')
   @UseGuards(JwtAuthGuard)
   async updateProfile(
@@ -151,7 +153,7 @@ export class IdentityController {
   }
 
   @Post('email/change')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async changeEmail(
     @CurrentUserId() userId: string,
@@ -178,12 +180,14 @@ export class IdentityController {
 
   @Access.public('the mailed verification token is the proof')
   @Post('email/verify')
-  async verifyEmail(@Body() body: VerifyEmailDto) {
-    return await this.emailService.verifyEmail(body.token);
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async verifyEmail(@Body() body: VerifyEmailDto, @Req() req: Request) {
+    // The browser session, when there is one, says whose pending code a wrong one counts against.
+    return await this.emailService.verifyEmail(body.token, req.session?.userId);
   }
 
   @Post('change-password')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async changePassword(
     @CurrentUserId() userId: string,
@@ -206,13 +210,13 @@ export class IdentityController {
   // ==================== 2FA Management ====================
 
   @Post('2fa/setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async setup2FA(@CurrentUserId() userId: string) {
     return await this.mfaService.setup2FA(userId);
   }
 
   @Post('2fa/enable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async enable2FA(
     @CurrentUserId() userId: string,
     @Body() body: TwoFactorCodeDto,
@@ -221,7 +225,7 @@ export class IdentityController {
   }
 
   @Post('2fa/disable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async disable2FA(
     @CurrentUserId() userId: string,
     @Body() body: Disable2faDto,
@@ -230,7 +234,7 @@ export class IdentityController {
   }
 
   @Post('2fa/backup-codes')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async regenerateBackupCodes(
     @CurrentUserId() userId: string,
@@ -258,7 +262,7 @@ export class IdentityController {
   }
 
   @Delete('account')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async deleteAccount(
     @CurrentUserId() userId: string,
     @Body() body: DeleteAccountDto,

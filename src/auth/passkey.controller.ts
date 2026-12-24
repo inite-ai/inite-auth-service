@@ -22,6 +22,7 @@ import type {
 import { AuthService } from './auth.service';
 import { PasskeyService } from './passkey.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { RecentAuthGuard } from './recent-auth.guard';
 import { LoggerService } from '../common/logger.service';
 import { swallow } from '../common/fire-and-forget';
 import { CurrentUser, CurrentUserId } from './decorators/current-user.decorator';
@@ -72,7 +73,7 @@ export class PasskeyController {
   // then registers the passkey through the authenticated endpoints below.
 
   @Post('passkey/registration/options')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async generateRegistrationOptions(
     @CurrentUserId() userId: string,
     @CurrentUser() principal?: AuthenticatedUser,
@@ -83,7 +84,7 @@ export class PasskeyController {
   }
 
   @Post('passkey/registration/verify')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async verifyRegistration(
     @CurrentUserId() userId: string,
     @Body() body: PasskeyResponseDto,
@@ -194,7 +195,7 @@ export class PasskeyController {
   }
 
   @Post('passkey/delete')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async deletePasskey(
     @CurrentUserId() userId: string,
     @Body() body: DeletePasskeyDto,

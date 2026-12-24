@@ -106,12 +106,19 @@ export class OtpService {
   ): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true, name: true },
+      select: { email: true, emailVerified: true, name: true },
     });
     if (!user) throw new UnauthorizedException('User not found');
 
     if (channel === 'email') {
-      if (!user.email) throw new BadRequestException('User has no email on file');
+      // Only the account's own address, and only once its holder has proven
+      // it: an address somebody merely typed at sign-up gets no mail from here.
+      if (!user.email || !user.emailVerified) {
+        throw new BadRequestException({
+          error: 'email_not_verified',
+          message: 'The account has no verified e-mail address',
+        });
+      }
       await this.generateAndSend({
         subject: `mfa:${userId}`,
         channel: 'email',

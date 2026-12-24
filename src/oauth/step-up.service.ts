@@ -114,6 +114,36 @@ export class StepUpService {
   }
 
   /**
+   * RFC 9470 `max_age`: was the last authentication at most `maxAgeSeconds`
+   * ago? No known time is not recent. A time slightly ahead of this host's
+   * clock (another instance stamped it) counts; one further ahead does not.
+   */
+  isRecent(authenticatedAt: Date | null | undefined, maxAgeSeconds: number, now = new Date()): boolean {
+    if (!(authenticatedAt instanceof Date) || Number.isNaN(authenticatedAt.getTime())) return false;
+    const ageMs = now.getTime() - authenticatedAt.getTime();
+    return ageMs >= -60_000 && ageMs <= maxAgeSeconds * 1000;
+  }
+
+  /**
+   * Refuse (401 `insufficient_user_authentication`, RFC 9470 §3) an action
+   * that needs a sign-in no older than `maxAgeSeconds`. `max_age` in the body
+   * and in the challenge tells the caller what to ask the person for.
+   */
+  assertRecent(
+    authenticatedAt: Date | null | undefined,
+    maxAgeSeconds: number,
+    res?: Pick<Response, 'setHeader'>,
+  ): void {
+    if (this.isRecent(authenticatedAt, maxAgeSeconds)) return;
+    res?.setHeader('WWW-Authenticate', this.challengeHeader({ maxAge: maxAgeSeconds }));
+    throw new UnauthorizedException({
+      error: 'insufficient_user_authentication',
+      error_description: 'This action needs a recent sign-in. Confirm it is you and try again.',
+      max_age: maxAgeSeconds,
+    });
+  }
+
+  /**
    * RFC 9470 §3 — build a resource server's `WWW-Authenticate` challenge value
    * for a 401 `insufficient_user_authentication`. Hand this to your protected
    * API when the presented access token's acr/auth_time is too low; the client

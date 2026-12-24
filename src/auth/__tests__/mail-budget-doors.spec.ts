@@ -52,6 +52,7 @@ function identityEmail(budget: MailBudgetService, user: Record<string, unknown>)
       findUnique: jest.fn(async ({ where }: { where: { id?: string } }) => (where.id ? user : null)),
       findFirst: jest.fn(async () => user),
       update: jest.fn(async () => user),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
   };
   const email = {
@@ -68,6 +69,7 @@ function identityEmail(budget: MailBudgetService, user: Record<string, unknown>)
     {} as never,
     fakeSignupPolicy(),
     budget,
+    { countChangeRequest: async () => undefined, codeIssued: async () => undefined, wrongCode: async () => undefined } as never,
   );
   return { service, prisma, email };
 }

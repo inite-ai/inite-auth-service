@@ -82,6 +82,13 @@ describe('GET /auth/identity/me returns an allow-list', () => {
   });
 });
 
+/** The counts are tested on their own (email-code-limits.spec.ts). */
+const noLimits = {
+  countChangeRequest: async () => undefined,
+  codeIssued: async () => undefined,
+  wrongCode: async () => undefined,
+} as never;
+
 describe('an e-mail change completes only with the token from the mail', () => {
   function build(
     settings: Record<string, string | undefined> = {},
@@ -127,6 +134,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       accountState as never,
       policy,
       openMailBudget(),
+      noLimits,
     );
     return { service, state, mails, prisma, accountState, env };
   }
@@ -224,6 +232,11 @@ describe('an e-mail change completes only with the token from the mail', () => {
           where.emailVerificationToken === state.emailVerificationToken ? { ...state } : null,
         ),
         findUnique: jest.fn(async () => null),
+        updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          if (where.emailVerificationToken !== state.emailVerificationToken) return { count: 0 };
+          Object.assign(state, data);
+          return { count: 1 };
+        }),
       },
     };
     const service = new IdentityEmailService(
@@ -234,6 +247,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       {} as never,
       fakeSignupPolicy(),
       openMailBudget(),
+      noLimits,
     );
     await service.resendEmailVerification('u');
     const token = new URL(link).searchParams.get('token') as string;

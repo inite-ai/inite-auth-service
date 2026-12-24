@@ -97,7 +97,8 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     type: 'duration',
     group: 'Security features',
     label: 'Telegram payload max age',
-    description: 'Oldest auth_date a Telegram widget payload or initData is accepted with (e.g. 1h, 1d).',
+    description:
+      'Oldest auth_date a Telegram widget payload or initData is accepted with (e.g. 1h, 1d).',
     default: '1d',
   },
   ...SIGNUP_SETTINGS,
@@ -119,6 +120,17 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
       "they request a provisioning vertical's scopes — so an OAuth flow from " +
       'an MCP client ends in a usable tenant instead of a token with no org claim. ' +
       'Off = unchanged behaviour: no membership, no org.',
+  },
+  {
+    key: 'PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL',
+    type: 'flag',
+    group: 'Tokens',
+    label: 'Personal workspace needs a verified e-mail',
+    description:
+      'A personal workspace is created only for an account with a verified e-mail address. ' +
+      'An account without one (wallet or Telegram sign-in, an unverified sign-up) gets a token ' +
+      'with no organisation until it adds and verifies an address. Off = any account gets one.',
+    default: 'true',
   },
   {
     key: 'PERSONAL_WORKSPACE_CLIENTS',

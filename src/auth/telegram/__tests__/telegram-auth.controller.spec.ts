@@ -86,7 +86,7 @@ describe('Telegram widget endpoints', () => {
 
     expect(req.session.userId).toBe('u1');
     expect(req.session.amr).toEqual(['federated']);
-    expect(res.cookie).toHaveBeenCalledWith('inite.sid', expect.any(String), expect.any(Object));
+    expect(res.cookie).toHaveBeenCalledWith('__Host-inite.sid', expect.any(String), expect.any(Object));
     const to = new URL(res.redirect.mock.calls[0][0] as string);
     expect(to.pathname).toBe('/login');
     expect(to.searchParams.get('client_id')).toBe('inite-shop');

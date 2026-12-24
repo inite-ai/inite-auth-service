@@ -37,6 +37,7 @@ import { resolvePostLogoutRedirect } from './logout-redirect';
 import { authorizationIssuer } from './authorize-redirect';
 import { assertS256Method } from './pkce-method';
 import { withWalletScopeGrant } from './wallet-grant';
+import { clearSessionCookies } from '../common/session-cookie';
 import { introspectedRoleClaims } from './org-claims';
 
 
@@ -162,7 +163,7 @@ export class OAuthSessionController {
     const userDid = userId ? await this.resolveUserDid(userId) : null;
 
     await this.destroySession(req);
-    res.clearCookie('inite.sid');
+    clearSessionCookies(res);
     if (userDid) this.fanOutBackchannel(userDid, sid);
 
     const target = await this.resolveLogoutRedirect(query);

@@ -105,7 +105,7 @@ See [Service tokens](/docs/service-tokens#secret-rotation-with-grace-window). Ol
 
 | Cookie                | SameSite | Set when                                                  | Sent to                                 |
 | --------------------- | -------- | --------------------------------------------------------- | --------------------------------------- |
-| `inite.sid`           | `lax`    | Same-origin / `FRONTEND_URL`                              | Same-origin only — CSRF defence intact  |
+| `__Host-inite.sid`    | `lax`    | Same-origin / `FRONTEND_URL`                              | Same-origin only — CSRF defence intact  |
 | `inite.sid.embed`     | `none`   | Registered partner Origin (via OAuth client allowlist)    | Cross-origin embedded sessions          |
 
 CSRF on the embed surface is contained by the CORS Origin allowlist — an unallowed origin can't reach the endpoint.

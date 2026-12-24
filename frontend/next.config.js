@@ -1,4 +1,5 @@
 const createMDX = require('@next/mdx')
+const { securityHeaderRules } = require('./security-headers')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -8,6 +9,10 @@ const nextConfig = {
   pageExtensions: ['ts', 'tsx', 'mdx'],
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002',
+  },
+  // CSP, frame-ancestors, X-Frame-Options, Referrer-Policy on every page.
+  async headers() {
+    return securityHeaderRules()
   },
   async rewrites() {
     // In production, proxy /admin/* API calls directly to the backend container

@@ -1,3 +1,4 @@
+import { SESSION_COOKIE } from '../../common/session-cookie';
 import {
   Controller,
   Get,
@@ -127,7 +128,7 @@ export class SamlController {
         session.save((saveErr) => {
           if (saveErr) return reject(saveErr);
           const signed = 's:' + signature.sign(session.id, this.sessionSecret);
-          res.cookie('inite.sid', signed, {
+          res.cookie(SESSION_COOKIE, signed, {
             httpOnly: true,
             secure: true,
             sameSite: 'lax',

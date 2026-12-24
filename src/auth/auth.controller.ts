@@ -1,3 +1,4 @@
+import { SESSION_COOKIE } from '../common/session-cookie';
 import {
   Controller,
   Post,
@@ -134,7 +135,7 @@ export class AuthController {
 
               // Manually set signed session cookie
               const signedSessionId = 's:' + signature.sign(req.session.id, this.sessionSecret);
-              res.cookie('inite.sid', signedSessionId, {
+              res.cookie(SESSION_COOKIE, signedSessionId, {
                 httpOnly: true,
                 secure: true,
                 sameSite: 'lax',
@@ -220,7 +221,7 @@ export class AuthController {
             } else {
               this.logger.session('New session after magic link verify', { sessionId: req.session.id, userId });
               const signedSessionId = 's:' + signature.sign(req.session.id, this.sessionSecret);
-              res.cookie('inite.sid', signedSessionId, {
+              res.cookie(SESSION_COOKIE, signedSessionId, {
                 httpOnly: true,
                 secure: true,
                 sameSite: 'lax',

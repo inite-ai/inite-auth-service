@@ -180,6 +180,18 @@ function fakeRedis() {
     set: jest.fn(async (k: string, v: string) => void store.set(k, v)),
     get: jest.fn(async (k: string) => store.get(k) ?? null),
     del: jest.fn(async (k: string) => void store.delete(k)),
+    getDel: async (k: string) => {
+      const v = store.get(k) ?? null;
+      store.delete(k);
+      return v;
+    },
+    incrWithTtl: (() => {
+      const n = new Map<string, number>();
+      return async (k: string) => {
+        n.set(k, (n.get(k) ?? 0) + 1);
+        return n.get(k) as number;
+      };
+    })(),
     setIfAbsent: jest.fn(async (k: string, v: string) =>
       store.has(k) ? false : (store.set(k, v), true),
     ),

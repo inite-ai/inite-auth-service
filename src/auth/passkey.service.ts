@@ -15,6 +15,7 @@ import type {
 import { isoUint8Array, isoBase64URL } from '@simplewebauthn/server/helpers';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis.service';
+import { assertAccountActive } from '../account/account-state';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -277,6 +278,8 @@ export class PasskeyService {
     if (!passkey) {
       throw new BadRequestException('Passkey not found. You may need to register a new passkey for this account.');
     }
+    // A passkey of a disabled account opens nothing (account-state.ts).
+    assertAccountActive(passkey.user);
 
     const publicKeyBuffer = Buffer.from(passkey.publicKey, 'base64');
 

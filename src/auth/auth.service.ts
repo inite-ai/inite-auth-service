@@ -18,6 +18,8 @@ import { isDemoPersonaUser } from './demo-boundary';
 import { SettingsService } from '../common/settings/settings.service';
 import type { PasskeyAuthn } from './operator-assurance';
 import { firstPartyToken, type TokenSubject } from './first-party-token';
+import { assertAccountActive, isAccountDisabled, type AccountStateRow } from '../account/account-state';
+import { AccountStateService } from '../account/account-state.service';
 
 
 @Injectable()
@@ -39,6 +41,7 @@ export class AuthService {
     // Optional: unit fixtures build this service without it, and then every
     // first-party token keeps the one-hour lifetime.
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly accountState?: AccountStateService,
   ) {
     this.logger.setContext('AuthService');
   }
@@ -122,7 +125,7 @@ export class AuthService {
 
     await this.sendWelcomeEmail(user);
 
-    const accessToken = this.generateAccessToken(user);
+    const accessToken = this.generateTokenForUser(user);
     return { user, accessToken };
   }
 
@@ -152,20 +155,22 @@ export class AuthService {
         metadata: true,
         failedLoginCount: true,
         lockoutUntil: true,
+        disabledAt: true,
       },
     });
 
     if (!user || !user.passwordHash) {
       throw new UnauthorizedException('Invalid credentials');
     }
+    // A disabled account gets the wrong-password answer, whatever was typed
+    // (account-state.ts); only the backoff below says "locked".
+    assertAccountActive(user);
 
     if (user.lockoutUntil && user.lockoutUntil > new Date()) {
       const retryAfter = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / 1000);
       this.logger.auth('Login blocked: account locked', { userId: user.id, retryAfter });
       this.loginSecurity.recordAttempt('locked');
-      throw new UnauthorizedException(
-        `Account temporarily locked. Try again in ${retryAfter}s.`,
-      );
+      throw new UnauthorizedException(`Account temporarily locked. Try again in ${retryAfter}s.`);
     }
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
@@ -185,7 +190,7 @@ export class AuthService {
 
     this.loginSecurity.recordAttempt('success');
     this.loginSecurity.auditLoginSuccess(user.did);
-    const accessToken = this.generateAccessToken(user);
+    const accessToken = this.generateTokenForUser(user);
     // `user` is a selected subset but structurally satisfies the User contract
     // callers rely on (id/did/email/name/…); the omitted columns are unused here.
     return { user: user as User, accessToken };
@@ -228,7 +233,7 @@ export class AuthService {
       await this.sendWelcomeEmail(user);
     }
 
-    const accessToken = this.generateAccessToken(user);
+    const accessToken = this.generateTokenForUser(user);
     return { user, accessToken, isNewUser, oauthParams };
   }
 
@@ -239,7 +244,8 @@ export class AuthService {
   async requestPasswordReset(email: string, oauthParams?: OAuthParamsDto): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
-    if (!user) return;
+    // No reset mail for a disabled account: a reset is not a way back in.
+    if (!user || isAccountDisabled(user)) return;
 
     const resetToken = crypto.randomBytes(32).toString('base64url');
     const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
@@ -281,7 +287,7 @@ export class AuthService {
       where: { passwordResetToken: tokenHash },
     });
 
-    if (!user) {
+    if (!user || isAccountDisabled(user)) {
       throw new BadRequestException('Invalid reset token');
     }
 
@@ -305,22 +311,23 @@ export class AuthService {
       },
     });
 
+    // Whoever was signed in with the old password is signed out: refresh
+    // tokens and browser sessions end here, before the caller binds a new one.
+    await this.accountState?.endSessions(user.id);
+
     const oauthParams = (user.passwordResetOAuthParams ?? null) as OAuthParamsDto | null;
-    return { user: updated, accessToken: this.generateAccessToken(updated), oauthParams };
+    return { user: updated, accessToken: this.generateTokenForUser(updated), oauthParams };
   }
 
   /**
    * Validate user by ID
    */
   async validateUser(userId: string): Promise<User> {
-    return await this.identityService.getIdentityById(userId);
-  }
-
-  /**
-   * Generate JWT access token (internal)
-   */
-  private generateAccessToken(user: TokenSubject): string {
-    return this.generateTokenForUser(user);
+    const user = await this.identityService.getIdentityById(userId);
+    // Every bearer token and every session resolves its account here
+    // (JwtStrategy, JwtOrSessionGuard, /session/me): a disabled one is nobody.
+    assertAccountActive(user);
+    return user;
   }
 
   /**
@@ -329,6 +336,8 @@ export class AuthService {
   generateTokenForUser(user: TokenSubject, authn?: PasskeyAuthn): string {
     // No sign-in path may end in a token for a demo persona (demo-boundary.ts).
     if (isDemoPersonaUser(user)) throw new UnauthorizedException();
+    // Nor in one for a disabled account, whichever method resolved it.
+    assertAccountActive(user as AccountStateRow);
     const { payload, expiresIn } = firstPartyToken(this.settings, user, authn);
     return this.jwtService.sign(payload, { expiresIn });
   }

@@ -26,6 +26,7 @@ import { LoginWithPasswordDto } from './dto/login-with-password.dto';
 import { SendMagicLinkDto } from './dto/send-magic-link.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { stampSession } from './session/session-cutoff';
 
 @ApiTags('auth')
 @Controller({ path: 'auth', version: '1' })
@@ -62,6 +63,7 @@ export class AuthController {
     // Set userId in session for SSO
     if (req.session) {
       req.session.userId = result.user.id;
+      stampSession(req.session);
       // Password registration → 'pwd' AMR for downstream id_tokens.
       req.session.amr = ['pwd'];
 
@@ -119,6 +121,7 @@ export class AuthController {
           }
 
           req.session.userId = userId;
+          stampSession(req.session);
           // Password login → 'pwd' AMR.
           req.session.amr = ['pwd'];
 
@@ -209,6 +212,7 @@ export class AuthController {
             return;
           }
           req.session.userId = userId;
+          stampSession(req.session);
           // Magic-link uses email control as the auth factor — RFC
           // 8176 doesn't define a perfect AMR, but 'mfa' fits the
           // "knowledge + control of inbox" semantic.
@@ -275,6 +279,7 @@ export class AuthController {
 
     if (req.session) {
       req.session.userId = result.user.id;
+      stampSession(req.session);
       req.session.amr = ['pwd'];
       this.logger.session('Set after password reset', { userId: result.user.id });
     }

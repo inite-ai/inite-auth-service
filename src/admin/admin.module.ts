@@ -7,10 +7,11 @@ import { SettingsAdminController } from './settings-admin.controller';
 import { SettingsAdminService } from './settings-admin.service';
 import { OperatorPasskeyGate } from './operator-passkey-gate.service';
 import { OAuthModule } from '../oauth/oauth.module';
+import { AccountStateAdminController } from './account-state-admin.controller';
 
 @Module({
   imports: [forwardRef(() => OAuthModule)],
-  controllers: [AdminController, ApiKeysAdminController, SettingsAdminController],
+  controllers: [AdminController, AccountStateAdminController, ApiKeysAdminController, SettingsAdminController],
   providers: [AdminService, AdminClientsService, SettingsAdminService, OperatorPasskeyGate],
   exports: [AdminService],
 })

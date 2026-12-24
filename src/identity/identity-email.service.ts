@@ -1,11 +1,18 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
+import { AccountStateService } from '../account/account-state.service';
+import { mailedTokenHash } from './pending-email-change';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
+
+const NO_PENDING_CHANGE = {
+  pendingEmail: null,
+  pendingEmailTokenHash: null,
+  pendingEmailExpires: null,
+} as const;
 
 @Injectable()
 export class IdentityEmailService {
@@ -17,10 +24,13 @@ export class IdentityEmailService {
     private readonly emailService: EmailService,
     private readonly configService: ConfigService,
     private readonly identityService: IdentityService,
+    private readonly accountState: AccountStateService,
   ) {}
 
   /**
-   * Request email change
+   * Request an e-mail change. The new address gets the link that completes
+   * it; the current address is told, so a change its owner did not ask for
+   * is seen while it can still be stopped.
    */
   async requestEmailChange(userId: string, newEmail: string, password: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -48,18 +58,14 @@ export class IdentityEmailService {
     const expires = new Date();
     expires.setHours(expires.getHours() + 24);
 
-    const fullUser = await this.identityService.getIdentityById(userId);
+    // Columns of their own, and only the token's hash: nothing the account
+    // can read back completes the change (pending-email-change.ts).
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        metadata: {
-          ...(fullUser.metadata as Record<string, unknown>),
-          pendingEmailChange: {
-            newEmail,
-            token,
-            expires: expires.toISOString(),
-          },
-        } as Prisma.InputJsonValue,
+        pendingEmail: newEmail,
+        pendingEmailTokenHash: mailedTokenHash(token),
+        pendingEmailExpires: expires,
       },
     });
 
@@ -67,6 +73,21 @@ export class IdentityEmailService {
     const verificationLink = `${rpOrigin}/verify-email?token=${token}&type=change`;
     // A user requesting an email change always has a current email on file.
     await this.emailService.sendEmailChangeVerification(newEmail, user.email!, verificationLink);
+    await this.noticeBestEffort(user.email, newEmail, 'requested');
+  }
+
+  /** The mail to the address being replaced. A failed send never fails the change. */
+  private async noticeBestEffort(
+    oldEmail: string | null,
+    newEmail: string,
+    stage: 'requested' | 'completed',
+  ): Promise<void> {
+    if (!oldEmail) return;
+    try {
+      await this.emailService.sendEmailChangeNotice(oldEmail, newEmail, stage);
+    } catch (error: unknown) {
+      this.logger.error(`E-mail change notice not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
   }
 
   /**
@@ -77,19 +98,13 @@ export class IdentityEmailService {
    * for the correct one until the old token lapses.
    */
   async cancelEmailChange(userId: string): Promise<void> {
-    const user = await this.identityService.getIdentityById(userId);
-    const metadata = (user.metadata as Record<string, unknown> | null) ?? {};
-
-    if (!metadata['pendingEmailChange']) {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, pendingEmail: { not: null } },
+      data: NO_PENDING_CHANGE,
+    });
+    if (count === 0) {
       throw new BadRequestException('No pending email change');
     }
-
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        metadata: { ...metadata, pendingEmailChange: null } as Prisma.InputJsonValue,
-      },
-    });
   }
 
   /**
@@ -109,7 +124,8 @@ export class IdentityEmailService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        emailVerificationToken: token,
+        // Only the hash is stored; the token is in the mail and nowhere else.
+        emailVerificationToken: mailedTokenHash(token),
         emailVerificationExpires: expires,
       },
     });
@@ -134,12 +150,13 @@ export class IdentityEmailService {
   }
 
   /**
-   * Verify email with token
+   * Verify email with token. Both kinds of link are looked up by the hash of
+   * the mailed token.
    */
   async verifyEmail(token: string): Promise<{ success: boolean; message: string }> {
-    // Regular email verification
+    const tokenHash = mailedTokenHash(token);
     const user = await this.prisma.user.findFirst({
-      where: { emailVerificationToken: token },
+      where: { emailVerificationToken: tokenHash },
     });
 
     if (user) {
@@ -159,41 +176,49 @@ export class IdentityEmailService {
       return { success: true, message: 'Email verified successfully' };
     }
 
-    // Email change verification via JSONB query
-    const emailChangeUser = await this.prisma.user.findFirst({
-      where: {
-        metadata: {
-          path: ['pendingEmailChange', 'token'],
-          equals: token,
-        },
-      },
+    const changing = await this.prisma.user.findUnique({
+      where: { pendingEmailTokenHash: tokenHash },
+      select: { id: true, email: true, pendingEmail: true, pendingEmailExpires: true },
     });
-
-    if (emailChangeUser) {
-      const changeMeta = emailChangeUser.metadata as Record<string, unknown> | null;
-      // Written by requestEmailChange() with string newEmail/expires fields.
-      const pending = changeMeta?.['pendingEmailChange'] as
-        | { newEmail: string; expires: string }
-        | undefined;
-      if (pending && new Date(pending.expires) < new Date()) {
-        throw new BadRequestException('Verification link has expired');
-      }
-
-      await this.prisma.user.update({
-        where: { id: emailChangeUser.id },
-        data: {
-          email: pending!.newEmail,
-          emailVerified: true,
-          metadata: {
-            ...(changeMeta ?? {}),
-            pendingEmailChange: null,
-          } as Prisma.InputJsonValue,
-        },
-      });
-
-      return { success: true, message: 'Email changed successfully' };
+    if (changing?.pendingEmail) {
+      return await this.completeEmailChange({ ...changing, pendingEmail: changing.pendingEmail }, tokenHash);
     }
 
     throw new BadRequestException('Invalid verification token');
+  }
+
+  private async completeEmailChange(
+    user: { id: string; email: string | null; pendingEmail: string; pendingEmailExpires: Date | null },
+    tokenHash: string,
+  ): Promise<{ success: boolean; message: string }> {
+    if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
+      throw new BadRequestException('Verification link has expired');
+    }
+    try {
+      // Conditional on the hash, so a link completes one change once; the
+      // unique index on `email` refuses an address registered in between.
+      const { count } = await this.prisma.user.updateMany({
+        where: { id: user.id, pendingEmailTokenHash: tokenHash },
+        data: {
+          email: user.pendingEmail,
+          emailVerified: true,
+          ...NO_PENDING_CHANGE,
+          // A reset link mailed to the old address dies with it.
+          passwordResetToken: null,
+          passwordResetExpires: null,
+        },
+      });
+      if (count !== 1) throw new BadRequestException('Invalid verification token');
+    } catch (error: unknown) {
+      if ((error as { code?: unknown })?.code === 'P2002') {
+        throw new BadRequestException('Email is already in use');
+      }
+      throw error;
+    }
+    // The account now answers to another address: everything signed in
+    // before the change is signed out, and the old address is told.
+    await this.accountState.endSessions(user.id);
+    await this.noticeBestEffort(user.email, user.pendingEmail, 'completed');
+    return { success: true, message: 'Email changed successfully' };
   }
 }

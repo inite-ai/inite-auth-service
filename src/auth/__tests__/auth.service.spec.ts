@@ -124,6 +124,9 @@ describe('AuthService', () => {
         ...mockUser,
         passwordHash: hash,
         lockoutUntil: future,
+        // The shape the wrong-password backoff writes; a lock without the
+        // misses is an administrative one (account-state.ts).
+        failedLoginCount: 5,
       });
 
       await expect(

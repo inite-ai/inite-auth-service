@@ -34,6 +34,15 @@ model User {
   /// Cleared on successful login. Set after failedLoginCount crosses
   /// 5 with progressively longer windows (1m → 5m → 15m → 1h → 24h).
   lockoutUntil             DateTime? @map("lockoutUntil")
+  /// Set by an operator: the account is refused on every sign-in method and
+  /// token path until an operator clears it (src/account/account-state.ts).
+  disabledAt               DateTime? @map("disabledAt")
+  disabledReason           String?   @map("disabledReason")
+  /// A requested e-mail change waiting for the new address to be proven.
+  /// Only the SHA-256 of the mailed token is stored.
+  pendingEmail             String?   @map("pendingEmail")
+  pendingEmailTokenHash    String?   @unique @map("pendingEmailTokenHash")
+  pendingEmailExpires      DateTime? @map("pendingEmailExpires")
   metadata                 Json?
   createdAt                DateTime  @default(now()) @map("createdAt")
   updatedAt                DateTime  @updatedAt @map("updatedAt")

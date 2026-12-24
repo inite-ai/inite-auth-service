@@ -15,6 +15,7 @@ import { FederationService } from './federation.service';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
+import { stampSession } from '../session/session-cutoff';
 
 /**
  * Social login / external IdP federation endpoints.
@@ -122,6 +123,7 @@ export class FederationController {
       session.regenerate((err) => {
         if (err) return reject(err);
         session.userId = userId;
+        stampSession(session);
         // RFC 8176 has no dedicated "federated" value; reflect that the
         // assertion came from an external IdP.
         session.amr = ['federated'];

@@ -15,6 +15,7 @@ import { AdminClientsService } from './admin-clients.service';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { AccountStateService } from '../account/account-state.service';
 
 @Injectable()
 export class AdminService {
@@ -27,6 +28,7 @@ export class AdminService {
     @Optional() private readonly audit?: OAuthAuditService,
     @Optional() private readonly backchannelLogout?: BackchannelLogoutService,
     @Optional() private readonly ssf?: SsfEmitterService,
+    @Optional() private readonly accountState?: AccountStateService,
   ) {}
 
   // ==================== Users ====================
@@ -212,6 +214,11 @@ export class AdminService {
       where: { id: userId },
       data: { lockoutUntil, failedLoginCount: 0 },
     });
+    // A lock set here is an administrative one: until it lapses the account
+    // is refused on every sign-in method, not only the password
+    // (account-state.ts). Its browser sessions, sign-in links and agents
+    // end now, with the refresh tokens above.
+    await this.accountState?.endAccess(userId);
 
     // 3) Best-effort back-channel logout fan-out. Bounded by the
     //    service's per-RP timeout so a slow RP can't tail-latency

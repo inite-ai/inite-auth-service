@@ -2,44 +2,30 @@ import { readPendingEmailChange } from '../pending-email-change';
 import { generateBackupCodes, countBackupCodes } from '../backup-codes';
 
 describe('readPendingEmailChange', () => {
-  const future = () => new Date(Date.now() + 60_000).toISOString();
-  const past = () => new Date(Date.now() - 60_000).toISOString();
+  const future = () => new Date(Date.now() + 60_000);
+  const past = () => new Date(Date.now() - 60_000);
 
-  it('projects a live pending change', () => {
-    const result = readPendingEmailChange({
-      pendingEmailChange: { newEmail: 'new@example.com', token: 'secret', expires: future() },
-    });
-
-    expect(result).toEqual({
-      newEmail: 'new@example.com',
-      expiresAt: expect.any(String),
-    });
+  it('projects a live pending change from its columns', () => {
+    const result = readPendingEmailChange({ pendingEmail: 'new@example.com', pendingEmailExpires: future() });
+    expect(result).toEqual({ newEmail: 'new@example.com', expiresAt: expect.any(String) });
   });
 
-  it('never projects the redemption token', () => {
-    const result = readPendingEmailChange({
-      pendingEmailChange: { newEmail: 'new@example.com', token: 'secret', expires: future() },
-    });
-
-    expect(JSON.stringify(result)).not.toContain('secret');
+  it('never projects the token hash', () => {
+    const row = { pendingEmail: 'new@example.com', pendingEmailExpires: future(), pendingEmailTokenHash: 'hash' };
+    expect(JSON.stringify(readPendingEmailChange(row))).not.toContain('hash');
   });
 
   it('treats a lapsed change as absent', () => {
-    expect(
-      readPendingEmailChange({
-        pendingEmailChange: { newEmail: 'new@example.com', token: 't', expires: past() },
-      }),
-    ).toBeNull();
+    expect(readPendingEmailChange({ pendingEmail: 'new@example.com', pendingEmailExpires: past() })).toBeNull();
   });
 
   it.each([
-    ['null metadata', null],
-    ['metadata without the key', { somethingElse: 1 }],
-    ['a non-object entry', { pendingEmailChange: 'nope' }],
-    ['a missing newEmail', { pendingEmailChange: { expires: new Date().toISOString() } }],
-    ['an unparseable expiry', { pendingEmailChange: { newEmail: 'a@b.c', expires: 'soon' } }],
-  ])('returns null for %s', (_label, metadata) => {
-    expect(readPendingEmailChange(metadata)).toBeNull();
+    ['no row', null],
+    ['no pending address', { pendingEmail: null, pendingEmailExpires: future() }],
+    ['no expiry', { pendingEmail: 'a@b.c', pendingEmailExpires: null }],
+    ['an unparseable expiry', { pendingEmail: 'a@b.c', pendingEmailExpires: new Date('soon') }],
+  ])('returns null for %s', (_label, row) => {
+    expect(readPendingEmailChange(row)).toBeNull();
   });
 });
 

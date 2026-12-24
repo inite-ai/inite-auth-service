@@ -84,6 +84,18 @@ describe('no account is created on a disposable e-mail domain', () => {
       set: jest.fn(async (k: string, v: string) => void store.set(k, v)),
       get: jest.fn(async (k: string) => store.get(k) ?? null),
       del: jest.fn(async (k: string) => void store.delete(k)),
+      getDel: async (k: string) => {
+        const v = store.get(k) ?? null;
+        store.delete(k);
+        return v;
+      },
+      incrWithTtl: (() => {
+        const n = new Map<string, number>();
+        return async (k: string) => {
+          n.set(k, (n.get(k) ?? 0) + 1);
+          return n.get(k) as number;
+        };
+      })(),
       setIfAbsent: jest.fn(async (k: string, v: string) => {
         if (store.has(k)) return false;
         store.set(k, v);
@@ -234,6 +246,18 @@ describe('every e-mail door counts a new account against the network', () => {
         set: async (k: string, v: string) => void store.set(k, v),
         get: async (k: string) => store.get(k) ?? null,
         del: async (k: string) => void store.delete(k),
+        getDel: async (k: string) => {
+          const v = store.get(k) ?? null;
+          store.delete(k);
+          return v;
+        },
+        incrWithTtl: (() => {
+          const n = new Map<string, number>();
+          return async (k: string) => {
+            n.set(k, (n.get(k) ?? 0) + 1);
+            return n.get(k) as number;
+          };
+        })(),
         setIfAbsent: async (k: string, v: string) => !store.has(k) && !!store.set(k, v),
       };
       let code = '';

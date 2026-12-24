@@ -3,6 +3,9 @@ import 'express-session';
 declare module 'express-session' {
   interface SessionData {
     userId?: string;
+    /// When `userId` was bound (epoch ms). A session older than the
+    /// account's cutoff is destroyed (session-cutoff.ts).
+    authAt?: number;
     /// AMR (RFC 8176) values captured at login so id_tokens minted
     /// from this session advertise the authentication strength back
     /// to the RP. Examples: ['pwd'], ['pwd','otp'], ['fido'],

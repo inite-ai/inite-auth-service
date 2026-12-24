@@ -20,8 +20,8 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
-import { refuseDemoPersona, refuseDemoSession } from '../auth/demo-boundary';
-import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { refuseDemoSession } from '../auth/demo-boundary';
+import { refuseCodeFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 
 export interface ExchangeAuthorizationCodeInput {
@@ -102,10 +102,9 @@ export class OAuthService {
    */
   async createAuthorizationCode(input: CreateAuthorizationCodeInput): Promise<string> {
     // The single valve again: no code-issuing path (authorize, create-code,
-    // Telegram) hands a demo persona a code to redeem (demo-boundary.ts).
-    await refuseDemoPersona(this.prisma, input.userId);
-    // And again: a password account with an unverified address (verified-email.ts).
-    await refuseUnverifiedEmail(this.prisma, this.settings, input.userId);
+    // Telegram) hands a code to a demo persona, a disabled account or a
+    // password account with an unverified address (grant-valves.ts).
+    await refuseCodeFor(this.prisma, this.settings, input.userId);
     const code = crypto.randomBytes(32).toString('base64url');
 
     const expiresAt = new Date();

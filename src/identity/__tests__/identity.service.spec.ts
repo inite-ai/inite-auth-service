@@ -7,6 +7,7 @@ import { DidService } from '../did.service';
 import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcryptjs';
+import { AccountStateService } from '../../account/account-state.service';
 
 describe('IdentityService', () => {
   let accountService: IdentityAccountService;
@@ -60,6 +61,7 @@ describe('IdentityService', () => {
         IdentityAccountService,
         IdentityEmailService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: AccountStateService, useValue: { endSessions: jest.fn() } },
         { provide: DidService, useValue: { generateDid: jest.fn().mockResolvedValue({ did: 'did:key:test', publicKey: 'pk', privateKey: 'sk' }) } },
         {
           provide: EmailService,
@@ -117,27 +119,6 @@ describe('IdentityService', () => {
       const hash = await bcrypt.hash('oldpass', 10);
       mockPrisma.user.findUnique.mockResolvedValue({ id: '1', passwordHash: hash });
       await expect(accountService.changePassword('1', 'wrongold', 'NewPass1')).rejects.toThrow('incorrect');
-    });
-  });
-
-  describe('updateMetadata', () => {
-    it('should strip isAdmin and roles from metadata update', async () => {
-      const user = { id: '1', metadata: { existing: true }, wallets: [], passkeys: [] };
-      mockPrisma.user.findUnique.mockResolvedValue(user);
-      mockPrisma.user.update.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
-        Promise.resolve({ ...user, metadata: data.metadata }),
-      );
-
-      const result = await accountService.updateMetadata('1', {
-        isAdmin: true,
-        roles: ['admin'],
-        customField: 'value',
-      });
-
-      expect((result.metadata as Record<string, unknown>).isAdmin).toBeUndefined();
-      expect((result.metadata as Record<string, unknown>).roles).toBeUndefined();
-      expect((result.metadata as Record<string, unknown>).customField).toBe('value');
-      expect((result.metadata as Record<string, unknown>).existing).toBe(true);
     });
   });
 

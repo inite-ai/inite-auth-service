@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { IdentityService } from './identity.service';
 import { FieldCrypto } from '../common/field-crypto';
 import { generateBackupCodes, countBackupCodes } from './backup-codes';
+import { setAccountMetadataKey } from './user-metadata';
 import * as bcrypt from 'bcryptjs';
 import * as speakeasy from 'speakeasy';
 import * as QRCode from 'qrcode';
@@ -83,15 +83,7 @@ export class IdentityMfaService {
     }
 
     const backupCodes = generateBackupCodes();
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        metadata: {
-          ...(user.metadata as Record<string, unknown>),
-          backupCodes: backupCodes.map((c) => bcrypt.hashSync(c, 10)),
-        } as Prisma.InputJsonValue,
-      },
-    });
+    await this.storeBackupCodes(userId, backupCodes.map((c) => bcrypt.hashSync(c, 10)));
 
     return { backupCodes };
   }
@@ -158,14 +150,9 @@ export class IdentityMfaService {
 
     await this.prisma.user.update({
       where: { id: userId },
-      data: {
-        twoFactorEnabled: true,
-        metadata: {
-          ...(user.metadata as Record<string, unknown>),
-          backupCodes: backupCodes.map(c => bcrypt.hashSync(c, 10)),
-        } as Prisma.InputJsonValue,
-      },
+      data: { twoFactorEnabled: true },
     });
+    await this.storeBackupCodes(userId, backupCodes.map((c) => bcrypt.hashSync(c, 10)));
 
     return { success: true, backupCodes };
   }
@@ -208,15 +195,11 @@ export class IdentityMfaService {
     // Drop the recovery codes with the factor. Leaving the hashes behind
     // meant a later re-enable silently inherited the old set, and the codes
     // outlived the secret they were meant to back up.
-    const meta = (user.metadata as Record<string, unknown> | null) ?? {};
     await this.prisma.user.update({
       where: { id: userId },
-      data: {
-        twoFactorEnabled: false,
-        twoFactorSecret: null,
-        metadata: { ...meta, backupCodes: [] } as Prisma.InputJsonValue,
-      },
+      data: { twoFactorEnabled: false, twoFactorSecret: null },
     });
+    await this.storeBackupCodes(userId, []);
 
     return { success: true };
   }
@@ -253,20 +236,20 @@ export class IdentityMfaService {
       const hashed = backupCodes[i];
       if (hashed && bcrypt.compareSync(code.toUpperCase(), hashed)) {
         backupCodes.splice(i, 1);
-        await this.prisma.user.update({
-          where: { id: userId },
-          data: {
-            metadata: {
-              ...(meta ?? {}),
-              backupCodes,
-            } as Prisma.InputJsonValue,
-          },
-        });
+        await this.storeBackupCodes(userId, backupCodes);
         return { verified: true };
       }
     }
 
     throw new BadRequestException('Invalid verification code');
+  }
+
+  /**
+   * Sets the one metadata key this service owns. Never the whole object: the
+   * blob also carries the account's platform privilege (user-metadata.ts).
+   */
+  private async storeBackupCodes(userId: string, hashes: string[]): Promise<void> {
+    await setAccountMetadataKey(this.prisma, userId, { key: 'backupCodes', value: hashes });
   }
 
   /**

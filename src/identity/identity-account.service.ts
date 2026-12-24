@@ -3,7 +3,6 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
-import { omit } from '../common/sanitize';
 import * as bcrypt from 'bcryptjs';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
@@ -108,34 +107,6 @@ export class IdentityAccountService {
       .catch(() => {
         /* logged inside EmailService */
       });
-  }
-
-  /**
-   * Update user metadata
-   */
-  async updateMetadata(userId: string, metadata: Record<string, unknown>): Promise<User> {
-    const user = await this.identityService.getIdentityById(userId);
-    // Never let a client escalate privilege by writing isAdmin/roles into
-    // its own metadata — those are managed by the admin path only.
-    // isSuperadmin and companyId decide the admin scope (admin-scope.ts) and
-    // the platform_role claim; isDemo/persona mark a demo account.
-    const safeMetadata = omit(metadata, [
-      'isAdmin',
-      'isSuperadmin',
-      'roles',
-      'companyId',
-      'isDemo',
-      'persona',
-    ]);
-    return await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        metadata: {
-          ...(user.metadata as Record<string, unknown>),
-          ...safeMetadata,
-        } as Prisma.InputJsonValue,
-      },
-    });
   }
 
   /**

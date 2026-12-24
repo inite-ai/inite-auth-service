@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import * as signature from 'cookie-signature';
+import { stampSession } from './session-cutoff';
 
 /**
  * Regenerate the session, bind the user + amr, and set the signed `inite.sid`
@@ -18,6 +19,7 @@ export async function establishSession(
     session.regenerate((err: unknown) => {
       if (err) return reject(err);
       session.userId = bind.userId;
+      stampSession(session);
       session.amr = bind.amr;
       // A passkey ceremony just completed for this account (session-authn.ts).
       if (bind.passkeyAt) {

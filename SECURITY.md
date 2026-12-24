@@ -19,7 +19,7 @@ properties we know we have NOT yet bought.
 | Per-route throttling | ✓ |
 | Per-client throttling on `/oauth/token` | ✓ (token-throttler.guard) |
 | Per-network limits on registration and password sign-in | ✓ (IPv4 /24, IPv6 /64; below) |
-| Disposable e-mail domains refused at sign-up | ✓ (below) |
+| Disposable e-mail domains refused at sign-up, on e-mail change and as a proven contact | ✓ (below) |
 | Admin-level scopes issued per person, not per client | ✓ (below) |
 | `client.active` enforced at validate-time | ✓ |
 | Audience binding via `allowedAudiences` per client | ✓ |
@@ -68,6 +68,22 @@ of it is an env var.
   exempts them (exceptions win). Password registration answers a generic
   400; the code and link endpoints send nothing and keep their generic
   answer. Accounts that already exist keep signing in.
+  The same rule, read through one helper (`isRefusedEmailDomain`), holds
+  past sign-up:
+  - an account that exists does not take such an address. An e-mail change
+    (`POST /auth/identity/email/change`, the only way an account with no
+    address, such as a wallet or Telegram one, gets one) answers the same
+    generic 400 before anything is stored or mailed, and the link of a
+    change requested earlier does not complete it;
+  - a sign-in provider's verified address on such a domain creates no
+    account;
+  - such an address, verified or not, is not a proven contact: the account
+    gets no personal workspace, and so no product scopes for want of an
+    organisation (`PERSONAL_WORKSPACE_REQUIRES_VERIFIED_EMAIL`). This is
+    read at each sign-in and refresh, so it also covers accounts created
+    before a domain was listed, and an allow-list entry restores them.
+  Accounts an operator or a tenant's identity provider vouches for (admin,
+  SCIM, SAML) are not subject to it.
 - **Per-network limits.** On top of the per-address and per-account limits,
   one network (IPv4 /24, IPv6 /64) may create `SIGNUP_SUBNET_LIMIT` accounts
   per `SIGNUP_SUBNET_WINDOW` (default 10 per 1h, counted when the account is

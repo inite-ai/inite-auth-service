@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
-import { domainList, isDisposableEmail } from './disposable-email';
+import { isRefusedEmailDomain } from './disposable-email';
 import { SubnetRateLimiter } from './subnet-rate-limiter.service';
 import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
@@ -35,15 +35,18 @@ export class SignupPolicyService {
     private readonly subnets: SubnetRateLimiter,
   ) {}
 
-  /** A disposable-mail address: no new account is created for it. */
+  /**
+   * A disposable-mail address: no new account is created for it, and none
+   * that exists takes it as its address.
+   */
   isRefusedEmail(email: string): boolean {
-    return isDisposableEmail(email, {
-      blocked: domainList(this.settings.value('SIGNUP_BLOCKED_EMAIL_DOMAINS')),
-      allowed: domainList(this.settings.value('SIGNUP_ALLOWED_EMAIL_DOMAINS')),
-    });
+    return isRefusedEmailDomain(this.settings, email);
   }
 
-  /** Throws the generic refusal when no account may be created for the address. */
+  /**
+   * Throws the generic refusal when no account may be created for the
+   * address, or take it as its own (an e-mail change, a provider's word).
+   */
   assertEmailAllowed(email: string): void {
     if (this.isRefusedEmail(email)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
   }

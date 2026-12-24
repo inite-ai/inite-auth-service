@@ -9,6 +9,7 @@ import {
   requestsProvisioningVertical,
 } from './personal-workspace';
 import { asksForOrganisation } from './scope-entitlement';
+import { isRefusedEmailDomain } from '../common/signup/disposable-email';
 
 /**
  * Give a user with no organisation one, on first contact with a vertical
@@ -43,14 +44,20 @@ export class PersonalWorkspaceService {
     private readonly settings: SettingsService,
   ) {}
 
-  /** True when the account has an e-mail address it has verified. Fails closed. */
+  /**
+   * True when the account has an e-mail address it has verified, and the
+   * address is not a disposable-mail one (the sign-up rule and its two
+   * lists, read now: an account that got such an address before the rule
+   * does not qualify, and an allow-list entry restores it). Fails closed.
+   */
   private async hasProvenContact(userId: string): Promise<boolean> {
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { email: true, emailVerified: true },
       });
-      return Boolean(user?.email) && user?.emailVerified === true;
+      if (!user?.email || user.emailVerified !== true) return false;
+      return !isRefusedEmailDomain(this.settings, user.email);
     } catch (err) {
       this.logger.warn(
         `personal workspace: contact check failed for user ${userId}: ${(err as Error).message}`,

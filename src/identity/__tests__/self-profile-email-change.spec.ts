@@ -3,6 +3,7 @@ import { IdentityController } from '../identity.controller';
 import { IdentityEmailService } from '../identity-email.service';
 import { IdentityMfaService } from '../identity-mfa.service';
 import { selfMetadata } from '../self-profile';
+import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
 
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
@@ -81,8 +82,11 @@ describe('GET /auth/identity/me returns an allow-list', () => {
 });
 
 describe('an e-mail change completes only with the token from the mail', () => {
-  function build() {
-    const state: Record<string, unknown> = { id: 'u', email: 'old@example.com', passwordHash: null };
+  function build(
+    settings: Record<string, string | undefined> = {},
+    account: { email: string | null } = { email: 'old@example.com' },
+  ) {
+    const state: Record<string, unknown> = { id: 'u', email: account.email, passwordHash: null };
     const mails: Array<{ to: string; kind: string; link?: string }> = [];
     const prisma = {
       user: {
@@ -110,14 +114,19 @@ describe('an e-mail change completes only with the token from the mail', () => {
       sendEmailChangeNotice: jest.fn(async (to: string, _n: string, stage: string) => !!mails.push({ to, kind: stage })),
     };
     const accountState = { endSessions: jest.fn(async () => ({ refreshTokensRevoked: 0 })) };
+    // The settings map is read at each call, so a test can change a list
+    // between the request and the completion.
+    const env = { ...settings };
+    const policy = fakeSignupPolicy(env);
     const service = new IdentityEmailService(
       prisma as never,
       email as never,
       { get: () => 'https://auth.example' } as never,
       {} as never,
       accountState as never,
+      policy,
     );
-    return { service, state, mails, prisma, accountState };
+    return { service, state, mails, prisma, accountState, env };
   }
   const mailedToken = (mails: Array<{ link?: string }>) =>
     new URL(mails.find((m) => m.link)?.link as string).searchParams.get('token') as string;
@@ -156,6 +165,53 @@ describe('an e-mail change completes only with the token from the mail', () => {
     expect(mails.filter((m) => m.to === 'old@example.com').map((m) => m.kind)).toEqual(['requested', 'completed']);
   });
 
+  describe('a disposable-mail address is not attached to an account that exists', () => {
+    const REFUSED = 'Registration is not available for this email address';
+
+    it.each([
+      ['an account with an address', { email: 'old@example.com' }],
+      ['an account with none (wallet, Telegram)', { email: null }],
+    ])('refuses the request of %s before anything is written or mailed', async (_name, account) => {
+      const { service, state, mails, prisma } = build({}, account);
+      await expect(service.requestEmailChange('u', 'me@mailinator.com', '')).rejects.toMatchObject({
+        status: 400,
+        message: REFUSED,
+      });
+      await expect(service.requestEmailChange('u', 'me@Sub.Mailinator.com', '')).rejects.toThrow(REFUSED);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(mails).toEqual([]);
+      expect(state.pendingEmail).toBeUndefined();
+    });
+
+    it('refuses a domain the operator added', async () => {
+      const { service, mails } = build({ SIGNUP_BLOCKED_EMAIL_DOMAINS: 'throwaway.test' });
+      await expect(service.requestEmailChange('u', 'me@throwaway.test', '')).rejects.toThrow(REFUSED);
+      expect(mails).toEqual([]);
+    });
+
+    it('an allow-list entry wins', async () => {
+      const { service, state, mails } = build({ SIGNUP_ALLOWED_EMAIL_DOMAINS: 'mailinator.com' });
+      await service.requestEmailChange('u', 'me@mailinator.com', '');
+      await expect(service.verifyEmail(mailedToken(mails))).resolves.toMatchObject({ success: true });
+      expect(state).toMatchObject({ email: 'me@mailinator.com', emailVerified: true });
+    });
+
+    it('a change pending from before the rule does not complete', async () => {
+      const { service, state, mails, prisma, accountState, env } = build({
+        SIGNUP_ALLOWED_EMAIL_DOMAINS: 'mailinator.com',
+      });
+      await service.requestEmailChange('u', 'me@mailinator.com', '');
+      const token = mailedToken(mails);
+      delete env.SIGNUP_ALLOWED_EMAIL_DOMAINS;
+
+      await expect(service.verifyEmail(token)).rejects.toMatchObject({ status: 400, message: REFUSED });
+      expect(state.email).toBe('old@example.com');
+      expect(state.emailVerified).toBeUndefined();
+      expect(prisma.user.updateMany).not.toHaveBeenCalled();
+      expect(accountState.endSessions).not.toHaveBeenCalled();
+    });
+  });
+
   it('a verification link is stored as a hash too', async () => {
     const state: Record<string, unknown> = { id: 'u', email: 'a@example.com', emailVerified: false };
     let link = '';
@@ -174,6 +230,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       { get: () => 'https://auth.example' } as never,
       { getIdentityById: async () => state } as never,
       {} as never,
+      fakeSignupPolicy(),
     );
     await service.resendEmailVerification('u');
     const token = new URL(link).searchParams.get('token') as string;

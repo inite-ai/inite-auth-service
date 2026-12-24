@@ -4,10 +4,12 @@ import { RedisService } from '../redis.service';
 import { SettingsService } from '../settings/settings.service';
 import { settingDef } from '../settings/settings.registry';
 import { addressHash, recipientDomain } from './mail-address';
+import { MailSuppressionService } from './mail-suppression.service';
 
 /** Every place a mail can be asked for. */
 export type MailDoor =
   | 'register'
+  | 'register-existing'
   | 'resend-verification'
   | 'magic-link'
   | 'email-code'
@@ -31,6 +33,7 @@ export interface MailAdmission {
 /** Stable names of the log lines; alerts are built on them. */
 export const MAIL_BUDGET_EXHAUSTED_EVENT = 'mail.unproven.budget_exhausted';
 export const MAIL_RECIPIENT_LIMITED_EVENT = 'mail.unproven.recipient_limited';
+export const MAIL_SUPPRESSED_EVENT = 'mail.unproven.suppressed';
 
 const HOUR = 3600;
 const DAY = 86400;
@@ -73,10 +76,12 @@ interface Limits {
 export class MailBudgetService {
   private readonly logger = new Logger(MailBudgetService.name);
 
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly settings: SettingsService,
+    private readonly suppressions: MailSuppressionService,
   ) {}
 
   /**
@@ -85,11 +90,23 @@ export class MailBudgetService {
    * first matters because making a new link or code retires the one already
    * in the mailbox.
    */
-  async admit(request: { to: string; door: MailDoor }): Promise<MailAdmission | null> {
+  async admit(request: { to: string; door: MailDoor; limitProven?: boolean }): Promise<MailAdmission | null> {
     const to = request.to.trim();
-    if (await this.isProven(to)) return { to, door: request.door, proven: true };
+    const door = request.door;
     try {
-      return (await this.spend(to, request.door)) ? { to, door: request.door, proven: false } : null;
+      if (await this.isProven(to)) {
+        // `limitProven`: a mail somebody else can cause to a person with an
+        // account (the "you already have an account" note). The mailbox's
+        // own wait and daily number hold for it; the ceilings do not.
+        const held = request.limitProven ? await this.mailboxLimit(this.limits(), addressHash(to)) : null;
+        if (held) return this.refuse(MAIL_RECIPIENT_LIMITED_EVENT, { door, domain: recipientDomain(to), limit: held });
+        return { to, door, proven: true };
+      }
+      // The person at this mailbox said the mail was not theirs.
+      if (await this.suppressions.isSuppressed(to)) {
+        return this.refuse(MAIL_SUPPRESSED_EVENT, { door, domain: recipientDomain(to), limit: 'suppressed' });
+      }
+      return (await this.spend(to, door)) ? { to, door, proven: false } : null;
     } catch (error: unknown) {
       // Without the counters nothing bounds this mail: it is not sent.
       this.logger.error(
@@ -116,10 +133,10 @@ export class MailBudgetService {
     // Read first: a request that a ceiling refuses must not use up the
     // recipient's own allowance, nor push a counter further past its limit.
     const exhausted = await this.exhaustedCeiling(limits, domain);
-    if (exhausted) return this.refuse(MAIL_BUDGET_EXHAUSTED_EVENT, { door, domain, limit: exhausted });
+    if (exhausted) return !!this.refuse(MAIL_BUDGET_EXHAUSTED_EVENT, { door, domain, limit: exhausted });
 
     const held = await this.mailboxLimit(limits, hash);
-    if (held) return this.refuse(MAIL_RECIPIENT_LIMITED_EVENT, { door, domain, limit: held });
+    if (held) return !!this.refuse(MAIL_RECIPIENT_LIMITED_EVENT, { door, domain, limit: held });
 
     // Counted for real. Requests that arrive together can each have read a
     // counter below its limit; the count that comes back settles it.
@@ -129,7 +146,7 @@ export class MailBudgetService {
       ((await count(KEY.domain(domain), limits.perDomain, HOUR)) > limits.perDomain && 'domain') ||
       ((await count(KEY.hour, limits.hourly, HOUR)) > limits.hourly && 'hourly') ||
       ((await count(KEY.day, limits.daily, DAY)) > limits.daily && 'daily');
-    if (over) return this.refuse(MAIL_BUDGET_EXHAUSTED_EVENT, { door, domain, limit: over });
+    if (over) return !!this.refuse(MAIL_BUDGET_EXHAUSTED_EVENT, { door, domain, limit: over });
     return true;
   }
 
@@ -155,9 +172,9 @@ export class MailBudgetService {
     return null;
   }
 
-  private refuse(event: string, fields: { door: MailDoor; domain: string; limit: string }): false {
+  private refuse(event: string, fields: { door: MailDoor; domain: string; limit: string }): null {
     this.logger.warn(`${event} ${JSON.stringify(fields)}`);
-    return false;
+    return null;
   }
 
   private limits(): Limits {

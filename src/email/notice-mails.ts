@@ -13,6 +13,17 @@ export interface Mail {
 const BUTTON =
   'display: inline-block; padding: 12px 24px; background: linear-gradient(135deg, #8b5cf6, #ec4899); color: white; text-decoration: none; border-radius: 8px;';
 
+/**
+ * The way out for somebody who did not ask for the mail. A link to a page
+ * with one button; nothing happens until the button is pressed.
+ */
+export function notMeBlock(notMeUrl: string | undefined): string {
+  if (!notMeUrl) return '';
+  const href = escapeHtml(notMeUrl);
+  return `
+        <p style="font-size:13px;color:#64748b">Not you? <a href="${href}">This wasn't me</a>: we remove what was started with this address and do not write to it again.</p>`;
+}
+
 const hi = (name: string | null): string => `<p>Hi${name ? ` ${escapeHtml(name)}` : ''},</p>`;
 
 export function passkeyChangedMail(name: string | null, change: 'added' | 'removed', frontend: string): Mail {
@@ -136,7 +147,7 @@ export function emailChangeNoticeMail(newEmail: string, stage: 'requested' | 'co
   };
 }
 
-export function verificationMail(link: string): Mail {
+export function verificationMail(link: string, notMeUrl?: string): Mail {
   const href = escapeHtml(link);
   return {
     subject: '[INITE] Verify your email',
@@ -146,13 +157,31 @@ export function verificationMail(link: string): Mail {
         <p><a href="${href}" style="${BUTTON}">Verify Email</a></p>
         <p>Or copy this link: <a href="${href}">${href}</a></p>
         <p>This link will expire in 24 hours.</p>
-        <p>If you didn't request this, you can safely ignore this email.</p>
+        <p>If you didn't request this, you can safely ignore this email: without the link the address is not confirmed.</p>${notMeBlock(notMeUrl)}
+      `,
+  };
+}
+
+/**
+ * To a person who has an account, when somebody (most often they) tried to
+ * sign up with their address again. The sign-up page answers the same for a
+ * new and a taken address, so this mail is how the owner learns which it was.
+ */
+export function alreadyRegisteredMail(frontend: string): Mail {
+  const base = escapeHtml(frontend);
+  return {
+    subject: '[INITE] You already have an account',
+    html: `
+        <h1>You Already Have an Account</h1>
+        <p>Somebody tried to create an INITE account with this address. It already has one, so nothing was created and nothing changed.</p>
+        <p>If that was you: <a href="${base}/login">sign in</a>, or <a href="${base}/reset-password">reset your password</a> if you forgot it.</p>
+        <p>If it wasn't you, no action is needed.</p>
       `,
   };
 }
 
 /** Says neither who asked nor the account's current address: the recipient is not proven to be that person. */
-export function emailChangeVerificationMail(link: string): Mail {
+export function emailChangeVerificationMail(link: string, notMeUrl?: string): Mail {
   const href = escapeHtml(link);
   return {
     subject: '[INITE] Confirm your new email',
@@ -163,20 +192,20 @@ export function emailChangeVerificationMail(link: string): Mail {
         <p><a href="${href}" style="${BUTTON}">Confirm Email Change</a></p>
         <p>Or copy this link: <a href="${href}">${href}</a></p>
         <p>This link will expire in 24 hours.</p>
-        <p>If you didn't request this change, you can safely ignore this email: nothing changes without the link.</p>
+        <p>If you didn't request this change, you can safely ignore this email: nothing changes without the link.</p>${notMeBlock(notMeUrl)}
       `,
   };
 }
 
-export function otpMail(code: string, ttlMinutes: number, name: string | null): Mail {
+export function otpMail(code: string, ttlMinutes: number, to: { name: string | null; notMeUrl?: string }): Mail {
   return {
     subject: `[INITE] Your verification code: ${code}`,
     html: `
       <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f172a">
-        <p style="font-size:14px;color:#334155">${name ? `Hi ${escapeHtml(name)},` : 'Hi,'}</p>
+        <p style="font-size:14px;color:#334155">${to.name ? `Hi ${escapeHtml(to.name)},` : 'Hi,'}</p>
         <p style="font-size:14px;color:#334155">Use this code to continue signing in to INITE:</p>
         <div style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;margin:16px 0;background:#f1f5f9;border-radius:8px">${escapeHtml(code)}</div>
-        <p style="font-size:13px;color:#64748b">This code expires in ${Number(ttlMinutes)} minutes. If you didn't request it, you can safely ignore this email — someone may have mistyped their address.</p>
+        <p style="font-size:13px;color:#64748b">This code expires in ${Number(ttlMinutes)} minutes. If you didn't request it, you can safely ignore this email — someone may have mistyped their address.</p>${notMeBlock(to.notMeUrl)}
       </div>`,
   };
 }

@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { AccountStateService } from './account-state.service';
+import { UnverifiedAccountsService } from './unverified-accounts.service';
 
 /**
  * Global so the sign-in, identity and admin modules end an account's access
@@ -7,7 +8,7 @@ import { AccountStateService } from './account-state.service';
  */
 @Global()
 @Module({
-  providers: [AccountStateService],
-  exports: [AccountStateService],
+  providers: [AccountStateService, UnverifiedAccountsService],
+  exports: [AccountStateService, UnverifiedAccountsService],
 })
 export class AccountModule {}

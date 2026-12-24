@@ -2,6 +2,7 @@ import { esReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { esAccount } from './account/es'
 import { esWallet } from './wallet/es'
+import { esMail } from './mail/es'
 
 /**
  * Spanish (neutral Latin American) translation. Keys missing from this
@@ -239,4 +240,5 @@ export const es: Partial<Dict> = {
   ...esAccount,
   ...esWallet,
   ...esReauth,
+  ...esMail,
 }

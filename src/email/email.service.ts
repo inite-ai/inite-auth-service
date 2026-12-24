@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { EMAIL_TEMPLATES, type EmailApp } from './email.config';
 import { EmailTransport } from './email-transport.service';
 import { MailBudgetService, type MailAdmission } from '../common/mail-budget/mail-budget.service';
+import { NotMeLinkService } from '../common/mail-budget/not-me-link.service';
 import { displayName } from './mail-text';
 import * as mails from './notice-mails';
 
@@ -26,10 +27,12 @@ interface Recipient {
  */
 @Injectable()
 export class EmailService {
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly configService: ConfigService,
     private readonly transport: EmailTransport,
     private readonly budget: MailBudgetService,
+    private readonly notMe: NotMeLinkService,
   ) {}
 
   /** SMTP reachability probe (used by the health check). */
@@ -52,6 +55,16 @@ export class EmailService {
   /** The name a mail under this admission may print, or undefined. */
   private nameFor(admission: MailAdmission, name: string | null | undefined): string | undefined {
     return admission.proven ? (displayName(name) ?? undefined) : undefined;
+  }
+
+  /**
+   * The "this wasn't me" link of a mail to an address nobody has proven. A
+   * person with a verified account gets none: their way to stop mail is
+   * their account.
+   */
+  private async notMeUrl(admission: MailAdmission): Promise<string | undefined> {
+    if (admission.proven) return undefined;
+    return `${this.frontend()}/not-me?token=${await this.notMe.issue(admission.to)}`;
   }
 
   /**
@@ -78,6 +91,7 @@ export class EmailService {
       user: { email: admission.to, name: this.nameFor(admission, name) },
       magicLink,
       app: this.app(),
+      notMeUrl: await this.notMeUrl(admission),
     });
     return await this.transport.sendTemplatedEmail({
       templateName: 'magic-link-layout',
@@ -97,7 +111,10 @@ export class EmailService {
     code: string,
     opts: { ttlMinutes: number; name?: string } = { ttlMinutes: 10 },
   ): Promise<boolean> {
-    const mail = mails.otpMail(code, opts.ttlMinutes, this.nameFor(admission, opts.name) ?? null);
+    const mail = mails.otpMail(code, opts.ttlMinutes, {
+      name: this.nameFor(admission, opts.name) ?? null,
+      notMeUrl: await this.notMeUrl(admission),
+    });
     return await this.transport.sendEmail({ to: admission.to, ...mail });
   }
 
@@ -116,15 +133,28 @@ export class EmailService {
   }
 
   async sendEmailVerification(admission: MailAdmission, verificationLink: string): Promise<boolean> {
-    return await this.transport.sendEmail({ to: admission.to, ...mails.verificationMail(verificationLink) });
+    return await this.transport.sendEmail({
+      to: admission.to,
+      ...mails.verificationMail(verificationLink, await this.notMeUrl(admission)),
+    });
   }
 
   /** To the new address of a requested change, which nobody has proven yet. */
   async sendEmailChangeVerification(admission: MailAdmission, verificationLink: string): Promise<boolean> {
     return await this.transport.sendEmail({
       to: admission.to,
-      ...mails.emailChangeVerificationMail(verificationLink),
+      ...mails.emailChangeVerificationMail(verificationLink, await this.notMeUrl(admission)),
     });
+  }
+
+  /**
+   * To a verified owner whose address was typed at sign-up again. Somebody
+   * else can cause it, so the mailbox's own wait and daily number hold.
+   */
+  async sendAlreadyRegistered(email: string): Promise<boolean> {
+    const admission = await this.budget.admit({ to: email, door: 'register-existing', limitProven: true });
+    if (!admission?.proven) return false;
+    return await this.transport.sendEmail({ to: admission.to, ...mails.alreadyRegisteredMail(this.frontend()) });
   }
 
   /**

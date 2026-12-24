@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { MailPreferenceController } from './mail-preference.controller';
+import { MailPreferenceService } from './mail-preference.service';
 import { PasskeyController } from './passkey.controller';
 import { PasskeyStepUpController } from './passkey-step-up.controller';
 import { AuthAccountController } from './auth-account.controller';
@@ -25,6 +27,7 @@ import { PasskeyNoticeService } from './passkey-notice.service';
   ],
   providers: [
     AuthService,
+    MailPreferenceService,
     PasskeyService,
     PasskeyNoticeService,
     MagicLinkService,
@@ -35,7 +38,7 @@ import { PasskeyNoticeService } from './passkey-notice.service';
     IpFloodGuard,
     LoginSubnetGuard,
   ],
-  controllers: [AuthController, PasskeyController, PasskeyStepUpController, AuthAccountController],
+  controllers: [AuthController, MailPreferenceController, PasskeyController, PasskeyStepUpController, AuthAccountController],
   exports: [AuthService, JwtAuthGuard],
 })
 export class AuthModule {}

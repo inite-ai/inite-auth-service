@@ -66,7 +66,7 @@ function identityEmail(budget: MailBudgetService, user: Record<string, unknown>)
     email as never,
     { get: () => 'https://login.example' } as never,
     { getIdentityById: async () => user } as never,
-    {} as never,
+    { proveEmail: async () => true } as never,
     fakeSignupPolicy(),
     budget,
     { countChangeRequest: async () => undefined, codeIssued: async () => undefined, wrongCode: async () => undefined } as never,
@@ -84,7 +84,7 @@ describe('a password sign-up sends one mail, and it is not the welcome', () => {
   it('the welcome mail follows the verification', async () => {
     const { service, email } = identityEmail(openMailBudget(true), { ...UNVERIFIED, emailVerificationExpires: null });
     await service.verifyEmail('token');
-    expect(email.sendWelcome).toHaveBeenCalledWith({ email: 'someone@mailbox.example', name: 'N' });
+    expect(email.sendWelcome).toHaveBeenCalledWith({ email: 'someone@mailbox.example', name: undefined });
   });
 
   it('the verification mail is asked for at the `register` door', async () => {

@@ -619,6 +619,16 @@
     "access": "person audience=auth",
     "guards": "person audience=auth"
   },
+  "POST /v1/auth/mail/allow": {
+    "handler": "MailPreferenceController.allow",
+    "access": "public: acts only on the sign-up this browser session started",
+    "guards": "none"
+  },
+  "POST /v1/auth/mail/not-me": {
+    "handler": "MailPreferenceController.notMe",
+    "access": "public: the mailed token is the proof",
+    "guards": "none"
+  },
   "POST /v1/auth/otp/mfa/request": {
     "handler": "OtpController.requestMfa",
     "access": "person audience=auth",

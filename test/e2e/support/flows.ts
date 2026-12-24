@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { db } from './db';
 import { mailUrl, RESOURCE_SERVER } from './env';
 import { Visitor, type Reply } from './http';
 import type { SinkMessage } from './mail-sink';
@@ -43,7 +44,10 @@ export async function register(visitor: Visitor): Promise<Person> {
     json: { email, password, name: 'E2E Person' },
   });
   if (res.status !== 201) throw new Error(`register: ${res.status} ${JSON.stringify(res.body)}`);
-  return { email, password, userId: res.body.user.id as string };
+  // The answer says nothing about the account (it is the same for an
+  // address that was already registered), so the row is read.
+  const row = await db().user.findUniqueOrThrow({ where: { email }, select: { id: true } });
+  return { email, password, userId: row.id };
 }
 
 const VERIFY_LINK = /\/verify-email\?token=([0-9a-f]+)/;

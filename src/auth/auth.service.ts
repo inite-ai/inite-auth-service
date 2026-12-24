@@ -14,6 +14,7 @@ import { HibpService } from './hibp.service';
 import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { signupForExistingAddress, type PasswordSignup } from './password-signup';
 import { MailBudgetService, requireMailBudget } from '../common/mail-budget/mail-budget.service';
 import { logAccountCreated } from '../common/signup/account-created';
 import { isDemoPersonaUser } from './demo-boundary';
@@ -89,38 +90,47 @@ export class AuthService {
   }
 
   /**
-   * Register with email/password (legacy)
+   * Register with email/password (legacy).
+   *
+   * The caller learns nothing about the address from the answer: a new
+   * address, one that has an account and one that is waiting to be verified
+   * all end the same way, after the same work (the password is hashed in
+   * every case, and the sign-up is counted before the address is looked
+   * up). `userId` is the unverified account the verification mail is for;
+   * `own` says this call created it, so this caller chose its password.
    */
-  async registerWithPassword(
-    email: string,
-    password: string,
-    name?: string,
-  ): Promise<{ user: User; accessToken: string }> {
+  async registerWithPassword(email: string, password: string, name?: string): Promise<PasswordSignup> {
     // Before anything is looked up or hashed: a disposable-mail address gets
     // no account, by this door or by the code and link ones.
     this.signupPolicy.assertEmailAllowed(email);
-
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      throw new BadRequestException('User with this email already exists');
-    }
-
-    // Reject passwords known to be in the HIBP breach corpus when
-    // the operator enabled HIBP. No-op when disabled.
+    // Refuses a password in the HIBP breach corpus; a no-op when HIBP is off.
     await this.enforceHibp(password);
-
     await this.signupPolicy.countSignup('password');
-    let user = await this.identityService.createIdentity(email, name);
-    logAccountCreated({ door: 'password', userId: user.id, contactProven: false });
-
     const passwordHash = await bcrypt.hash(password, 10);
-    user = await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
 
-    // No welcome mail here: nobody has shown they read this mailbox yet. The
-    // verification mail is the only one the address gets (the controller
-    // sends it); the welcome follows the proof (IdentityEmailService).
-    const accessToken = this.generateTokenForUser(user);
-    return { user, accessToken };
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) return signupForExistingAddress(existing);
+
+    let user: User;
+    try {
+      user = await this.identityService.createIdentity(email, name);
+    } catch (error: unknown) {
+      // Two sign-ups for one address at once: the second finds it taken.
+      if ((error as { code?: unknown })?.code !== 'P2002') throw error;
+      return { userId: null, own: false, verifiedOwner: false };
+    }
+    logAccountCreated({ door: 'password', userId: user.id, contactProven: false });
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+    // No welcome mail: nobody has shown they read this mailbox yet. The
+    // welcome follows the proof (IdentityEmailService).
+    return { userId: user.id, own: true, verifiedOwner: false };
+  }
+
+  /** Best effort, to the verified owner of an address somebody tried to sign up with again. */
+  async noticeAlreadyRegistered(email: string): Promise<void> {
+    await this.emailService
+      .sendAlreadyRegistered(email)
+      .catch((e: unknown) => this.logger.error('Failed to send already-registered mail', e instanceof Error ? e.message : 'Unknown error'));
   }
 
   /**

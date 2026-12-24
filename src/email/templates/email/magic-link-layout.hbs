@@ -22,5 +22,10 @@
     <tr>
         <td style="font-size:13px;color:#9ca3af;font-style:italic;">{{translations.security}}</td>
     </tr>
+    {{#if notMeUrl}}
+    <tr>
+        <td style="padding-top:12px;font-size:13px;color:#6b7280;">{{translations.notMeLead}} <a href="{{notMeUrl}}" style="color:#4f46e5;">{{translations.notMeLink}}</a>{{translations.notMeTail}}</td>
+    </tr>
+    {{/if}}
 </table>
 {{/layout}}

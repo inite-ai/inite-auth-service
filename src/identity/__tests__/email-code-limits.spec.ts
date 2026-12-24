@@ -85,7 +85,16 @@ function build(settings: Record<string, string | undefined> = {}, account: Parti
     email as never,
     { get: () => 'https://auth.example' } as never,
     { getIdentityById: async () => row } as never,
-    { endSessions: jest.fn(async () => ({ refreshTokensRevoked: 0 })) } as never,
+    {
+      endSessions: jest.fn(async () => ({ refreshTokensRevoked: 0 })),
+      // As AccountStateService.proveEmail: one UPDATE conditional on "not verified yet".
+      proveEmail: jest.fn(async () => {
+        await yieldOnce();
+        if (row.emailVerified) return false;
+        Object.assign(row, { emailVerified: true, emailVerificationToken: null, passwordHash: null });
+        return true;
+      }),
+    } as never,
     fakeSignupPolicy(settings),
     openMailBudget(),
     limits,
@@ -117,13 +126,13 @@ describe('mailed e-mail verification codes are limited per account', () => {
     const right = lastToken();
 
     for (let i = 1; i <= 4; i++) {
-      await expect(service.verifyEmail(`wrong-${i}`, 'u')).rejects.toThrow('Invalid verification token');
+      await expect(service.verifyEmail(`wrong-${i}`, { sessionUserId: 'u' })).rejects.toThrow('Invalid verification token');
     }
     expect(row.pendingEmailTokenHash ?? row.emailVerificationToken).toBe(mailedTokenHash(right));
-    await expect(service.verifyEmail('wrong-5', 'u')).rejects.toThrow('Invalid verification token');
+    await expect(service.verifyEmail('wrong-5', { sessionUserId: 'u' })).rejects.toThrow('Invalid verification token');
 
     expect(row).toMatchObject({ emailVerificationToken: null, pendingEmailTokenHash: null, pendingEmail: null });
-    await expect(service.verifyEmail(right, 'u')).rejects.toThrow('Invalid verification token');
+    await expect(service.verifyEmail(right, { sessionUserId: 'u' })).rejects.toThrow('Invalid verification token');
     expect(row.email).toBe('old@example.com');
     expect(named('email.verification_failed').slice(0, 5).map((r) => r.details?.attempts)).toEqual([1, 2, 3, 4, 5]);
     expect(named('email.code_burned')).toHaveLength(1);
@@ -137,14 +146,14 @@ describe('mailed e-mail verification codes are limited per account', () => {
     const right = lastToken();
 
     const answers = await Promise.allSettled(
-      Array.from({ length: 20 }, (_v, i) => service.verifyEmail(i % 2 ? 'same-wrong' : `wrong-${i}`, 'u')),
+      Array.from({ length: 20 }, (_v, i) => service.verifyEmail(i % 2 ? 'same-wrong' : `wrong-${i}`, { sessionUserId: 'u' })),
     );
     expect(answers.every((a) => a.status === 'rejected')).toBe(true);
     expect(row.pendingEmailTokenHash).toBeNull();
     expect(named('email.code_burned')).toHaveLength(1);
     const counted = named('email.verification_failed').map((r) => r.details?.attempts).filter(Boolean);
     expect(new Set(counted).size).toBe(counted.length);
-    await expect(service.verifyEmail(right, 'u')).rejects.toThrow('Invalid verification token');
+    await expect(service.verifyEmail(right, { sessionUserId: 'u' })).rejects.toThrow('Invalid verification token');
   });
 
   it('the right code arriving many times at once completes one change', async () => {
@@ -158,11 +167,14 @@ describe('mailed e-mail verification codes are limited per account', () => {
     expect(named('email.verified')[0]).toMatchObject({ subjectUserId: 'u', details: { kind: 'change' } });
   });
 
-  it('a sign-up verification used many times at once verifies once', async () => {
+  it.each([
+    ['in the browser of the sign-up', { ownSignupUserId: 'u' }],
+    ['in any other browser', {}],
+  ])('a sign-up verification used many times at once verifies once (%s)', async (_label, by) => {
     const { service, row, lastToken } = build({}, { emailVerified: false });
     await service.resendEmailVerification('u');
     const right = lastToken();
-    const answers = await Promise.allSettled(Array.from({ length: 10 }, () => service.verifyEmail(right)));
+    const answers = await Promise.allSettled(Array.from({ length: 10 }, () => service.verifyEmail(right, by)));
     expect(answers.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
     expect(row.emailVerified).toBe(true);
     expect(named('email.verified')).toMatchObject([{ details: { kind: 'signup' } }]);
@@ -171,11 +183,11 @@ describe('mailed e-mail verification codes are limited per account', () => {
   it('a new code starts a clean count, and the limit follows the setting', async () => {
     const { service, row, lastToken } = build({ EMAIL_CODE_MAX_ATTEMPTS: '2', EMAIL_CHANGE_DAILY_LIMIT: '0' });
     await service.requestEmailChange('u', 'new@example.com', '');
-    await expect(service.verifyEmail('wrong', 'u')).rejects.toThrow();
+    await expect(service.verifyEmail('wrong', { sessionUserId: 'u' })).rejects.toThrow();
     await service.requestEmailChange('u', 'new@example.com', '');
-    await expect(service.verifyEmail('wrong', 'u')).rejects.toThrow();
+    await expect(service.verifyEmail('wrong', { sessionUserId: 'u' })).rejects.toThrow();
     expect(row.pendingEmailTokenHash).toBe(mailedTokenHash(lastToken()));
-    await expect(service.verifyEmail('wrong', 'u')).rejects.toThrow();
+    await expect(service.verifyEmail('wrong', { sessionUserId: 'u' })).rejects.toThrow();
     expect(row.pendingEmailTokenHash).toBeNull();
   });
 
@@ -218,7 +230,7 @@ describe('mailed e-mail verification codes are limited per account', () => {
   it('no event carries an address or a token', async () => {
     const { service, lastToken } = build();
     await service.requestEmailChange('u', 'new@example.com', '');
-    await expect(service.verifyEmail('wrong', 'u')).rejects.toThrow();
+    await expect(service.verifyEmail('wrong', { sessionUserId: 'u' })).rejects.toThrow();
     await service.verifyEmail(lastToken());
     const text = events.lines.join('\n');
     expect(text).not.toContain('example.com');

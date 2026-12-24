@@ -18,6 +18,23 @@ const NO_PENDING_CHANGE = {
   pendingEmailExpires: null,
 } as const;
 
+/** What the browser presenting a verification link is known by. */
+export interface VerifyingBrowser {
+  /** The account whose sign-up this browser sent, when it chose the password. */
+  ownSignupUserId?: string;
+  /** The account signed in to this browser, if any. */
+  sessionUserId?: string;
+}
+
+export interface EmailVerified {
+  success: boolean;
+  message: string;
+  /** False when the confirmation came from another browser than the sign-up: the password is gone. */
+  credentialsKept: boolean;
+  /** With `credentialsKept` false: sets the new password at POST /auth/password/reset. */
+  followUpToken?: string;
+}
+
 @Injectable()
 export class IdentityEmailService {
   private readonly logger = new Logger(IdentityEmailService.name);
@@ -190,9 +207,20 @@ export class IdentityEmailService {
    * the mailed token, and used by an UPDATE conditional on that hash: of
    * requests carrying the same token, one uses it. A token that matches
    * nothing is counted against the signed-in account, if there is one
-   * (email-code-limits.service.ts).
+   * (`sessionUserId`; email-code-limits.service.ts).
+   *
+   * For a sign-up, who presents the link decides what survives it.
+   * Anybody can register somebody else's address with a password of their
+   * own choosing and wait for the owner to confirm. So the password is kept
+   * only when the browser confirming is the one that chose it
+   * (`ownSignupUserId`, from its session). From any other browser the
+   * confirmation is treated as the first proof of the address
+   * (AccountStateService.proveEmail): password, sessions, tokens and
+   * everything else put on the account before go, the name included, and
+   * the answer carries a one-time token to set a new password with.
    */
-  async verifyEmail(token: string, sessionUserId?: string): Promise<{ success: boolean; message: string }> {
+  async verifyEmail(token: string, by: VerifyingBrowser = {}): Promise<EmailVerified> {
+    const { sessionUserId } = by;
     const tokenHash = mailedTokenHash(token);
     const user = await this.prisma.user.findFirst({
       where: { emailVerificationToken: tokenHash },
@@ -203,19 +231,18 @@ export class IdentityEmailService {
       if (user.emailVerificationExpires && user.emailVerificationExpires < new Date()) {
         throw new BadRequestException('Verification link has expired');
       }
-
-      const { count } = await this.prisma.user.updateMany({
-        where: { id: user.id, emailVerificationToken: tokenHash },
-        data: {
-          emailVerified: true,
-          emailVerificationToken: null,
-          emailVerificationExpires: null,
-        },
-      });
-      if (count !== 1) throw new BadRequestException('Invalid verification token');
+      const kept = by.ownSignupUserId === user.id;
+      const followUpToken = kept
+        ? await this.confirmOwnSignup(user.id, tokenHash)
+        : await this.confirmFromElsewhere(user.id);
       await this.verified(user.id, 'signup');
-      await this.welcomeBestEffort(user);
-      return { success: true, message: 'Email verified successfully' };
+      await this.welcomeBestEffort({ email: user.email, name: kept ? user.name : null });
+      return {
+        success: true,
+        message: 'Email verified successfully',
+        credentialsKept: kept,
+        ...(followUpToken ? { followUpToken } : {}),
+      };
     }
 
     const changing = await this.prisma.user.findUnique({
@@ -228,6 +255,37 @@ export class IdentityEmailService {
 
     await this.limits.wrongCode(sessionUserId);
     throw new BadRequestException('Invalid verification token');
+  }
+
+  /** The browser that chose the password confirms: the account stays as it is. One link, one use. */
+  private async confirmOwnSignup(userId: string, tokenHash: string): Promise<null> {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, emailVerificationToken: tokenHash },
+      data: { emailVerified: true, emailVerificationToken: null, emailVerificationExpires: null },
+    });
+    if (count !== 1) throw new BadRequestException('Invalid verification token');
+    return null;
+  }
+
+  /**
+   * Any other browser confirms: whoever it is reads the mailbox, and that
+   * is all that is known. What was on the account does not survive, and
+   * the token returned sets its new password (the reset path, one hour).
+   */
+  private async confirmFromElsewhere(userId: string): Promise<string> {
+    const first = await this.accountState.proveEmail(userId, { method: 'email-verification' });
+    if (!first) throw new BadRequestException('Invalid verification token');
+    const token = crypto.randomBytes(32).toString('base64url');
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        // Typed by whoever registered the address, like the password.
+        name: null,
+        passwordResetToken: mailedTokenHash(token),
+        passwordResetExpires: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+    return token;
   }
 
   /** The welcome mail, once the address is proven. A failed send never fails the verification. */
@@ -248,7 +306,7 @@ export class IdentityEmailService {
   private async completeEmailChange(
     user: { id: string; email: string | null; pendingEmail: string; pendingEmailExpires: Date | null },
     tokenHash: string,
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<EmailVerified> {
     if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
       throw new BadRequestException('Verification link has expired');
     }
@@ -281,6 +339,6 @@ export class IdentityEmailService {
     await this.accountState.endSessions(user.id);
     await this.verified(user.id, 'change');
     await this.noticeBestEffort(user.email, user.pendingEmail, 'completed');
-    return { success: true, message: 'Email changed successfully' };
+    return { success: true, message: 'Email changed successfully', credentialsKept: true };
   }
 }

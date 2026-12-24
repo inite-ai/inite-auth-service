@@ -63,7 +63,14 @@ describe('password sign-up to a token pair', () => {
     const again = await visitor.post('/v1/auth/password/register', {
       json: { email: person.email, password: `${person.password}-other` },
     });
-    expect(again.status).toBeGreaterThanOrEqual(400);
+    // Answered like a first sign-up (mail-verification.e2e-spec.ts); the
+    // account is still the one account, with the first password.
+    expect(again.status).toBe(201);
+    expect(await db().user.count({ where: { email: person.email } })).toBe(1);
+    const other = await new Visitor().post('/v1/auth/password/login', {
+      json: { email: person.email, password: `${person.password}-other` },
+    });
+    expect(other.status).toBe(401);
     const wrong = await new Visitor().post('/v1/auth/password/login', {
       json: { email: person.email, password: `${person.password}-wrong` },
     });

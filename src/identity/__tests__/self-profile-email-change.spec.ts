@@ -244,7 +244,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       { sendEmailVerification: async (_to: unknown, l: string) => !!(link = l) } as never,
       { get: () => 'https://auth.example' } as never,
       { getIdentityById: async () => state } as never,
-      {} as never,
+      { proveEmail: async () => true } as never,
       fakeSignupPolicy(),
       openMailBudget(),
       noLimits,

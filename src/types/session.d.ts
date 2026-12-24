@@ -19,6 +19,12 @@ declare module 'express-session' {
     /// it and when (epoch seconds). Read through sessionAuthn(), which
     /// ignores it for any other account (issue #363).
     passkeyAuth?: { userId: string; at: number };
+    /// The password sign-up this browser started (mail-preference and
+    /// e-mail verification read it). `userId` is the account waiting for the
+    /// address, when there is one; `own` says this browser chose its
+    /// password, as opposed to having typed an address that was already
+    /// registered. Never a sign-in: nothing reads it as one.
+    signup?: { userId: string | null; own: boolean; email: string };
     oauthParams?: {
       clientId: string;
       redirectUri: string;

@@ -1,6 +1,7 @@
 import { enReauth } from './reauth'
 import { enAccount } from './account/en'
 import { enWallet } from './wallet/en'
+import { enMail } from './mail/en'
 
 /**
  * Translation dictionary type and the English source-of-truth.
@@ -245,6 +246,7 @@ export const en = {
   ...enAccount,
   ...enWallet,
   ...enReauth,
+  ...enMail,
 } as const
 
 /**

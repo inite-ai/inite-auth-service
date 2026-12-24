@@ -1,6 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { AuthController } from '../../auth/auth.controller';
+import { AuthController, SIGNUP_ANSWER } from '../../auth/auth.controller';
 import { AuthService } from '../../auth/auth.service';
 import { IdentityEmailService } from '../../identity/identity-email.service';
 import {
@@ -212,16 +212,18 @@ describe('the way to a verified address stays open', () => {
     return { service, prisma };
   }
 
-  it('a password sign-up is sent the verification link and can sign in here', async () => {
+  it('a password sign-up is sent the verification link, and is answered without a token', async () => {
     const identityEmail = { sendVerificationBestEffort: jest.fn(async () => undefined) };
     const controller = new AuthController(build().service, { get: () => 'x' } as never, identityEmail as never);
     const result = await controller.registerWithPassword(
       { email: 'a@example.com', password: 'correct horse battery' } as never,
       {} as never,
+      {} as never,
     );
     expect(identityEmail.sendVerificationBestEffort).toHaveBeenCalledWith('u1');
-    // Auth's own session token, which the resend and account pages need.
-    expect(result.access_token).toBe('session.jwt');
+    // The answer is the same for a new and a taken address, so it carries
+    // no token; the account signs in here with its password to resend.
+    expect(result).toEqual(SIGNUP_ANSWER);
   });
 
   it('a failed verification mail does not fail the sign-up', async () => {

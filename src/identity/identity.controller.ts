@@ -182,8 +182,21 @@ export class IdentityController {
   @Post('email/verify')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async verifyEmail(@Body() body: VerifyEmailDto, @Req() req: Request) {
-    // The browser session, when there is one, says whose pending code a wrong one counts against.
-    return await this.emailService.verifyEmail(body.token, req.session?.userId);
+    // The password of a sign-up survives its confirmation only in the
+    // browser that chose it (IdentityEmailService.verifyEmail). The browser
+    // session, when there is one, also says whose pending code a wrong one
+    // counts against.
+    const signup = req.session?.signup;
+    const result = await this.emailService.verifyEmail(body.token, {
+      ownSignupUserId: signup?.own ? (signup.userId ?? undefined) : undefined,
+      sessionUserId: req.session?.userId,
+    });
+    return {
+      success: result.success,
+      message: result.message,
+      credentials_kept: result.credentialsKept,
+      set_password_token: result.followUpToken,
+    };
   }
 
   @Post('change-password')

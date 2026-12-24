@@ -5,6 +5,7 @@ import { IdentityMfaService } from '../identity-mfa.service';
 import { selfMetadata } from '../self-profile';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
@@ -110,7 +111,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       },
     };
     const email = {
-      sendEmailChangeVerification: jest.fn(async (to: string, _old: string, link: string) => !!mails.push({ to, kind: 'verify', link })),
+      sendEmailChangeVerification: jest.fn(async (admission: { to: string }, link: string) => !!mails.push({ to: admission.to, kind: 'verify', link })),
       sendEmailChangeNotice: jest.fn(async (to: string, _n: string, stage: string) => !!mails.push({ to, kind: stage })),
     };
     const accountState = { endSessions: jest.fn(async () => ({ refreshTokensRevoked: 0 })) };
@@ -125,6 +126,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       {} as never,
       accountState as never,
       policy,
+      openMailBudget(),
     );
     return { service, state, mails, prisma, accountState, env };
   }
@@ -226,11 +228,12 @@ describe('an e-mail change completes only with the token from the mail', () => {
     };
     const service = new IdentityEmailService(
       prisma as never,
-      { sendEmailVerification: async (_to: string, l: string) => !!(link = l) } as never,
+      { sendEmailVerification: async (_to: unknown, l: string) => !!(link = l) } as never,
       { get: () => 'https://auth.example' } as never,
       { getIdentityById: async () => state } as never,
       {} as never,
       fakeSignupPolicy(),
+      openMailBudget(),
     );
     await service.resendEmailVerification('u');
     const token = new URL(link).searchParams.get('token') as string;

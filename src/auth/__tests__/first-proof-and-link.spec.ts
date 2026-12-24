@@ -3,6 +3,7 @@ import { AccountStateService } from '../../account/account-state.service';
 import { MagicLinkService } from '../magic-link.service';
 import { OtpService } from '../otp/otp.service';
 import { FederationService } from '../federation/federation.service';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
@@ -92,11 +93,12 @@ describe('first proof of an address', () => {
     const otp = new OtpService(
       prisma as never,
       redis as never,
-      { sendOtpCode: async (_to: string, c: string) => !!(code = c) } as never,
+      { sendOtpCode: async (_to: unknown, c: string) => !!(code = c) } as never,
       {} as never,
       { enabled: false } as never,
       { isRefusedEmail: () => false } as never,
       accountState,
+      openMailBudget(),
     );
     await otp.requestEmailLoginCode('owner@example.com');
     const { user } = await otp.verifyEmailLoginCode('owner@example.com', code);

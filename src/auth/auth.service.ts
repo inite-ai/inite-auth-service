@@ -14,6 +14,7 @@ import { HibpService } from './hibp.service';
 import { LoginSecurityService } from './login-security.service';
 import { JwksService } from '../common/jwks.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { MailBudgetService, requireMailBudget } from '../common/mail-budget/mail-budget.service';
 import { logAccountCreated } from '../common/signup/account-created';
 import { isDemoPersonaUser } from './demo-boundary';
 import { SettingsService } from '../common/settings/settings.service';
@@ -43,6 +44,7 @@ export class AuthService {
     // first-party token keeps the one-hour lifetime.
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly accountState?: AccountStateService,
+    @Optional() private readonly mailBudgetService?: MailBudgetService,
   ) {
     this.logger.setContext('AuthService');
   }
@@ -80,14 +82,9 @@ export class AuthService {
   private async sendWelcomeEmail(user: User): Promise<void> {
     try {
       // `email` is set for every persisted user in these flows; `name` is optional.
-      const emailSent = await this.emailService.sendWelcome({ email: user.email!, name: user.name ?? undefined });
-      if (emailSent) {
-        this.logger.auth('Welcome email sent', { email: user.email, userId: user.id });
-      } else {
-        this.logger.error('Failed to send welcome email', 'Email service returned false', { email: user.email, userId: user.id });
-      }
+      await this.emailService.sendWelcome({ email: user.email!, name: user.name ?? undefined });
     } catch (error: unknown) {
-      this.logger.error('Failed to send welcome email', error instanceof Error && error.message ? error.message : 'Unknown error', { email: user.email, userId: user.id, error });
+      this.logger.error('Failed to send welcome email', error instanceof Error ? error.message : 'Unknown error', { userId: user.id });
     }
   }
 
@@ -119,8 +116,9 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(password, 10);
     user = await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
 
-    await this.sendWelcomeEmail(user);
-
+    // No welcome mail here: nobody has shown they read this mailbox yet. The
+    // verification mail is the only one the address gets (the controller
+    // sends it); the welcome follows the proof (IdentityEmailService).
     const accessToken = this.generateTokenForUser(user);
     return { user, accessToken };
   }
@@ -206,12 +204,17 @@ export class AuthService {
     }
     const purpose = existingUser ? 'login' : 'register';
 
+    // Asked before the link is made: over the budget for unproven
+    // addresses nothing is stored or sent, and the answer is the same.
+    const admission = await requireMailBudget(this.mailBudgetService).admit({ to: email, door: 'magic-link' });
+    if (!admission) return;
+
     const token = await this.magicLinkService.generateMagicLink(email, purpose, { oauthParams, requester });
 
     const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
     const magicLinkUrl = `${frontendUrl}/verify?token=${token}`;
 
-    await this.emailService.sendMagicLink(email, magicLinkUrl, existingUser?.name ?? undefined);
+    await this.emailService.sendMagicLink(admission, magicLinkUrl, existingUser?.name ?? undefined);
   }
 
   /**
@@ -243,6 +246,12 @@ export class AuthService {
     // No reset mail for a disabled account: a reset is not a way back in.
     if (!user || isAccountDisabled(user)) return;
 
+    // An account whose address nobody proved: the reset mail goes to a
+    // mailbox that may be a stranger's, so it is counted like a sign-up mail.
+    // Asked before the token is replaced, so a refusal leaves an earlier link working.
+    const admission = await requireMailBudget(this.mailBudgetService).admit({ to: user.email!, door: 'password-reset' });
+    if (!admission) return;
+
     const resetToken = crypto.randomBytes(32).toString('base64url');
     const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
     const resetExpires = new Date();
@@ -263,11 +272,7 @@ export class AuthService {
     const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
     const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
 
-    await this.emailService.sendPasswordReset(
-      // `user` was just loaded by its email, so `email` is present; `name` is optional.
-      { email: user.email!, name: user.name ?? undefined },
-      resetUrl,
-    );
+    await this.emailService.sendPasswordReset(admission, resetUrl, user.name ?? undefined);
   }
 
   /**

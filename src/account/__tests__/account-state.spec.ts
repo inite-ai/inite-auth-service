@@ -12,6 +12,7 @@ import { MagicLinkService } from '../../auth/magic-link.service';
 import { FederationService } from '../../auth/federation/federation.service';
 import { WalletAuthService } from '../../auth/wallet/wallet-auth.service';
 import { cutSessions, sessionCutoffMiddleware } from '../../auth/session/session-cutoff';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 /**
  * A disabled account is refused on every sign-in method and token path, and
@@ -86,6 +87,7 @@ function authService(user: unknown, accountState?: unknown) {
     {} as never,
     undefined,
     accountState as never,
+    openMailBudget(),
   );
   return { service, prisma, email };
 }
@@ -138,10 +140,10 @@ describe.each(cases)('a disabled account (%s) is refused', (_name, user) => {
   it('by the e-mail code', async () => {
     const redis = memoryRedis();
     let code = '';
-    const mail = { sendOtpCode: async (_to: string, c: string) => !!(code = c) };
+    const mail = { sendOtpCode: async (_to: unknown, c: string) => !!(code = c) };
     const prisma = { user: { findUnique: async () => user, update: jest.fn() } };
     const policy = { isRefusedEmail: () => false };
-    const otp = new OtpService(prisma as never, redis as never, mail as never, {} as never, { enabled: false } as never, policy as never);
+    const otp = new OtpService(prisma as never, redis as never, mail as never, {} as never, { enabled: false } as never, policy as never, undefined, openMailBudget());
     await otp.requestEmailLoginCode('a@example.com');
     await expect(otp.verifyEmailLoginCode('a@example.com', code)).rejects.toThrow('Invalid credentials');
   });

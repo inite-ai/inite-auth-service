@@ -15,6 +15,7 @@ import { ConsentService } from '../consent.service';
 import { DeviceFlowService } from '../device-flow.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { OAuthService } from '../oauth.service';
+import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 /**
  * A password sign-up proves nothing about the address typed. Until it is
@@ -206,6 +207,7 @@ describe('the way to a verified address stays open', () => {
       { assertEmailAllowed: jest.fn(), countSignup: jest.fn() } as never,
       undefined,
       { endSessions: jest.fn(), proveEmail: jest.fn() } as never,
+      openMailBudget(),
     );
     return { service, prisma };
   }
@@ -223,7 +225,7 @@ describe('the way to a verified address stays open', () => {
   });
 
   it('a failed verification mail does not fail the sign-up', async () => {
-    const service = new IdentityEmailService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const service = new IdentityEmailService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never, openMailBudget());
     jest.spyOn(service, 'resendEmailVerification').mockRejectedValue(new Error('smtp down'));
     await expect(service.sendVerificationBestEffort('u1')).resolves.toBeUndefined();
   });

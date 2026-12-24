@@ -27,6 +27,8 @@ import { createLogger } from './common/logger.service';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { SERVICE_VERSION } from './common/service-version';
 import { clientIpConfig, clientIpMiddleware } from './common/client-ip';
+import { RedisService } from './common/redis.service';
+import { sessionCutoffMiddleware } from './auth/session/session-cutoff';
 
 // Export for use in controllers
 export let sessionSecret: string;
@@ -290,6 +292,8 @@ async function bootstrap() {
     }
     return firstPartySession(req, res, next);
   });
+  // A session authenticated before its account's cutoff ends here (session-cutoff.ts).
+  app.use(sessionCutoffMiddleware(app.get(RedisService)));
 
   // The session-store Redis client is created here, not through DI, so
   // enableShutdownHooks() doesn't close it. Wire it to SIGTERM/SIGINT

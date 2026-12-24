@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { refuseDemoPersona } from '../auth/demo-boundary';
 import { refuseUnverifiedEmail } from '../auth/verified-email';
 import { SettingsService } from '../common/settings/settings.service';
+import { refuseDisabledAccount } from '../account/account-state';
 
 /** Dynamically registered clients: third parties by construction. */
 const DCR_PREFIX = 'dcr_';
@@ -72,6 +73,7 @@ export class ConsentService {
   async record(userId: string, clientId: string, scope: string): Promise<void> {
     // A demo persona approves nothing (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, userId);
+    await refuseDisabledAccount(this.prisma, userId);
     // Nor does a password account with an unverified address (verified-email.ts).
     await refuseUnverifiedEmail(this.prisma, this.settings, userId);
     const scopes = ConsentService.scopesOf(scope);

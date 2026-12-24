@@ -221,7 +221,7 @@ describe('the way to a verified address stays open', () => {
   });
 
   it('a failed verification mail does not fail the sign-up', async () => {
-    const service = new IdentityEmailService({} as never, {} as never, {} as never, {} as never);
+    const service = new IdentityEmailService({} as never, {} as never, {} as never, {} as never, {} as never);
     jest.spyOn(service, 'resendEmailVerification').mockRejectedValue(new Error('smtp down'));
     await expect(service.sendVerificationBestEffort('u1')).resolves.toBeUndefined();
   });

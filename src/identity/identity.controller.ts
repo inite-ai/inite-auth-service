@@ -31,7 +31,7 @@ import { Disable2faDto } from './dto/disable-2fa.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { RegenerateBackupCodesDto } from './dto/regenerate-backup-codes.dto';
 import { LinkTonWalletDto } from './dto/link-ton-wallet.dto';
-import { readPendingEmailChange } from './pending-email-change';
+import { selfProfile } from './self-profile';
 
 @ApiTags('identity')
 @Controller({ path: 'auth/identity', version: '1' })
@@ -49,24 +49,8 @@ export class IdentityController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   async getMe(@CurrentUserId() userId: string) {
-    const user = await this.identityService.getIdentityById(userId);
-    // bio/location/profession are editable via PUT /profile, so they must
-    // also be readable here — omitting them made the account page's edit
-    // form initialise from `undefined` and blank the stored values on save.
-    return {
-      id: user.id,
-      did: user.did,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      name: user.name,
-      avatarUrl: user.avatarUrl,
-      bio: user.bio,
-      location: user.location,
-      profession: user.profession,
-      pendingEmailChange: readPendingEmailChange(user.metadata),
-      metadata: user.metadata,
-      createdAt: user.createdAt,
-    };
+    // An allow-list: never the raw metadata blob (self-profile.ts).
+    return selfProfile(await this.identityService.getIdentityById(userId));
   }
 
   @Get('did')

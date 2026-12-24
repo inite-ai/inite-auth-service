@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { OAuthClient } from '@prisma/client';
@@ -13,6 +13,8 @@ import { isDynamicClientId } from './oauth-scopes.registry';
 import { expirySeconds } from './token-expiry';
 import { exchangeableScopes } from './admin-scopes';
 import { operatorSubject } from './operator-grant';
+import { PrismaService } from '../prisma/prisma.service';
+import { accountDisabledNoGrant, refuseDisabledAccount } from '../account/account-state';
 
 /** RFC 8693 token-type identifiers we accept/issue for Token Exchange. */
 const TOKEN_TYPE_ACCESS = 'urn:ietf:params:oauth:token-type:access_token';
@@ -35,6 +37,7 @@ export class OAuthM2mService {
     private readonly configService: ConfigService,
     private readonly jwksService: JwksService,
     private readonly settings: SettingsService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   /**
@@ -159,6 +162,12 @@ export class OAuthM2mService {
       this.settings,
       this.verifyExchangeToken(input.subjectToken),
     );
+    // A token of an account disabled since it was issued is not exchanged.
+    if (this.prisma && typeof subject.userId === 'string') {
+      await refuseDisabledAccount(this.prisma, subject.userId).catch(() => {
+        throw accountDisabledNoGrant();
+      });
+    }
     // A person's token passes admin-level scopes on only if it says the
     // person administers its org or the platform (admin-scopes.ts).
     const subjectScopes = exchangeableScopes(subject, this.claimScopes(subject));

@@ -12,10 +12,35 @@ import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { EvmSignatureService } from '../../common/evm-signature.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { assertAccountActive } from '../../account/account-state';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const NONCE_PREFIX = 'siwe:login:';
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
+
+interface IssuedChallenge {
+  address: string;
+  messageHash: string;
+}
+
+const sha256 = (text: string): string => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+
+function sameHash(a: string, b: string): boolean {
+  return a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+/** A challenge stored before the text was bound (a bare address) is not honoured. */
+function parseChallenge(raw: string | null): IssuedChallenge | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<IssuedChallenge> | null;
+    return typeof parsed?.address === 'string' && typeof parsed.messageHash === 'string'
+      ? { address: parsed.address, messageHash: parsed.messageHash }
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Sign-In With Ethereum (EIP-4361) LOGIN factor — unauthenticated.
@@ -59,11 +84,10 @@ export class WalletAuthService {
     }
     const nonce = crypto.randomBytes(16).toString('hex');
     const message = this.buildLoginMessage(address, nonce);
-    await this.redis.set(
-      NONCE_PREFIX + nonce,
-      address.toLowerCase(),
-      NONCE_TTL_SECONDS,
-    );
+    // The nonce is bound to the address AND to the exact text issued: domain,
+    // URI, chain, nonce and issue time are all part of what must come back.
+    const issued: IssuedChallenge = { address: address.toLowerCase(), messageHash: sha256(message) };
+    await this.redis.set(NONCE_PREFIX + nonce, JSON.stringify(issued), NONCE_TTL_SECONDS);
     return { message, nonce };
   }
 
@@ -76,16 +100,18 @@ export class WalletAuthService {
     if (!nonce) throw new BadRequestException('Missing nonce');
 
     // Atomic read+delete → the nonce can only be redeemed once (replay guard).
-    const boundAddr = await this.redis.getDel(NONCE_PREFIX + nonce);
-    if (!boundAddr) {
+    const raw = await this.redis.getDel(NONCE_PREFIX + nonce);
+    const issued = parseChallenge(raw);
+    if (!issued) {
       throw new UnauthorizedException('Challenge expired or already used');
     }
-    this.assertDomain(message);
-    // The text names the address it was issued for; a text for another
-    // address under this nonce is not ours.
-    if (!message.toLowerCase().includes(`\n${boundAddr}\n`)) {
-      throw new UnauthorizedException('Address mismatch');
+    // Only the text this server issued under the nonce signs in. A text that
+    // merely begins with our host name, or names another domain, URI or
+    // chain around a real nonce, was shown to the wallet by somebody else.
+    if (!sameHash(issued.messageHash, sha256(message))) {
+      throw new UnauthorizedException('Message mismatch');
     }
+    const boundAddr = issued.address;
     if (!(await this.signatures.signedBy(boundAddr, message, signature))) {
       throw new UnauthorizedException('Invalid signature');
     }
@@ -110,14 +136,6 @@ Nonce: ${nonce}
 Issued At: ${issuedAt}`;
   }
 
-  /** Anti-phishing: the message must have been scoped to our RP domain. */
-  private assertDomain(message: string): void {
-    const domain = this.config.get<string>('RP_ID', 'localhost');
-    if (!message.startsWith(domain)) {
-      throw new UnauthorizedException('Domain mismatch');
-    }
-  }
-
   /**
    * Find the user owning this wallet, or JIT-create a wallet-only identity.
    * Addresses are stored and looked up lowercased.
@@ -137,6 +155,8 @@ Issued At: ${issuedAt}`;
       include: { user: true },
     });
     if (existing) {
+      // A wallet of a disabled account signs nobody in (account-state.ts).
+      assertAccountActive(existing.user);
       return { user: existing.user, isNewUser: false };
     }
 

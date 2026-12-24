@@ -19,6 +19,7 @@ import { ApiKey } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { supportedScopes } from './oauth-scopes.registry';
+import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../account/account-state';
 
 const KEY_PREFIX = 'ik_';
 /** Chars of the raw key kept in clear for operator display ("ik_a1b2c3"). */
@@ -139,9 +140,11 @@ export class ApiKeysService {
     if (!rawKey.startsWith(KEY_PREFIX)) return null;
     const key = await this.prisma.apiKey.findUnique({
       where: { keyHash: hashKey(rawKey) },
-      include: { organization: true, user: { select: { did: true } } },
+      include: { organization: true, user: { select: { did: true, ...ACCOUNT_STATE_SELECT } } },
     });
     if (!key || key.revoked) return null;
+    // A key issued for a person is as good as that person's account.
+    if (isAccountDisabled(key.user)) return null;
     if (key.expiresAt && key.expiresAt < new Date()) return null;
 
     this.touchLastUsed(key.id);

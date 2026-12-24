@@ -11,6 +11,7 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { refuseDemoPersona } from '../auth/demo-boundary';
 import { refuseUnverifiedEmail } from '../auth/verified-email';
 import { SettingsService } from '../common/settings/settings.service';
+import { refuseDisabledAccount } from '../account/account-state';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -181,6 +182,7 @@ export class DeviceFlowService {
   }): Promise<DeviceAuthorization> {
     // A demo persona approves no device (demo-boundary.ts).
     await refuseDemoPersona(this.prisma, opts.userId);
+    await refuseDisabledAccount(this.prisma, opts.userId);
     // Nor does a password account with an unverified address (verified-email.ts).
     await refuseUnverifiedEmail(this.prisma, this.settings, opts.userId);
     const normalised = opts.userCode.trim().toUpperCase();

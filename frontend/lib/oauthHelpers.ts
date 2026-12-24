@@ -139,6 +139,10 @@ export interface ConsentScreen {
   redirectHost: string | null
   resource: string | null
   scope: string
+  /** Scopes not approved for this application before; empty when the server sent no split. */
+  newScope: string
+  /** Scopes an earlier approval already covers. */
+  approvedScope: string
   authorizationDetails: string | null
 }
 
@@ -200,6 +204,8 @@ export async function requestConsent(accessToken: string, params: OAuthParams): 
       redirectHost: data.redirect_host ?? null,
       resource: data.resource ?? null,
       scope: data.scope ?? '',
+      newScope: typeof data.new_scope === 'string' ? data.new_scope : '',
+      approvedScope: typeof data.approved_scope === 'string' ? data.approved_scope : '',
       authorizationDetails: data.authorization_details ?? null,
     },
   }

@@ -23,6 +23,15 @@ export interface ConsentQuestion {
   authorizationDetails?: unknown;
 }
 
+/** What a request still has to ask the person (ConsentService.pending). */
+export interface PendingConsent {
+  required: boolean;
+  /** Requested scopes this person has not approved for this client. */
+  newScopes: string[];
+  /** Requested scopes an earlier approval already covers. */
+  approvedScopes: string[];
+}
+
 export interface ConnectedApp {
   clientId: string;
   name: string;
@@ -58,25 +67,40 @@ export class ConsentService {
   }
 
   async isRequired(q: ConsentQuestion): Promise<boolean> {
-    if (q.authorizationDetails) return true;
+    return (await this.pending(q)).required;
+  }
 
+  /**
+   * What is left to ask of a request. A later request for more scopes
+   * (step-up) is asked only about the ones this person has not approved for
+   * this client yet: `newScopes`. `approvedScopes` are the requested scopes
+   * an earlier approval already covers; nothing is asked about them again.
+   */
+  async pending(q: ConsentQuestion): Promise<PendingConsent> {
     const client = await this.prisma.oAuthClient.findUnique({
       where: { clientId: q.clientId },
       select: { clientId: true, firstParty: true, isPublic: true, tokenEndpointAuthMethod: true },
     });
-    if (!client) return true;
     // Nothing is asked about a scope no token for this person can carry
     // (scope-entitlement.ts): record() would not remember it either.
-    const scope = await this.grantable(q.userId, q.clientId, q.scope);
-    if (ConsentService.isFirstParty(client) && !this.publicClientMustAsk(client, scope)) return false;
+    const scope = client ? await this.grantable(q.userId, q.clientId, q.scope) : q.scope;
+    const asked = ConsentService.scopesOf(scope);
+    if (!client) return { required: true, newScopes: asked, approvedScopes: [] };
+    const silent = ConsentService.isFirstParty(client) && !this.publicClientMustAsk(client, scope);
+    // RFC 9396 details are specific to the request: an earlier yes does not cover them.
+    if (silent && !q.authorizationDetails) return { required: false, newScopes: [], approvedScopes: asked };
 
     const consent = await this.prisma.oAuthConsent.findUnique({
       where: { userId_clientId: { userId: q.userId, clientId: q.clientId } },
       select: { scopes: true },
     });
-    if (!consent) return true;
-    const approved = new Set(consent.scopes);
-    return ConsentService.scopesOf(scope).some((s) => !approved.has(s));
+    const approved = new Set(consent?.scopes ?? []);
+    const newScopes = asked.filter((s) => !approved.has(s));
+    return {
+      required: !!q.authorizationDetails || !consent || newScopes.length > 0,
+      newScopes,
+      approvedScopes: asked.filter((s) => approved.has(s)),
+    };
   }
 
   /**

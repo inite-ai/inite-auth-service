@@ -85,13 +85,13 @@ export class OAuthConsentController {
       organization: p.organization,
       customer: p.customer,
     };
-    const required = await this.consent.isRequired({
+    const pending = await this.consent.pending({
       userId: holder.userId,
       clientId: client.clientId,
       scope: grantedScope,
       authorizationDetails: p.authorizationDetails,
     });
-    if (!required) {
+    if (!pending.required) {
       // INITE's own application, or scopes this person already approved.
       return { required: false, redirect_to: await this.codeRedirect(req, holder.userId, ticketRequest) };
     }
@@ -111,6 +111,10 @@ export class OAuthConsentController {
       redirect_host: redirectHostOf(p.redirectUri),
       resource: p.resource ?? null,
       scope: grantedScope,
+      // A later request for more (step-up): what is asked now, and what an
+      // earlier approval of this application already covers.
+      new_scope: pending.newScopes.join(' '),
+      approved_scope: pending.approvedScopes.join(' '),
       authorization_details: p.authorizationDetails ?? null,
       iss: authorizationIssuer(),
     };

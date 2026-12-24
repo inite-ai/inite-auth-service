@@ -209,6 +209,21 @@ Refused proofs are audited as `token.failed.dpop_invalid`,
 (`replayed`, `htu`, `htm`, `iat`, `key_mismatch`, `bearer_downgrade`, …).
 The proof and the token are never logged.
 
+## Asking for more later (step-up)
+
+A client that needs another scope asks again with the scopes it had plus the
+new ones (MCP authorization, "Step-Up Authorization Flow"). The consent
+screen then puts only the scopes this person has not approved for that
+client as the question and lists the ones already allowed apart
+(`new_scope` and `approved_scope` of `/v1/oauth/consent/request`). An
+approval is added to the earlier one, a refusal leaves it as it was, and the
+code is issued for the whole request. A refresh token keeps the scope of the
+authorization it came from: it never gains what was approved later, and the
+`scope` parameter of a refresh request cannot add anything. Auth's own
+machine routes answer a token that lacks their scope with 403 and
+`WWW-Authenticate: Bearer error="insufficient_scope", scope="…",
+resource_metadata="…"` (RFC 6750 §3.1, RFC 9728 §5.1).
+
 ## Product scopes need an organisation
 
 A client's `allowedScopes` says what the client may ask for, not who is

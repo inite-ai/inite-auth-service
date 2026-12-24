@@ -96,6 +96,8 @@ export const ru: Partial<Dict> = {
   'consent.user': 'Пользователь',
   'consent.switchAccount': 'Войти в другой аккаунт',
   'consent.permissions': 'Приложение сможет:',
+  'consent.permissionsMore': 'Приложение просит больше. Оно также сможет:',
+  'consent.alreadyAllowed': 'Вы уже разрешили:',
   'consent.wallet.title': 'Платить из вашего кошелька INITE',
   'consent.wallet.perPayment': 'До ${amount} за один платёж',
   'consent.wallet.daily': 'До ${amount} в день',

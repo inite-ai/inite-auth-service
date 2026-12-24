@@ -21,6 +21,7 @@ import { SamlConnectionStore } from './saml-connection.store';
 import { SamlService } from './saml.service';
 import { FederationService } from '../federation/federation.service';
 import { LoggerService } from '../../common/logger.service';
+import { stampSession } from '../session/session-cutoff';
 
 /**
  * Public SAML 2.0 SP endpoints, gated by SAML_ENABLED.
@@ -124,6 +125,7 @@ export class SamlController {
       session.regenerate((err) => {
         if (err) return reject(err);
         session.userId = userId;
+        stampSession(session);
         session.amr = ['federated', 'saml'];
         session.save((saveErr) => {
           if (saveErr) return reject(saveErr);

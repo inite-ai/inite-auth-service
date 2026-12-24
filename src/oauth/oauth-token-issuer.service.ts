@@ -36,6 +36,7 @@ import { RefreshGrant } from './refresh-grant';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import { refuseUnverifiedToken } from '../auth/verified-email';
+import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 
 export interface GenerateTokensInput {
   user: User;
@@ -133,6 +134,9 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // Every user grant passes here (code, refresh, device): a demo persona
     // gets its tokens from the demo grant alone (demo-boundary.ts).
     if (isDemoPersonaUser(asked.user)) throw demoNoGrant();
+    // Nor does a disabled account: code, refresh, device and wallet grants
+    // all load the full row, so the markers are there to read (account-state.ts).
+    if (isAccountDisabled(asked.user)) throw accountDisabledNoGrant();
     // The same valve for a password account with an unverified address: a code
     // or refresh token it got earlier buys nothing (verified-email.ts).
     refuseUnverifiedToken(this.settings, asked.user);

@@ -15,6 +15,7 @@ import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
 import { SMS_PROVIDER, SmsProvider } from './sms/sms-provider.interface';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { assertAccountActive } from '../../account/account-state';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
@@ -26,7 +27,6 @@ const MAX_SENDS_PER_HOUR = 6; // hard cap per subject per rolling hour
 
 interface OtpRecord {
   codeHash: string;
-  attempts: number;
   expiresAt: number;
 }
 
@@ -147,7 +147,6 @@ export class OtpService {
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     const record: OtpRecord = {
       codeHash: this.hash(code),
-      attempts: 0,
       expiresAt: Date.now() + CODE_TTL_SECONDS * 1000,
     };
     await this.redis.set(
@@ -155,6 +154,8 @@ export class OtpService {
       JSON.stringify(record),
       CODE_TTL_SECONDS,
     );
+    // A new code starts with a clean count of attempts.
+    await this.redis.del(this.attemptsKey(opts.subject));
 
     const ttlMinutes = Math.round(CODE_TTL_SECONDS / 60);
     const sent =
@@ -174,8 +175,20 @@ export class OtpService {
     }
   }
 
+  /**
+   * The attempt is counted BEFORE the code is compared, in one atomic
+   * increment, so guesses that arrive together are counted one by one and
+   * only the first MAX_ATTEMPTS are ever compared. A correct code is then
+   * consumed with an atomic read-and-delete: it signs in once.
+   */
   private async verify(subject: string, code: string): Promise<void> {
     const key = this.codeKey(subject);
+    const attempt = await this.redis.incrWithTtl(this.attemptsKey(subject), CODE_TTL_SECONDS);
+    if (attempt > MAX_ATTEMPTS) {
+      await this.redis.del(key); // burned: a new code must be requested
+      throw new UnauthorizedException('Invalid or expired code');
+    }
+
     const raw = await this.redis.get(key);
     if (!raw) {
       throw new UnauthorizedException('Invalid or expired code');
@@ -187,28 +200,16 @@ export class OtpService {
       throw new UnauthorizedException('Invalid or expired code');
     }
 
-    if (this.timingSafeEqualHex(record.codeHash, this.hash(code))) {
-      await this.redis.del(key); // single-use: burn on success
-      return;
+    if (!this.timingSafeEqualHex(record.codeHash, this.hash(code))) {
+      if (attempt < MAX_ATTEMPTS) throw new UnauthorizedException('Invalid or expired code');
+      await this.redis.del(key); // the last allowed miss burns the code
+      throw new UnauthorizedException('Too many incorrect attempts. Request a new code.');
     }
-
-    const attempts = record.attempts + 1;
-    if (attempts >= MAX_ATTEMPTS) {
-      await this.redis.del(key); // burn after too many misses → must re-request
-      throw new UnauthorizedException(
-        'Too many incorrect attempts. Request a new code.',
-      );
+    // Single use: of two requests carrying the right code, one gets it.
+    if ((await this.redis.getDel(key)) !== raw) {
+      throw new UnauthorizedException('Invalid or expired code');
     }
-    const remainingTtl = Math.max(
-      1,
-      Math.ceil((record.expiresAt - Date.now()) / 1000),
-    );
-    await this.redis.set(
-      key,
-      JSON.stringify({ ...record, attempts }),
-      remainingTtl,
-    );
-    throw new UnauthorizedException('Invalid or expired code');
+    await this.redis.del(this.attemptsKey(subject));
   }
 
   /** Cooldown (one send / COOLDOWN_SECONDS) + rolling hourly cap per subject. */
@@ -256,6 +257,8 @@ export class OtpService {
   ): Promise<{ user: User; isNewUser: boolean }> {
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) {
+      // A code mailed to a disabled account signs nobody in.
+      assertAccountActive(existing);
       if (!existing.emailVerified) {
         const updated = await this.prisma.user.update({
           where: { id: existing.id },
@@ -286,6 +289,9 @@ export class OtpService {
 
   private codeKey(subject: string): string {
     return `otp:code:${subject}`;
+  }
+  private attemptsKey(subject: string): string {
+    return `otp:attempts:${subject}`;
   }
   private cooldownKey(subject: string): string {
     return `otp:cooldown:${subject}`;

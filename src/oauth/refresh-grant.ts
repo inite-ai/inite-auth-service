@@ -23,6 +23,7 @@ import {
   withinGrace,
   type RefreshTokenGate,
 } from './refresh-grace';
+import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 
 /** A stored refresh token with its user, as the refresh grant reads it. */
 type StoredRefreshToken = Prisma.RefreshTokenGetPayload<{ include: { user: true } }>;
@@ -99,6 +100,9 @@ export class RefreshGrant {
     // Before the replay path, which answers a kept pair without the issuer:
     // a demo persona's refresh token is dead, whenever it was stored.
     if (isDemoPersonaUser(matchedToken.user)) throw demoNoGrant();
+    // Likewise for a disabled account: the kept pair of the reuse grace is
+    // not handed out again either.
+    if (isAccountDisabled(matchedToken.user)) throw accountDisabledNoGrant();
 
     if (matchedToken.revoked) return this.replayed(matchedToken);
 

@@ -6,6 +6,7 @@ import { OAuthParamsDto } from '../common/dto/oauth-params.dto';
 import { IdentityService } from '../identity/identity.service';
 import { Prisma, User } from '@prisma/client';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
+import { assertAccountActive } from '../account/account-state';
 
 @Injectable()
 export class MagicLinkService {
@@ -84,6 +85,8 @@ export class MagicLinkService {
       if (!found) {
         throw new BadRequestException('User not found');
       }
+      // A link mailed to a disabled account signs nobody in.
+      assertAccountActive(found);
       user = found;
     } else {
       // A link issued before the address's domain was blocked creates nothing.

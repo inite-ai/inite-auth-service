@@ -25,6 +25,13 @@ function fakeRedis() {
       store.delete(k);
       return v;
     }),
+    incrWithTtl: (() => {
+      const n = new Map<string, number>();
+      return async (k: string) => {
+        n.set(k, (n.get(k) ?? 0) + 1);
+        return n.get(k) as number;
+      };
+    })(),
     setIfAbsent: jest.fn(async (k: string, v: string) => {
       if (store.has(k)) return false;
       store.set(k, v);

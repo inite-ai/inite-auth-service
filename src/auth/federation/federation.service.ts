@@ -9,6 +9,7 @@ import { FederationState } from './contracts/federation-state';
 import { FederationResult } from './contracts/federation-result';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { FederationProviders } from './federation-providers.service';
+import { assertAccountActive } from '../../account/account-state';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -135,6 +136,7 @@ export class FederationService {
       where: { provider_providerSubject: { provider, providerSubject: subject } },
       include: { user: true },
     });
+    if (existing) assertAccountActive(existing.user);
     return existing ? this.shapeUser(existing.user) : null;
   }
 
@@ -161,6 +163,9 @@ export class FederationService {
     });
 
     if (existing) {
+      // Federated, SAML and Telegram sign-ins all resolve here: a disabled
+      // account is refused before anything is refreshed or linked.
+      assertAccountActive(existing.user);
       await this.prisma.oAuthIdentity.update({
         where: { id: existing.id },
         data: this.snapshot(profile),
@@ -176,6 +181,7 @@ export class FederationService {
       if (!profile.emailVerified) {
         throw new FederationEmailConflictError(profile.email as string);
       }
+      assertAccountActive(emailUser);
       await this.linkIdentity(emailUser.id, profile);
       this.logger.auth('Federated identity linked to existing user', {
         provider: profile.provider,

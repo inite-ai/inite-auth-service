@@ -159,6 +159,35 @@ export class EmailService {
   }
 
   /**
+   * Security: tell the address being replaced. It is the only mailbox the
+   * account's owner is sure to read when the change was not theirs.
+   */
+  async sendEmailChangeNotice(
+    oldEmail: string,
+    newEmail: string,
+    stage: 'requested' | 'completed',
+  ): Promise<boolean> {
+    const frontend = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
+    const done = stage === 'completed';
+    return await this.transport.sendEmail({
+      to: oldEmail,
+      subject: done ? '[INITE] Your email address was changed' : '[INITE] An email change was requested',
+      html: `
+        <h1>${done ? 'Email Address Changed' : 'Email Change Requested'}</h1>
+        <p>${
+          done
+            ? `The email address of your INITE account is now <strong>${newEmail}</strong>. You were signed out everywhere.`
+            : `A change of your INITE account's email address to <strong>${newEmail}</strong> was requested. It takes effect once the new address confirms it.`
+        }</p>
+        <p>If this was you — no action needed.</p>
+        <p><strong>If this wasn't you</strong>, ${
+          done ? 'contact support now' : `sign in at <a href="${frontend}/account">${frontend}/account</a>, cancel the change and change your password`
+        }.</p>
+      `,
+    });
+  }
+
+  /**
    * Security: notify on password change. The "if this wasn't you,
    * reset your password" link is the canonical compromise-recovery
    * surface — without it, a successful credential-stuffer holds the

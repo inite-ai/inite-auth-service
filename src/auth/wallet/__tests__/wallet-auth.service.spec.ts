@@ -72,7 +72,10 @@ describe('WalletAuthService', () => {
     expect(nonce).toMatch(/^[0-9a-f]{32}$/);
     expect(message).toContain('sign in');
     expect(message).toContain(`Nonce: ${nonce}`);
-    expect(store.get('siwe:login:' + nonce)).toBe(addr.toLowerCase());
+    expect(JSON.parse(store.get('siwe:login:' + nonce) as string)).toEqual({
+      address: addr.toLowerCase(),
+      messageHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
   });
 
   it('tells the browser the WalletConnect project id set in the admin, or that there is none', () => {
@@ -217,7 +220,7 @@ describe('WalletAuthService with a contract wallet', () => {
     const again = await service.createSiweChallenge(contract);
     const swapped = again.message.replace(contract, '0x' + 'aa'.repeat(20));
     await expect(service.verifySiweLogin(swapped, '0x1234')).rejects.toThrow(
-      'Address mismatch',
+      'Message mismatch',
     );
   });
 });

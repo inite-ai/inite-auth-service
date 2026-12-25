@@ -55,6 +55,8 @@ Everything under `/v1/oauth/` (token, authorize, device, introspection, revocati
 
 ## Codes
 
+The organisation routes (`/v1/app-orgs`, `/v1/customer-lane/orgs`) answer with finer codes of their own, such as `org_not_found` or `slug_taken`, as they always did; `type` then points at the entry of the status below.
+
 <h3 id="validation_failed"><code>validation_failed</code></h3>
 
 **Validation failed** · usual status 400. A field of the body or the query is missing or not valid. `errors` lists the fields by name; fix them and send the request again.

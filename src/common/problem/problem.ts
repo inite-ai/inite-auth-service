@@ -101,6 +101,10 @@ function detailOf({ status, body, summary, fields }: Described): string {
   return summary;
 }
 
+function ownCode(body: Body): string | undefined {
+  return typeof body.code === 'string' && /^[a-z][a-z0-9_]*$/.test(body.code) ? body.code : undefined;
+}
+
 /** The members the API had before problem documents; PROBLEM_LEGACY_MEMBERS keeps or drops them. */
 export const LEGACY_MEMBERS = ['statusCode', 'message', 'error'] as const;
 
@@ -131,14 +135,19 @@ export function problemDocument(
 ): { status: number; body: Body } {
   const { status, body } = plainErrorBody(exception);
   const fields = validationFields(exception);
-  const code = problemCodeOf(exception);
-  const summary = isProblemCode(code) ? PROBLEM_CODES[code].summary : `HTTP ${status}`;
+  // A route family that always answered with a `code` of its own (the
+  // organisation routes: `org_not_found`, `slug_taken`) keeps that word, and
+  // is documented under the code of its status.
+  const own = refusalMark(exception) ? undefined : ownCode(body);
+  const known = problemCodeOf(exception);
+  const code = own ?? known;
+  const summary = isProblemCode(known) ? PROBLEM_CODES[known].summary : `HTTP ${status}`;
   const instance = problemInstance(requestId);
   return {
     status,
     body: {
       ...(legacyMembers ? body : withoutLegacyMembers(body)),
-      type: `${problemTypeBase()}${code}`,
+      type: `${problemTypeBase()}${known}`,
       title: summary,
       status,
       detail: detailOf({ status, body, summary, fields }),

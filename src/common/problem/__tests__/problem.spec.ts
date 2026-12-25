@@ -37,6 +37,17 @@ describe('problem documents (RFC 9457)', () => {
     });
   });
 
+  it('a code the body always carried stays the code; type and title are those of its status', () => {
+    const { body } = problemDocument(
+      new HttpException({ statusCode: 404, code: 'org_not_found', message: 'No organization' }, 404),
+    );
+    expect(body).toMatchObject({
+      code: 'org_not_found',
+      type: 'http://localhost:3000/docs/problems#not_found',
+      title: PROBLEM_CODES.not_found.summary,
+    });
+  });
+
   it('names the request in `instance` when its id is a UUID, and only then', () => {
     const id = '3F2B8C1E-7a44-4d0b-9a57-0c1f6f0c2a11';
     expect(problemDocument(new UnauthorizedException(), id).body.instance).toBe(`urn:uuid:${id.toLowerCase()}`);

@@ -98,6 +98,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return typeof count === 'number' ? count : 0;
   }
 
+  /** Adds one to a field of a hash that expires `ttlSeconds` after its last write. */
+  async hashIncrWithTtl(key: string, field: string, ttlSeconds: number): Promise<void> {
+    await this.client.multi().hincrby(key, field, 1).expire(key, ttlSeconds).exec();
+  }
+
+  /** How many fields a hash has; 0 when there is none. */
+  async hashSize(key: string): Promise<number> {
+    return this.client.hlen(key);
+  }
+
+  /** A hash of counters; empty when there is none. */
+  async hashCounters(key: string): Promise<Record<string, number>> {
+    const raw = await this.client.hgetall(key);
+    return Object.fromEntries(Object.entries(raw).map(([field, n]) => [field, Number(n) || 0]));
+  }
+
   /**
    * One hit of a rate limit whose window and block live in Redis
    * (throttle/redis-throttler.storage.ts): the hit count so far, what is left

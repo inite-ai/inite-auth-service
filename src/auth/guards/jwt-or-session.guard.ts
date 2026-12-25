@@ -5,6 +5,7 @@ import type { AuthenticatedUser } from '../authenticated-user';
 import { AuthService } from '../auth.service';
 import { isDemoPersonaUser } from '../demo-boundary';
 import { assertTokenAcceptedHere } from '../token-use';
+import { attachPrincipal } from '../../access/principal';
 
 const logger = createLogger('JwtOrSessionGuard');
 
@@ -42,6 +43,7 @@ export class JwtOrSessionGuard extends AuthGuard('jwt') {
       }
       logger.verbose(`Auth via session: ${request.session.userId}`);
       request.user = { userId: request.session.userId };
+      attachPrincipal(request);
       return true;
     }
     
@@ -52,6 +54,7 @@ export class JwtOrSessionGuard extends AuthGuard('jwt') {
         machines: false,
       });
       logger.verbose('Auth via JWT');
+      attachPrincipal(request);
       return result as boolean;
     } catch {
       logger.debug('Auth failed - no session and no valid JWT');

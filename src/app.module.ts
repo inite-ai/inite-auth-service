@@ -27,6 +27,7 @@ import { AppOrgsModule } from './app-orgs/app-orgs.module';
 import { PartnerRoleModule } from './service-roles/partner-role.module';
 import { SamlModule } from './auth/saml/saml.module';
 import { AuditModule } from './audit/audit.module';
+import { AccessModule } from './access/access.module';
 import { SecurityEventsModule } from './security-events/security-events.module';
 import { AccountModule } from './account/account.module';
 import { CommonModule } from './common/common.module';
@@ -109,6 +110,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     // Audit (global) — durable OAuth + client lifecycle audit trail
     AuditModule,
     SecurityEventsModule,
+    AccessModule,
     DpopModule,
     AccountModule,
 

@@ -16,6 +16,7 @@ import {
 import { validateEmail, validatePassword } from '@/lib/validation'
 import { useT } from '@/lib/i18n'
 import SignupSent from '@/components/SignupSent'
+import { useChallenge } from '@/components/Challenge'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 
 interface PasswordAuthProps {
@@ -36,6 +37,11 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
   const [name, setName] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
   const router = useRouter()
+  // A sign-up is always covered when the challenge is on; a sign-in only in its `all` mode.
+  const challenge = useChallenge(
+    mode === 'register' ? 'signup' : 'signin',
+    mode === 'register' ? 'signup' : 'login',
+  )
 
   const emailError = emailTouched ? validateEmail(email) : null
   const passwordError =
@@ -65,8 +71,8 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
 
       // Use fetch for OAuth flow (needs credentials), axios for direct
       const data = isOAuthFlow(oauthParams)
-        ? await fetchWithCredentials(endpoint, payload)
-        : (await api.post(endpoint, payload)).data
+        ? await fetchWithCredentials(endpoint, payload, challenge.headers())
+        : (await api.post(endpoint, payload, { headers: challenge.headers() })).data
 
       // A sign-up is answered the same for a new and a taken address, with
       // no session: the next step is the link in the mail.
@@ -102,7 +108,10 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         error?.response?.data?.error === 'password_breached' ||
         error?.body?.error === 'password_breached' ||
         /password_breached/.test(String(error?.message ?? ''))
-      if (breached) {
+      const challengeMessage = challenge.errorMessage(error)
+      if (challengeMessage) {
+        toast.error(challengeMessage)
+      } else if (breached) {
         const count =
           error?.response?.data?.breach_count ?? error?.body?.breach_count ?? '?'
         toast.error(t('auth.password.error.breached', { count }))
@@ -114,6 +123,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         )
       }
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -196,10 +206,12 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
           </div>
         )}
 
+        {challenge.widget}
+
         <Button
           type="submit"
           loading={loading}
-          disabled={!email || !password}
+          disabled={!email || !password || challenge.pending}
           icon={<Lock className="w-5 h-5" />}
           className="from-gray-600 to-gray-800 hover:from-gray-700 hover:to-gray-900 mt-6"
         >
@@ -235,18 +247,22 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
 
 // Helper for fetch with credentials (needed for cookies in OAuth flow).
 // Mirrors the /v1 prefix that lib/api.ts applies to axios calls.
-async function fetchWithCredentials(endpoint: string, payload: object) {
+async function fetchWithCredentials(
+  endpoint: string,
+  payload: object,
+  extraHeaders: Record<string, string>,
+) {
   const url = endpoint.startsWith('/v1/') ? endpoint : `/v1${endpoint}`
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     credentials: 'include',
     body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
-    throw new Error(error.message || 'Request failed')
+    throw Object.assign(new Error(error.message || 'Request failed'), { body: error })
   }
 
   return response.json()

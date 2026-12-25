@@ -22,6 +22,7 @@ import { IdentityEmailService } from '../identity/identity-email.service';
 import { swallow } from '../common/fire-and-forget';
 import { RegisterWithPasswordDto } from './dto/register-with-password.dto';
 import { LoginWithPasswordDto } from './dto/login-with-password.dto';
+import { ChallengeGuard, RequiresChallenge } from '../common/challenge/challenge.guard';
 import { SendMagicLinkDto } from './dto/send-magic-link.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -65,6 +66,8 @@ export class AuthController {
 
   @Access.public('sign-up with a password')
   @Post('password/register')
+  @RequiresChallenge('signup', 'signup')
+  @UseGuards(ChallengeGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async registerWithPassword(
     @Body() body: RegisterWithPasswordDto,
@@ -117,7 +120,8 @@ export class AuthController {
   @SignInDoor('password')
   // Per address (@Throttle), per account (LoginEmailThrottlerGuard), per
   // address across accounts (IpFloodGuard) and per network (LoginSubnetGuard).
-  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, LoginSubnetGuard)
+  @RequiresChallenge('signin', 'login')
+  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, LoginSubnetGuard, ChallengeGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async loginWithPassword(
     @Body() body: LoginWithPasswordDto,
@@ -205,7 +209,8 @@ export class AuthController {
   // Per IP (the global throttler), per address (LoginEmailThrottlerGuard) and
   // per IP across addresses (IpFloodGuard): a sign-in link mints an account,
   // and on the customer lane a membership, so it is capped like a login.
-  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard)
+  @RequiresChallenge('signup', 'magic_link')
+  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, ChallengeGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async sendMagicLink(@Body() body: SendMagicLinkDto, @Res({ passthrough: true }) res: ExpressResponse) {
     // Remember the asking browser: the link resumes its OAuth continuation
@@ -273,7 +278,8 @@ export class AuthController {
 
   @Access.public('mails a reset link to the address given')
   @Post('password/reset-request')
-  @UseGuards(LoginEmailThrottlerGuard)
+  @RequiresChallenge('signin', 'password_reset')
+  @UseGuards(LoginEmailThrottlerGuard, ChallengeGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async requestPasswordReset(@Body() body: RequestPasswordResetDto) {
     await this.authService.requestPasswordReset(body.email, body.oauthParams);

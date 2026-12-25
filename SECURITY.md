@@ -243,6 +243,48 @@ of it is an env var.
   `federation`, `saml`, `scim`), for which client if known, and whether the
   account starts with a proven or vouched-for contact. No address is in it.
 
+### A challenge on the hosted forms (Cloudflare Turnstile)
+
+Off by default, and off until both keys are set. All of it is runtime
+settings in Admin → Settings → Sign-up protection; the sign-in pages read
+what applies from `GET /v1/auth/challenge`, not from a build variable.
+
+| Setting | Default | |
+|---|---|---|
+| `TURNSTILE_ENABLED` | off | the switch |
+| `TURNSTILE_SITE_KEY` | unset | public; the browser reads it |
+| `TURNSTILE_SECRET_KEY` | unset | a secret setting: stored like the others, never shown by the admin API or panel |
+| `TURNSTILE_MODE` | `signup` | `signup`: password sign-up, the sign-in link, the e-mail code. `all`: also password sign-in and the password-reset request |
+| `TURNSTILE_FAIL_OPEN` | off | off: a verifier that cannot be reached is a retryable 503. On: the request is let through and recorded |
+| `TURNSTILE_VERIFY_URL` | Cloudflare's `siteverify` | for a deployment that reaches Cloudflare through its own proxy |
+
+- **What the server checks.** The token travels in the `X-Turnstile-Token`
+  header. One guard (`src/common/challenge/`) verifies it with Cloudflare's
+  `siteverify` under a 4 s timeout: it must be solved, for the hostname of
+  `FRONTEND_URL`, for the action of the door it is sent to, and not seen
+  before (a 10-minute mark in Redis, besides Cloudflare's own single use).
+  A refusal is a 403 `challenge_failed`; nothing is created and nothing is
+  mailed.
+- **What OAuth clients see.** Nothing: the OAuth endpoints (`/oauth/token`,
+  `/oauth/authorize`, `/oauth/register`, the device flow), the proof of a
+  mailed link or code, and everything a signed-in person does. A client's
+  token flow does not change. The challenge is for the hosted e-mail and
+  password forms only.
+- **What stops working when it is on.** A caller of a covered door that
+  cannot show the widget on the sign-in pages' own hostname: a script, or
+  the SDK's `registerWithPassword` and `sendMagicLink` called from another
+  site (and `loginWithPassword` in `all` mode). Those callers are meant to
+  use the hosted pages through OAuth.
+- **Content-Security-Policy.** `https://challenges.cloudflare.com` is in
+  `script-src` and `frame-src` statically (`frontend/next.config.js`): the
+  header is fixed at build time and the switch is not. With the switch off
+  no page requests anything from that origin.
+- **Cloudflare's testing keys** pass every visitor. They are for a local
+  check, not for a deployment.
+- **Recorded.** `challenge.failed` and `challenge.unavailable` security
+  events (sampled under a flood) and the counter
+  `auth_challenge_verifications_total{action,result}`.
+
 ## Mail to addresses nobody has proven
 
 Anybody can type an address that is not theirs into a sign-up, a sign-in

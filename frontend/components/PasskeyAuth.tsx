@@ -10,6 +10,7 @@ import {
 } from '@simplewebauthn/browser'
 import toast from 'react-hot-toast'
 import { useRouter } from 'next/navigation'
+import { useChallenge } from '@/components/Challenge'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
@@ -30,6 +31,7 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
   // created, then the passkey is added to the now signed-in account. 'failed'
   // is a signed-in user whose authenticator said no: they may retry or go on.
   const [step, setStep] = useState<'email' | 'code' | 'failed'>('email')
+  const challenge = useChallenge('signup', 'email_code')
   const signedInToken = useRef<string | null>(null)
   const router = useRouter()
   // Guards the conditional-UI ceremony so React Strict Mode's double-invoke
@@ -138,12 +140,15 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
       // Always-generic response server-side: it does not say whether the
       // address already has an account. It does not need to — the code works
       // for both, and an existing account simply gets a passkey added.
-      await api.post('/auth/otp/request', { email })
+      await api.post('/auth/otp/request', { email }, { headers: challenge.headers() })
       setStep('code')
       toast.success('Code sent — check your email')
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Could not send a code')
+      toast.error(
+        challenge.errorMessage(error) || error.response?.data?.message || 'Could not send a code',
+      )
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -250,7 +255,8 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
               placeholder="your@email.com"
               required
             />
-            <Button onClick={requestCode} loading={loading} disabled={!email} icon={<Fingerprint className="w-5 h-5" />}>
+            {challenge.widget}
+            <Button onClick={requestCode} loading={loading} disabled={!email || challenge.pending} icon={<Fingerprint className="w-5 h-5" />}>
               {loading ? 'Sending…' : 'Send a code'}
             </Button>
           </>

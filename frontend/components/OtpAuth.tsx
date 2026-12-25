@@ -9,6 +9,7 @@ import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
 import { validateEmail } from '@/lib/validation'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
+import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
 
 interface OtpAuthProps {
@@ -24,6 +25,7 @@ interface OtpAuthProps {
 export default function OtpAuth({ oauthParams }: OtpAuthProps) {
   const router = useRouter()
   const t = useT()
+  const challenge = useChallenge('signup', 'email_code')
   const [loading, setLoading] = useState(false)
   const [step, setStep] = useState<'request' | 'verify'>('request')
   // login_hint (an invite's address) prefills; the person can still change it.
@@ -40,12 +42,17 @@ export default function OtpAuth({ oauthParams }: OtpAuthProps) {
     setLoading(true)
     try {
       // Always-generic response server-side (no account enumeration).
-      await api.post('/auth/otp/request', { email })
+      await api.post('/auth/otp/request', { email }, { headers: challenge.headers() })
       setStep('verify')
       toast.success(t('auth.otp.sent'))
     } catch (error: any) {
-      toast.error(error.response?.data?.message || t('auth.otp.error.send'))
+      toast.error(
+        challenge.errorMessage(error) ||
+          error.response?.data?.message ||
+          t('auth.otp.error.send'),
+      )
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -100,10 +107,11 @@ export default function OtpAuth({ oauthParams }: OtpAuthProps) {
             autoComplete="email"
             required
           />
+          {challenge.widget}
           <Button
             type="submit"
             loading={loading}
-            disabled={!email}
+            disabled={!email || challenge.pending}
             icon={<KeyRound className="w-5 h-5" />}
           >
             {loading ? t('auth.otp.cta.sending') : t('auth.otp.cta.send')}

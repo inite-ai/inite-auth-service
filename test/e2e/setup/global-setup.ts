@@ -19,6 +19,11 @@ import {
 } from '../support/env';
 import { E2E_DISPOSABLE_SOURCE } from '../support/env';
 import { startMailSink } from '../support/mail-sink';
+import {
+  CHALLENGE_SECRET_KEY,
+  CHALLENGE_SITE_KEY,
+  startChallengeStub,
+} from '../support/challenge-stub';
 import { settingDef } from '../../../src/common/settings/settings.registry';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -92,7 +97,11 @@ function freePort(): Promise<number> {
  * the production defaults (RS256, required secrets). Every secret is made
  * here for one run and never written anywhere.
  */
-function appEnvironment(port: number, smtpPort: number): Record<string, string> {
+function appEnvironment(
+  port: number,
+  smtpPort: number,
+  challengeUrl: string,
+): Record<string, string> {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
@@ -147,6 +156,14 @@ function appEnvironment(port: number, smtpPort: number): Record<string, string> 
     // suite reaches no network: the table is filled below as a refresh
     // would have left it a moment ago, for this source, so nothing is due.
     SIGNUP_DISPOSABLE_LIST_SOURCES: E2E_DISPOSABLE_SOURCE,
+    // The challenge is on for every door it can cover, verified by the
+    // suite's own verifier (support/challenge-stub.ts): each sign-up and
+    // sign-in below passes the real guard, and the OAuth flows run beside it.
+    TURNSTILE_ENABLED: 'true',
+    TURNSTILE_MODE: 'all',
+    TURNSTILE_SITE_KEY: CHALLENGE_SITE_KEY,
+    TURNSTILE_SECRET_KEY: CHALLENGE_SECRET_KEY,
+    TURNSTILE_VERIFY_URL: challengeUrl,
     OTEL_SDK_DISABLED: 'true',
     // dotenv (src/main.ts) reads this path instead of a developer's .env.
     DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),
@@ -221,7 +238,8 @@ export default async function globalSetup(): Promise<void> {
 
   const sink = await startMailSink();
   const port = await freePort();
-  const env = appEnvironment(port, sink.smtpPort);
+  const challenge = await startChallengeStub();
+  const env = appEnvironment(port, sink.smtpPort, challenge.url);
   const childEnv = { ...process.env, ...env };
 
   // The repo's one migration path; on an empty database it is

@@ -17,6 +17,7 @@ import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
 import { SENSITIVE_ACTION_SETTINGS } from './sensitive-action-settings';
 import { SIGNUP_QUOTA_SETTINGS } from './signup-quota-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
+import { TURNSTILE_SETTINGS } from './turnstile-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
 export type SettingType = 'flag' | 'duration' | 'csv' | 'text';
@@ -112,6 +113,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   },
   ...SIGNUP_SETTINGS,
   ...SIGNUP_QUOTA_SETTINGS,
+  ...TURNSTILE_SETTINGS,
   ...SIGN_IN_PRESSURE_SETTINGS,
   ...MAIL_SETTINGS,
   // --- Tokens ---

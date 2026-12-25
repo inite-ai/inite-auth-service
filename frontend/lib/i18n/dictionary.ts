@@ -182,6 +182,14 @@ export const en = {
   'auth.password.error.generic': 'Authentication failed',
   'auth.password.error.fillFields': 'Please fill in all fields',
 
+  // Verification challenge (shown only when an operator has switched it on)
+  'auth.challenge.label': 'Verification that you are a person',
+  'auth.challenge.error.failed': 'Verification was not completed. Complete it and try again.',
+  'auth.challenge.error.unavailable':
+    'Verification could not be checked right now. Try again in a moment.',
+  'auth.challenge.error.widget': 'Verification did not complete.',
+  'auth.challenge.retry': 'Try again',
+
   // Forgot / reset password
   'auth.password.forgot': 'Forgot password?',
   'auth.reset.request.title': 'Reset your password',

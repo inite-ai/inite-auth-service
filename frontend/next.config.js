@@ -6,7 +6,12 @@ const createMDX = require('@next/mdx')
  * - `frame-ancestors 'none'` + `X-Frame-Options: DENY`: the sign-in, consent,
  *   device-approval, account and admin pages are never shown inside another
  *   site's frame. There is no exception: the iframe login is gone.
- * - `script-src`: this origin and Telegram's login widget, nothing else.
+ * - `script-src`: this origin, Telegram's login widget and Cloudflare's
+ *   Turnstile script, nothing else. Turnstile's origin is listed whether or
+ *   not the challenge is switched on: the header is fixed at build time and
+ *   the switch is a runtime setting. With the switch off no page requests
+ *   anything from it (components/Challenge.tsx). `frame-src` lists it for
+ *   the same reason: the widget runs in a frame it serves.
  *   'unsafe-inline' stays because the pages are prerendered and Next.js
  *   boots them with inline scripts; a per-request nonce would need every
  *   page rendered on demand.
@@ -18,15 +23,17 @@ const createMDX = require('@next/mdx')
  * Kept in this file, not a module beside it: the build reads next.config.js
  * alone. Held by test/frontend-security-headers.spec.ts.
  */
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com'
+
 function contentSecurityPolicy({ dev }) {
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://telegram.org`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://telegram.org ${TURNSTILE_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src 'self' https: wss:${dev ? ' http: ws:' : ''}`,
-    "frame-src 'self' https://oauth.telegram.org https://telegram.org",
+    `frame-src 'self' https://oauth.telegram.org https://telegram.org ${TURNSTILE_ORIGIN}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",

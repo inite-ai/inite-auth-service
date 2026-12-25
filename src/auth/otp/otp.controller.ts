@@ -25,6 +25,7 @@ import { RequestMfaOtpDto } from './dto/request-mfa-otp.dto';
 import { VerifyMfaOtpDto } from './dto/verify-mfa-otp.dto';
 import { CurrentUserId } from '../decorators/current-user.decorator';
 import { Access } from '../../access/access.decorator';
+import { ChallengeGuard, RequiresChallenge } from '../../common/challenge/challenge.guard';
 import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 
 /**
@@ -59,7 +60,8 @@ export class OtpController {
   @HttpCode(200)
   // Per address (LoginEmailThrottlerGuard + OtpService's cooldown and hourly
   // cap), per IP (the global throttler) and per IP across addresses (IpFloodGuard).
-  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard)
+  @RequiresChallenge('signup', 'email_code')
+  @UseGuards(LoginEmailThrottlerGuard, IpFloodGuard, ChallengeGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Email a one-time login code' })
   async requestLogin(@Body() body: RequestOtpLoginDto) {

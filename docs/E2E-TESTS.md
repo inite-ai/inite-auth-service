@@ -57,7 +57,12 @@ These are read by the test setup only. The application has no new variable.
    start and, nothing being due, asks no source: a run reaches no network.
    Fetching itself is covered by unit tests against a loopback HTTP stub
    (`src/common/signup/__tests__/disposable-list.service.spec.ts`).
-6. Boots the application by importing `src/main.ts`, in production mode
+6. Starts a stand-in for the Turnstile verifier on loopback
+   (`support/challenge-stub.ts`). The application runs with the challenge on
+   for every door it can cover, so each sign-up and sign-in of the suite
+   passes the real guard; a `Visitor` sends a solved token to those doors
+   unless a test says otherwise.
+7. Boots the application by importing `src/main.ts`, in production mode
    (RS256, production env checks), on a free port, and waits for `/health`.
    Signing keys and secrets are generated for the run and never written down.
    The boot happens from an empty working directory, so a developer's `.env`

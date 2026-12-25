@@ -173,6 +173,12 @@ export const pt: Partial<Dict> = {
   'auth.password.error.breached':
     'Esta senha aparece em {count} vazamentos de dados conhecidos. Escolha uma senha única.',
   'auth.password.error.generic': 'Falha na autenticação',
+  'auth.challenge.label': 'Verificação de que você é uma pessoa',
+  'auth.challenge.error.failed': 'A verificação não foi concluída. Conclua e tente de novo.',
+  'auth.challenge.error.unavailable':
+    'Não foi possível conferir a verificação agora. Tente de novo em instantes.',
+  'auth.challenge.error.widget': 'A verificação não foi concluída.',
+  'auth.challenge.retry': 'Tentar de novo',
   'auth.password.error.fillFields': 'Preencha todos os campos',
 
   // Forgot / reset password

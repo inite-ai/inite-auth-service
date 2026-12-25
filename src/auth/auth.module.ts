@@ -1,3 +1,4 @@
+import { ChallengeController } from './challenge.controller';
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
@@ -38,7 +39,7 @@ import { PasskeyNoticeService } from './passkey-notice.service';
     IpFloodGuard,
     LoginSubnetGuard,
   ],
-  controllers: [AuthController, MailPreferenceController, PasskeyController, PasskeyStepUpController, AuthAccountController],
+  controllers: [AuthController, ChallengeController, MailPreferenceController, PasskeyController, PasskeyStepUpController, AuthAccountController],
   exports: [AuthService, JwtAuthGuard],
 })
 export class AuthModule {}

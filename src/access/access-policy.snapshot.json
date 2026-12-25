@@ -279,6 +279,11 @@
     "access": "machine scope=orgs:manage",
     "guards": "machine scope=orgs:manage"
   },
+  "GET /v1/auth/challenge": {
+    "handler": "ChallengeController.config",
+    "access": "public: browser configuration of the sign-in pages: a public site key, no secret",
+    "guards": "none"
+  },
   "GET /v1/auth/identity/did": {
     "handler": "IdentityController.getDid",
     "access": "person audience=auth",

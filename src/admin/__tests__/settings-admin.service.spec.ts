@@ -32,6 +32,25 @@ describe('SettingsAdminService', () => {
     expect(rar.source).toBe('env');
   });
 
+  it('the Turnstile secret key is a secret setting: set, never shown, and the site key is', () => {
+    const { svc } = setup({
+      TURNSTILE_SECRET_KEY: 'not-a-real-secret',
+      TURNSTILE_SITE_KEY: 'site-key',
+    });
+    const list = svc.list();
+    const secret = list.find((s) => s.key === 'TURNSTILE_SECRET_KEY')!;
+    expect(secret).toMatchObject({ secret: true, value: null, isSet: true });
+    expect(JSON.stringify(list)).not.toContain('not-a-real-secret');
+    expect(list.find((s) => s.key === 'TURNSTILE_SITE_KEY')).toMatchObject({
+      secret: false,
+      value: 'site-key',
+    });
+    expect(list.find((s) => s.key === 'TURNSTILE_ENABLED')).toMatchObject({
+      isSet: false,
+      value: '',
+    });
+  });
+
   it('sets a valid override and audit-logs it', async () => {
     const { svc, store, audit } = setup();
     await svc.set('RAR_ENABLED', 'true', 'did:key:admin');

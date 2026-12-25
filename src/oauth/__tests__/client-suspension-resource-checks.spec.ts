@@ -14,7 +14,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { ScimGuard } from '../../scim/scim.guard';
 import { PartnerRoleGuard } from '../../service-roles/partner-role.guard';
 import { AgentsService } from '../agents.service';
-import { OAuthSessionController } from '../oauth-session.controller';
+import { OAuthUserinfoController } from '../oauth-userinfo.controller';
 
 /**
  * Access tokens are signed and live to their expiry: suspending a client
@@ -161,16 +161,9 @@ describe('a person’s access token issued to a suspended client', () => {
   it('reads nothing at GET /oauth/userinfo', async () => {
     const getUserInfo = jest.fn(async () => ({ sub: person.did }));
     const controller = (suspended: boolean) =>
-      new OAuthSessionController(
+      new OAuthUserinfoController(
         { getUserInfo } as never,
         { isClientSuspended: jest.fn(async () => suspended) } as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
       );
     const principal = { kind: 'user', userId: 'u1', clientId: 'partner-app', scope: new Set(['openid']) } as never;
     await expect(controller(false).userinfo(principal)).resolves.toEqual({ sub: person.did });

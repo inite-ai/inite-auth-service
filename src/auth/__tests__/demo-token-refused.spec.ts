@@ -5,8 +5,23 @@ import { JwtOrSessionGuard } from '../guards/jwt-or-session.guard';
 import type { AuthService } from '../auth.service';
 import type { JwksService } from '../../common/jwks.service';
 import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
+import { OAuthClientInfoController } from '../../oauth/oauth-client-info.controller';
+import { OAuthConsentsController } from '../../oauth/oauth-consents.controller';
+import { OAuthIntrospectionController } from '../../oauth/oauth-introspection.controller';
+import { OAuthRevocationController } from '../../oauth/oauth-revocation.controller';
 import { OAuthSessionController } from '../../oauth/oauth-session.controller';
+import { OAuthUserinfoController } from '../../oauth/oauth-userinfo.controller';
 import { DEMO_ORG_ID, DEMO_PERSONAS } from '../../organizations/demo-tenant';
+
+/** The controllers that share what used to be one: the property holds over all of them. */
+const SESSION_SIDE_CONTROLLERS = [
+  OAuthSessionController,
+  OAuthUserinfoController,
+  OAuthRevocationController,
+  OAuthIntrospectionController,
+  OAuthClientInfoController,
+  OAuthConsentsController,
+];
 
 /** A request under the Bearer scheme, as the strategy receives it. */
 const BEARER = { headers: { authorization: 'Bearer t' } } as never;
@@ -144,22 +159,14 @@ describe('JwtOrSessionGuard refuses a session of a demo persona', () => {
 describe('POST /oauth/introspect with a demo token', () => {
   function build(payload: Record<string, unknown>) {
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) } as unknown as AuthService;
-    const oauthService = {};
     const clientRegistry = {
       validateClientWithSecret: jest.fn().mockResolvedValue({ clientId: 'inite-rent' }),
       isClientSuspended: jest.fn().mockResolvedValue(false),
     };
-    const origins = {};
-    const controller = new OAuthSessionController(
-      oauthService as never,
+    const controller = new OAuthIntrospectionController(
       clientRegistry as never,
-      {} as never,
-      origins as never,
       verifying,
-      {} as never,
       { introspectionClaims: jest.fn().mockResolvedValue(null) } as never,
-      {} as never,
-      {} as never,
     );
     return { controller };
   }
@@ -167,6 +174,9 @@ describe('POST /oauth/introspect with a demo token', () => {
   it('there is no way to turn a token in a URL into a browser session: the route is gone', () => {
     const { controller } = build(demoClaims);
     expect((controller as unknown as Record<string, unknown>).setSession).toBeUndefined();
+    for (const ctrl of SESSION_SIDE_CONTROLLERS) {
+      expect((ctrl.prototype as unknown as Record<string, unknown>).setSession).toBeUndefined();
+    }
   });
 
   it('kept: a product authenticated as a client can still introspect a demo token', async () => {

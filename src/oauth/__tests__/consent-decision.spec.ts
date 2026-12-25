@@ -2,8 +2,23 @@ import type { Request } from 'express';
 import { ConsentService } from '../consent.service';
 import { ConsentTicketService } from '../consent-ticket.service';
 import { OAuthConsentController } from '../oauth-consent.controller';
+import { OAuthClientInfoController } from '../oauth-client-info.controller';
+import { OAuthConsentsController } from '../oauth-consents.controller';
+import { OAuthIntrospectionController } from '../oauth-introspection.controller';
+import { OAuthRevocationController } from '../oauth-revocation.controller';
 import { OAuthSessionController } from '../oauth-session.controller';
+import { OAuthUserinfoController } from '../oauth-userinfo.controller';
 import { StepUpService } from '../step-up.service';
+
+/** The controllers that share what used to be one: the property holds over all of them. */
+const SESSION_SIDE_CONTROLLERS = [
+  OAuthSessionController,
+  OAuthUserinfoController,
+  OAuthRevocationController,
+  OAuthIntrospectionController,
+  OAuthClientInfoController,
+  OAuthConsentsController,
+];
 
 /**
  * The consent decision belongs to the server. The screen is shown only what
@@ -199,14 +214,18 @@ describe('the consent endpoints are the only way from a consent screen to a code
   // `GET consent-check`) took the request from the page. Nothing first-party
   // calls them any more, and they are gone.
   it('the session controller has no route that makes a code or answers whether to ask', () => {
-    const routes = Object.getOwnPropertyNames(OAuthSessionController.prototype)
-      .map((name) => Reflect.getMetadata('path', (OAuthSessionController.prototype as never)[name]) as unknown)
-      .filter((path): path is string => typeof path === 'string');
+    const routes = SESSION_SIDE_CONTROLLERS.flatMap((ctrl) =>
+      Object.getOwnPropertyNames(ctrl.prototype).map(
+        (name) => Reflect.getMetadata('path', (ctrl.prototype as never)[name]) as unknown,
+      ),
+    ).filter((path): path is string => typeof path === 'string');
     expect(routes).toContain('consents');
     expect(routes).not.toContain('create-code');
     expect(routes).not.toContain('consent-check');
-    const proto = OAuthSessionController.prototype as unknown as Record<string, unknown>;
-    expect(proto.createCode).toBeUndefined();
-    expect(proto.consentCheck).toBeUndefined();
+    for (const ctrl of SESSION_SIDE_CONTROLLERS) {
+      const proto = ctrl.prototype as unknown as Record<string, unknown>;
+      expect(proto.createCode).toBeUndefined();
+      expect(proto.consentCheck).toBeUndefined();
+    }
   });
 });

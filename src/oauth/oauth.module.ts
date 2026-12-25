@@ -10,6 +10,11 @@ import { OAuthOriginsService } from './oauth-origins.service';
 import { OAuthController } from './oauth.controller';
 import { OAuthRequestController } from './oauth-request.controller';
 import { OAuthSessionController } from './oauth-session.controller';
+import { OAuthUserinfoController } from './oauth-userinfo.controller';
+import { OAuthRevocationController } from './oauth-revocation.controller';
+import { OAuthIntrospectionController } from './oauth-introspection.controller';
+import { OAuthClientInfoController } from './oauth-client-info.controller';
+import { OAuthConsentsController } from './oauth-consents.controller';
 import { TokenController } from './token.controller';
 import { OAuthRegisterController } from './oauth-register.controller';
 import { TokenGrantService } from './token-grant.service';
@@ -87,7 +92,12 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     AgentsController,
     OAuthController,
     OAuthRequestController,
+    OAuthUserinfoController,
+    OAuthRevocationController,
+    OAuthIntrospectionController,
     OAuthSessionController,
+    OAuthClientInfoController,
+    OAuthConsentsController,
     OAuthConsentController,
     OAuthDeviceApprovalController,
     TokenController,

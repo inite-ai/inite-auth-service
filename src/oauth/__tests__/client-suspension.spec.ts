@@ -21,7 +21,8 @@ import type { ResolvedAuthorizeParams } from '../dto/oauth-requests';
 import { MtlsService } from '../mtls.service';
 import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import { authorizeErrorMapper, tokenErrorMapper, toOAuthException } from '../oauth-errors';
-import { OAuthSessionController } from '../oauth-session.controller';
+import { OAuthIntrospectionController } from '../oauth-introspection.controller';
+import { OAuthRevocationController } from '../oauth-revocation.controller';
 import { TokenGrantService } from '../token-grant.service';
 import { TokenEndpointThrottlerGuard } from '../token-throttler.guard';
 import { TokenController } from '../token.controller';
@@ -280,18 +281,9 @@ describe('introspection (RFC 7662) and a suspended client', () => {
     const registry = new OAuthClientRegistryService(fakePrisma(rows).prisma);
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) };
     const apiKeys = { introspectionClaims: jest.fn().mockResolvedValue(null) };
-    const controller = new OAuthSessionController(
-      {} as never,
-      registry,
-      {} as never,
-      {} as never,
-      verifying as never,
-      {} as never,
-      apiKeys as never,
-      {} as never,
-      {} as never,
-    );
-    return { controller, verifying };
+    const controller = new OAuthIntrospectionController(registry, verifying as never, apiKeys as never);
+    const revocation = new OAuthRevocationController(registry, {} as never);
+    return { controller, revocation, verifying };
   }
   const resourceServer = confidential({ clientId: 'resource-server' });
 
@@ -328,8 +320,8 @@ describe('introspection (RFC 7662) and a suspended client', () => {
   });
 
   it('a suspended client cannot revoke either: it is refused before any token is touched', async () => {
-    const { controller } = build([confidential(SUSPENDED)], {});
-    await expect(controller.revoke('rt', 'partner-app', SECRET)).rejects.toBeInstanceOf(
+    const { revocation } = build([confidential(SUSPENDED)], {});
+    await expect(revocation.revoke('rt', 'partner-app', SECRET)).rejects.toBeInstanceOf(
       ClientSuspendedException,
     );
   });

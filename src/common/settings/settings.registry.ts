@@ -20,6 +20,16 @@ import { SIGNUP_QUOTA_SETTINGS } from './signup-quota-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
 import { TURNSTILE_SETTINGS } from './turnstile-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
+import { FEATURE_GATE_SETTINGS } from './feature-gate-settings';
+import { MTLS_SETTINGS } from './mtls-settings';
+import { OPERATOR_SETTINGS } from './operator-settings';
+import { RAR_SETTINGS } from './rar-settings';
+import {
+  M2M_TOKEN_SETTINGS,
+  TOKEN_CLAIM_SETTINGS,
+  TOKEN_LANE_SETTINGS,
+  TOKEN_LIFETIME_SETTINGS,
+} from './token-settings';
 
 export type SettingType = 'flag' | 'duration' | 'csv' | 'text';
 
@@ -38,172 +48,17 @@ export interface SettingDef {
 }
 
 export const SETTINGS_REGISTRY: readonly SettingDef[] = [
-  // --- Security features (RFC gates) ---
-  {
-    key: 'RAR_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'Rich Authorization Requests',
-    description: 'RFC 9396 — accept typed `authorization_details` at /authorize + /par.',
-  },
-  {
-    key: 'TON_WALLET_LINKING_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'TON wallet linking',
-    description:
-      'Accept TON Connect ton_proof at /wallet/ton/link. Off until the proof has been exercised against live wallets across TON wallet versions.',
-  },
-  {
-    key: 'EVM_SIGNATURE_RPC_URL',
-    type: 'text',
-    group: 'Wallets',
-    label: 'RPC for contract-wallet signatures',
-    description:
-      'A wallet that is a contract (Coinbase Smart Wallet, Safe) has no key to recover a signature from: ' +
-      'the contract is asked on the one chain this RPC serves (EIP-1271, ERC-6492), read-only. ' +
-      'For example https://mainnet.base.org. Not set = only ordinary keys can sign in or be linked.',
-  },
-  {
-    key: 'WALLETCONNECT_PROJECT_ID',
-    type: 'text',
-    group: 'Wallets',
-    label: 'WalletConnect project id',
-    description:
-      'The project id from Reown (WalletConnect) for linking a mobile wallet by QR code. ' +
-      'It is public: the browser reads it. Not set = WalletConnect is not offered.',
-  },
-  {
-    key: 'MTLS_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'mTLS + certificate-bound tokens',
-    description: 'RFC 8705 — mutual-TLS client auth and cnf["x5t#S256"] token binding.',
-  },
-  {
-    key: 'SCIM_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'SCIM 2.0 provisioning',
-    description: 'RFC 7643/7644 — inbound user/group sync at /scim/v2.',
-  },
-  {
-    key: 'SAML_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'SAML 2.0 SSO',
-    description: 'Inbound enterprise SSO at /v1/auth/saml (Service Provider).',
-  },
-  {
-    key: 'TELEGRAM_PROVIDER_ENABLED',
-    type: 'flag',
-    group: 'Security features',
-    label: 'Telegram sign-in',
-    description:
-      'Accept Telegram Login Widget and Mini App initData sign-ins at /v1/auth/telegram, ' +
-      'verified with the bots in TELEGRAM_BOTS (tokens env-only). Off = the surface 404s.',
-  },
-  {
-    key: 'TELEGRAM_AUTH_MAX_AGE',
-    type: 'duration',
-    group: 'Security features',
-    label: 'Telegram payload max age',
-    description:
-      'Oldest auth_date a Telegram widget payload or initData is accepted with (e.g. 1h, 1d).',
-    default: '1d',
-  },
+  ...FEATURE_GATE_SETTINGS,
   ...SIGNUP_SETTINGS,
   ...SIGNUP_QUOTA_SETTINGS,
   ...TURNSTILE_SETTINGS,
   ...SIGN_IN_PRESSURE_SETTINGS,
   ...MAIL_SETTINGS,
-  // --- Tokens ---
-  {
-    key: 'RBAC_TOKEN_CLAIMS_ENABLED',
-    type: 'flag',
-    group: 'Tokens',
-    label: 'RBAC token claims',
-    description: 'Embed organization + role claims in issued access tokens.',
-  },
+  ...TOKEN_CLAIM_SETTINGS,
   ...ORGANISATION_SETTINGS,
-  {
-    key: 'CUSTOMER_LANE_ENABLED',
-    type: 'flag',
-    group: 'Tokens',
-    label: 'Customer lane (storefront sign-in)',
-    description:
-      "A tenant's own customers sign in through auth: a client marked customerLane " +
-      'that sends organization=<slug> gets a passwordless (email code or link) person ' +
-      'a `customer` membership in that org, and a token for it (org_role=customer). ' +
-      'Off = the organization parameter is ignored and no customer is ever created.',
-  },
-  {
-    key: 'DEMO_GRANT_ENABLED',
-    type: 'flag',
-    group: 'Tokens',
-    label: 'Demo sign-in grant',
-    description:
-      'Let a first-party confidential client exchange `demo:<persona>` ' +
-      '(RFC 8693, subject_token_type urn:inite:params:oauth:token-type:demo-persona) ' +
-      'for a read-only 2 h token of that persona in the «Atlântica Group (demo)» org. ' +
-      'No refresh token. On by default (owner, 19.11.2026); "false" turns it off, and ' +
-      'then every demo request is refused with invalid_grant.',
-    default: 'true',
-  },
-  // --- Platform operators (issue #363, auth/operator-assurance.ts) ---
-  {
-    key: 'OPERATOR_REQUIRES_PASSKEY',
-    type: 'flag',
-    group: 'Platform operators',
-    label: 'Operator power needs a recent passkey',
-    description:
-      'A superadmin account is a platform operator (the `platform_role` claim, this admin panel) only after a ' +
-      'passkey sign-in or passkey step-up no older than the age below; otherwise it is an ordinary user. ' +
-      'Can be turned on only from a fresh passkey session, and only when a superadmin has a passkey. ' +
-      'Set it here, not in the environment (docs/OPERATOR-PASSKEY.md).',
-  },
-  {
-    key: 'OPERATOR_PASSKEY_MAX_AGE',
-    type: 'duration',
-    group: 'Platform operators',
-    label: 'Passkey sign-in age for operator power',
-    description:
-      'How old the last passkey ceremony may be for a token to say "operator" (e.g. 12h). A refresh past it drops the claim.',
-    default: '12h',
-    maxSeconds: 7 * 24 * 3600,
-  },
-  {
-    key: 'OPERATOR_TOKEN_TTL',
-    type: 'duration',
-    group: 'Platform operators',
-    label: 'Operator access-token TTL',
-    description:
-      'Longest lifetime of a token that says "operator" while the passkey rule is on (e.g. 10m). The shorter of this and the usual TTL applies.',
-    default: '10m',
-    maxSeconds: 3600,
-  },
-  {
-    key: 'JWT_ACCESS_TOKEN_EXPIRY',
-    type: 'duration',
-    group: 'Tokens',
-    label: 'User access-token TTL',
-    description: 'Lifetime of user-flow access tokens (e.g. 10m, 1h).',
-    default: '10m',
-  },
-  {
-    key: 'REFRESH_REUSE_GRACE',
-    type: 'duration',
-    group: 'Tokens',
-    label: 'Refresh-token reuse grace',
-    description:
-      'RFC 9700 §4.14.2 — how long after a rotation the same client may present the ' +
-      'rotated refresh token again (processes sharing one sign-in refreshing at once) and ' +
-      'get back the same pair the rotation returned, while that pair is live. Later, or once ' +
-      'the family is revoked, a replay revokes the family as theft. Needs ' +
-      'FIELD_ENCRYPTION_KEY (the pair is kept encrypted for the window). 0 = off, at most 60s.',
-    default: '30s',
-    maxSeconds: 60,
-  },
+  ...TOKEN_LANE_SETTINGS,
+  ...OPERATOR_SETTINGS,
+  ...TOKEN_LIFETIME_SETTINGS,
   ...TOKEN_ACCEPTANCE_SETTINGS,
   ...CLIENT_REGISTRATION_SETTINGS,
   ...DPOP_SETTINGS,
@@ -211,56 +66,9 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...SECURITY_EVENTS_SETTINGS,
   ...SENSITIVE_ACTION_SETTINGS,
   ...EMAIL_CODE_SETTINGS,
-  {
-    key: 'JWT_M2M_ACCESS_TOKEN_EXPIRY',
-    type: 'duration',
-    group: 'Tokens',
-    label: 'M2M access-token TTL',
-    description: 'Lifetime of client_credentials / exchange tokens (e.g. 5m).',
-    default: '5m',
-  },
-  // --- RAR ---
-  {
-    key: 'AUTHORIZATION_DETAILS_TYPES',
-    type: 'csv',
-    group: 'Rich Authorization Requests',
-    label: 'Accepted authorization_details types',
-    description: 'Comma-separated allow-list advertised in discovery + enforced.',
-    default: 'inite_mcp_resource,payment_initiation,inite_wallet',
-  },
-  // --- mTLS ---
-  {
-    key: 'MTLS_CLIENT_CERT_HEADER',
-    type: 'text',
-    group: 'mTLS',
-    label: 'Forwarded client-cert header',
-    description: 'Proxy header carrying the client certificate.',
-    default: 'x-forwarded-tls-client-cert',
-  },
-  {
-    key: 'MTLS_ISSUER',
-    type: 'text',
-    group: 'mTLS',
-    label: 'mTLS host (endpoint aliases)',
-    description: 'Separate mTLS host advertised as mtls_endpoint_aliases.',
-  },
-  {
-    key: 'MTLS_TRUSTED_CA_CERT',
-    type: 'text',
-    group: 'mTLS',
-    label: 'Trusted client CA (PEM)',
-    description: 'PEM CA that tls_client_auth (PKI) client certs must chain to.',
-    secret: true,
-  },
-  {
-    key: 'MTLS_REVOKED_CERTS',
-    type: 'csv',
-    group: 'mTLS',
-    label: 'Revoked client certificates',
-    description:
-      'Deny-list checked on every mTLS client authentication (the edge has no CRL): ' +
-      'x5t#S256 thumbprints, hex SHA-256 fingerprints or hex serial numbers.',
-  },
+  ...M2M_TOKEN_SETTINGS,
+  ...RAR_SETTINGS,
+  ...MTLS_SETTINGS,
 ] as const;
 
 const BY_KEY = new Map(SETTINGS_REGISTRY.map((s) => [s.key, s]));

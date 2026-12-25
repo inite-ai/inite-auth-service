@@ -66,6 +66,9 @@ async function forgetEarlierSignUps(): Promise<void> {
     const counters = await redis.keys('mail:unproven:*');
     // And the new verified accounts counted per mail domain (signup-quota.service.ts).
     const verified = await redis.keys('signup:verified:*');
+    // And what the alert evaluator remembers having alerted on: the table of
+    // alerts starts empty, so a wave of this run is alerted on again.
+    const alerts = await redis.keys('security-alerts:*');
     await redis.del(
       'signup:global',
       // The hour's count of accounts created without an e-mail address.
@@ -74,6 +77,7 @@ async function forgetEarlierSignUps(): Promise<void> {
       'mail:unproven:d',
       ...counters,
       ...verified,
+      ...alerts,
     );
   } finally {
     redis.disconnect();

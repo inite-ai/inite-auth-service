@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { closeDb, db } from './support/db';
 import { ISSUER, mailUrl } from './support/env';
-import { mailTo, pkce, REDIRECT_URI, signedInPerson, unique } from './support/flows';
+import { mailedCode, mailTo, pkce, REDIRECT_URI, signedInPerson, unique } from './support/flows';
 import { claims, Visitor, type Reply } from './support/http';
 import { ageSession } from './support/session-store';
 
@@ -73,7 +73,7 @@ describe('a change to credentials needs a recent sign-in', () => {
 
     const sent = await visitor.post('/v1/auth/otp/mfa/request', { bearer, json: { channel: 'email' } });
     expect(sent.status).toBe(200);
-    const code = /\b(\d{6})\b/.exec(await mailTo(who.email, /\b\d{6}\b/))?.[1];
+    const code = await mailedCode(who.email);
     const wrong = await visitor.post('/v1/auth/otp/mfa/verify', {
       bearer,
       json: { code: code === '000000' ? '000001' : '000000' },

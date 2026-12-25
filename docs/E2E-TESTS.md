@@ -31,7 +31,7 @@ To use services you already run, point the suite at them:
 | Variable | Default | |
 |---|---|---|
 | `E2E_DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:5439/auth_e2e` | The database name must end in `_e2e`: the setup **drops and rebuilds its schema** on every run and refuses any other name. |
-| `E2E_REDIS_HOST`, `E2E_REDIS_PORT`, `E2E_REDIS_PASSWORD` | `127.0.0.1`, `6389`, none | Sessions and counters land here. Deleted at the start of a run: `signup:global`, the hour's count of sign-ups; `signup:no-email`, the hour's count of accounts created without an e-mail address; `mail:unproven:*`, the counts of mail to unproven addresses; and `signup:verified:*`, the new verified accounts counted per mail domain. |
+| `E2E_REDIS_HOST`, `E2E_REDIS_PORT`, `E2E_REDIS_PASSWORD` | `127.0.0.1`, `6389`, none | Sessions and counters land here. Deleted at the start of a run: `signup:global`, the hour's count of sign-ups; `signup:no-email`, the hour's count of accounts created without an e-mail address; `mail:unproven:*`, the counts of mail to unproven addresses; `signup:verified:*`, the new verified accounts counted per mail domain; and `security-alerts:*`, what the alert evaluator remembers having alerted on. |
 | `E2E_APP_LOGS` | unset | `1` prints the application's log to the terminal. |
 | `E2E_APP_LOG_FILE` | `<tmp>/inite-auth-e2e-app.log` | Where the application's log goes otherwise. |
 

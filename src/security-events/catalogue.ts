@@ -147,6 +147,13 @@ export type SecurityEvent =
   | (Common & { event: 'device.code_requested' })
   | (Common & { event: 'device.approved'; subjectUserId: string })
   | (Common & { event: 'device.refused'; reason: string })
+  /**
+   * A count over these events passed a threshold an operator set
+   * (alert-rules.ts): `details` holds the rule, the count, the threshold and
+   * the window, and what the count is about (an account, or a mailbox as its
+   * keyed hash). Written by the server itself, once per wave.
+   */
+  | (Common & { event: 'security.alert'; rule: string })
   /** An audit-trail entry that has no catalogue event of its own yet (audit-mapping.ts). */
   | (Common & { event: 'audit.recorded'; name: string; failed?: boolean });
 
@@ -219,6 +226,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'device.code_requested': { outcome: 'success', class: 'volume', sampled: ATTEMPTS },
   'device.approved': { outcome: 'success', class: 'change' },
   'device.refused': { outcome: 'refused', class: 'volume', sampled: ATTEMPTS },
+  'security.alert': { outcome: 'failure', class: 'change' },
   'audit.recorded': { outcome: 'success', class: 'change' },
 };
 
@@ -226,6 +234,21 @@ export const SECURITY_EVENT_NAMES = Object.keys(SECURITY_EVENTS) as SecurityEven
 
 export const VOLUME_EVENT_NAMES = SECURITY_EVENT_NAMES.filter(
   (name) => SECURITY_EVENTS[name].class === 'volume',
+);
+
+/** Every event about an attempt on a credential, whatever its outcome. */
+export const ATTEMPT_EVENT_NAMES = SECURITY_EVENT_NAMES.filter(
+  (name) => SECURITY_EVENTS[name].attempt === true,
+);
+
+/** The attempts that were not let through: what a burst is counted in. */
+export const REFUSED_ATTEMPT_EVENT_NAMES = ATTEMPT_EVENT_NAMES.filter(
+  (name) => SECURITY_EVENTS[name].outcome !== 'success',
+);
+
+/** Everything that was refused or failed, attempts and the rest (tokens, policy, limits). */
+export const REFUSAL_EVENT_NAMES = SECURITY_EVENT_NAMES.filter(
+  (name) => SECURITY_EVENTS[name].outcome !== 'success' && name !== 'security.alert',
 );
 
 /** The row an event becomes: the columns of `security_events`, and the fields of its log line. */

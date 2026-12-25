@@ -19,6 +19,7 @@ interface Specific {
   name?: string;
   failed?: boolean;
   kind?: string;
+  rule?: string;
   targetType?: string | null;
   targetId?: string | null;
 }
@@ -56,6 +57,7 @@ function detailsOf(
       route: own.route,
       bucket: own.bucket,
       name: own.name,
+      rule: own.rule,
     }),
   });
 }

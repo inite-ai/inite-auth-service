@@ -40,6 +40,7 @@ an event without the fields its entry requires, does not compile.
 | `rate_limit.hit` | refused | a 429: the route |
 | `challenge.failed` | refused | a hosted-form door was asked without a solved Turnstile token: the route, the form's action in `details.challengeAction`, the verifier's codes (`missing-input-response`, `invalid-input-response`, `timeout-or-duplicate`, `hostname-mismatch`, `action-mismatch`). Never the token |
 | `challenge.unavailable` | failure | the token could not be verified (the verifier did not answer, answered with an error, or the replay store was away): the route, a reason code, and `details.letThrough` — whether `TURNSTILE_FAIL_OPEN` let the request on |
+| `security.alert` | failure | a count over these events passed a threshold (see Alerts): the rule, the count, the threshold and the window in `details`, and what it is about: an account, or a mailbox as its keyed hash and domain. Written by the server itself (`actorKind` `system`), with no address |
 | `audit.recorded` | success / failure | an audit-trail entry with no catalogue event of its own yet, under its audit name |
 
 Every existing `OAuthAuditService.record` call is also emitted here under its
@@ -80,3 +81,61 @@ the default applies.
 most 200 a page. Filters: `event`, `door`, `clientId`, `userId` (the account
 concerned, the one that acted, or the one an agent acted for), `outcome`
 (`success`, `failure`, `refused`), `since`, `until`, `page`, `limit`.
+
+## Bursts
+
+Five reads for the moment attempts arrive in a wave, platform operators only
+(`src/admin/security-bursts-admin.controller.ts`, queries in
+`src/security-events/security-bursts.store.ts`). Each counts over a window
+that ends now.
+
+| Route under `/v1/admin/security-events/bursts` | Answers |
+|---|---|
+| `GET /sources?by=network\|address` | networks (/24, /64) or single addresses by the attempts from them that were refused, with how many mailboxes and accounts each tried |
+| `GET /mailboxes` | mailboxes and wallets (keyed hash, domain, the account if one has it) by the distinct addresses that tried them, let through or not |
+| `GET /new-accounts` | accounts created lately (`age`, default `7d`, at most `30d`) by the distinct addresses they signed in from |
+| `GET /accounts` | existing accounts by the attempts on them that were refused, with the doors and reason codes |
+| `GET /breakdown` | every refusal and failure by event, door and reason, and the sign-ups of the window (addresses, networks, accounts created) |
+
+Common query: `window` (a duration from `1m` to `7d`, default `1h`), `limit`
+(1 to 100, default 20), `min` (leave out rows under this count). Anything
+else is a 400.
+
+"Addresses" are distinct client addresses, an IPv6 address counted as its
+/64. No answer holds an e-mail address: a mailbox is the keyed hash and the
+domain the events already carry.
+
+Every query is bounded by `ts` and names its events, so it reads
+`security_events_event_ts_idx` over the window and nothing else. No index was
+added for them.
+
+The admin panel shows them under Admin → Security Events.
+
+## Alerts
+
+`src/security-events/security-alerts.evaluator.ts` asks the same questions
+once a minute with thresholds from Admin → Settings → Security alerts. For
+each answer over its threshold it writes one `security.alert` event, one
+`WARN` line in the log, and counts `security_alerts_total{rule}` on
+`/metrics`. It sends nothing anywhere: whatever watches the log stream, the
+table or the metric is the notification.
+
+| Setting | Default | Rule (`details.rule`) | Counts | Window |
+|---|---|---|---|---|
+| `ALERT_SIGNUP_BURST_ADDRESSES` | `30` | `signup_burst` | distinct addresses of accounts created and sign-ups refused, every method together | 10 minutes |
+| `ALERT_SAME_MAILBOX_ADDRESSES` | `5` | `same_mailbox_many_addresses` | distinct addresses that tried one mailbox or wallet | 1 hour |
+| `ALERT_NEW_ACCOUNT_MANY_ADDRESSES` | `5` | `new_account_many_addresses` | distinct addresses an account created in the last 7 days signed in from | 24 hours |
+| `ALERT_EXISTING_ACCOUNT_REFUSALS` | `20` | `existing_account_refusals` | refused attempts on one existing account | 1 hour |
+
+- `0` turns a rule off. A value that is not a whole number is not obeyed:
+  the default applies.
+- One replica evaluates a pass (a lock in Redis).
+- One alert per wave: after an alert, its subject (the platform, a mailbox,
+  an account) is not alerted on again for an hour, or a day for the 24-hour
+  rule, however long the wave goes on. The mark is in Redis, so it holds
+  across replicas and deploys.
+- Without Redis nothing is evaluated: an alert that cannot be remembered
+  would be written again by every pass.
+- At most 20 subjects per rule are alerted on in one pass.
+- An alert is kept as long as change events are (`SECURITY_EVENTS_RETENTION`).
+

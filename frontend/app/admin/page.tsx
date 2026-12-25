@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   FileSearch,
+  ShieldAlert,
   Loader2,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -30,6 +31,7 @@ import {
   SamlSection,
   SettingsSection,
   AuditLogSection,
+  SecurityEventsSection,
 } from '@/components/admin'
 import OperatorStepUp from '@/components/admin/OperatorStepUp'
 import { problemOfError } from '@/lib/problem'
@@ -54,6 +56,7 @@ type Tab =
   | 'connections'
   | 'saml'
   | 'audit'
+  | 'security'
   | 'settings'
 
 const tabs: { key: Tab; label: string; icon: typeof BarChart3 }[] = [
@@ -66,6 +69,7 @@ const tabs: { key: Tab; label: string; icon: typeof BarChart3 }[] = [
   { key: 'connections', label: 'Connections', icon: Plug },
   { key: 'saml', label: 'SAML SSO', icon: ShieldCheck },
   { key: 'audit', label: 'Audit Log', icon: FileSearch },
+  { key: 'security', label: 'Security Events', icon: ShieldAlert },
   { key: 'settings', label: 'Settings', icon: SlidersHorizontal },
 ]
 
@@ -227,6 +231,9 @@ export default function AdminPage() {
           )}
           {activeTab === 'saml' && <SamlSection accessToken={accessToken} />}
           {activeTab === 'audit' && <AuditLogSection accessToken={accessToken} />}
+          {activeTab === 'security' && (
+            <SecurityEventsSection accessToken={accessToken} />
+          )}
           {activeTab === 'settings' && (
             <SettingsSection accessToken={accessToken} />
           )}

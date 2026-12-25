@@ -229,6 +229,31 @@
     "access": "operator platform",
     "guards": "operator platform"
   },
+  "GET /v1/admin/security-events/bursts/accounts": {
+    "handler": "SecurityBurstsAdminController.accounts",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "GET /v1/admin/security-events/bursts/breakdown": {
+    "handler": "SecurityBurstsAdminController.breakdown",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "GET /v1/admin/security-events/bursts/mailboxes": {
+    "handler": "SecurityBurstsAdminController.mailboxes",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "GET /v1/admin/security-events/bursts/new-accounts": {
+    "handler": "SecurityBurstsAdminController.newAccounts",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
+  "GET /v1/admin/security-events/bursts/sources": {
+    "handler": "SecurityBurstsAdminController.sources",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
   "GET /v1/admin/settings": {
     "handler": "SettingsAdminController.list",
     "access": "operator platform machine=admin:settings:read",

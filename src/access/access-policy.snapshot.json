@@ -125,7 +125,7 @@
     "guards": "machine scope=metrics:read"
   },
   "GET /ready": {
-    "handler": "HealthController.ready",
+    "handler": "ReadinessController.ready",
     "access": "public: readiness",
     "guards": "none"
   },

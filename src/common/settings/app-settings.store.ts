@@ -14,6 +14,7 @@ const SNAPSHOT_TTL_MS = 30 * 1000;
 export class AppSettingsStore implements OnModuleInit {
   private snapshot = new Map<string, string>();
   private loadedAt = 0;
+  private loadedOnce = false;
   private loading: Promise<void> | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
@@ -35,6 +36,14 @@ export class AppSettingsStore implements OnModuleInit {
   all(): Record<string, string> {
     if (Date.now() - this.loadedAt > SNAPSHOT_TTL_MS) void this.reload();
     return Object.fromEntries(this.snapshot);
+  }
+
+  /**
+   * Whether a snapshot has been read from the database since start. False
+   * means every setting still resolves to env, not to the stored overrides.
+   */
+  hasLoaded(): boolean {
+    return this.loadedOnce;
   }
 
   /** Upsert a DB override and refresh the snapshot immediately. */
@@ -73,5 +82,6 @@ export class AppSettingsStore implements OnModuleInit {
     for (const row of rows) next.set(row.key, row.value);
     this.snapshot = next;
     this.loadedAt = Date.now();
+    this.loadedOnce = true;
   }
 }

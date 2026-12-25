@@ -5,6 +5,8 @@ import { JwksService } from './jwks.service';
 import { RedisService } from './redis.service';
 import { MetricsService } from './metrics.service';
 import { DbHealthService } from './db-health.service';
+import { ReadinessService } from './readiness.service';
+import { ReadinessController } from './readiness.controller';
 import { FieldCrypto } from './field-crypto';
 import { AppSettingsStore } from './settings/app-settings.store';
 import { SettingsService } from './settings/settings.service';
@@ -28,12 +30,14 @@ import { SignInPressureService } from './throttle/sign-in-pressure.service';
 
 @Global()
 @Module({
+  controllers: [ReadinessController],
   providers: [
     LoggerService,
     JwksService,
     RedisService,
     MetricsService,
     DbHealthService,
+    ReadinessService,
     fieldCryptoProvider,
     AppSettingsStore,
     SettingsService,

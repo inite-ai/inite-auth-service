@@ -15,8 +15,6 @@ describe('HealthController — mTLS discovery metadata', () => {
       config,
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
       fakeSettings(env),
     );
     return controller.openidConfiguration() as Record<string, unknown>;

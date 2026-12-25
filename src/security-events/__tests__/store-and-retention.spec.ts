@@ -247,7 +247,9 @@ describe('the emitter as the application runs it', () => {
     );
     expect(() => service.emit({ event: 'token.revoked', clientId: 'shop' })).not.toThrow();
     await new Promise((resolve) => setImmediate(resolve));
-    expect((await metrics.expose()).body).toContain('security_event_write_failures_total 1');
+    expect((await metrics.expose()).body).toContain(
+      'security_event_write_failures_total{class="volume",effect="lost"} 1',
+    );
   });
 
   it('on shutdown the sinks are disconnected', () => {

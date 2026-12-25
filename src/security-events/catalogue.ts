@@ -116,6 +116,12 @@ export type SecurityEvent =
   | (Common & { event: 'consent.revoked'; subjectUserId: string; clientId: string })
   | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' })
   | (Common & Target & { event: 'admin.action'; action: string; failed?: boolean })
+  /**
+   * A runtime setting was set or reset; `targetId` is its key. `details.old`
+   * and `details.new` are the effective values before and after. A setting
+   * that holds a secret has neither: `details.value` is `changed`.
+   */
+  | (Common & { event: 'setting.changed'; targetType: 'setting'; targetId: string })
   | (Common & { event: 'policy.refused'; reason: string; route: string })
   /** A passkey added to or removed from an account; `targetId` is the passkey's row. */
   | (Common & Target & { event: 'passkey.added'; door: 'passkey'; subjectUserId: string })
@@ -205,6 +211,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'consent.revoked': { outcome: 'success', class: 'change' },
   'client.registered': { outcome: 'success', class: 'change' },
   'admin.action': { outcome: 'success', class: 'change' },
+  'setting.changed': { outcome: 'success', class: 'change' },
   'policy.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
   'passkey.added': { outcome: 'success', class: 'change' },
   'passkey.removed': { outcome: 'success', class: 'change' },

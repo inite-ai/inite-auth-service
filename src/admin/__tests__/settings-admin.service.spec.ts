@@ -5,20 +5,41 @@ import { AppSettingsStore } from '../../common/settings/app-settings.store';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { SETTINGS_REGISTRY } from '../../common/settings/settings.registry';
-import { captureSecurityEvents } from '../../security-events/security-events.test-fixture';
+import { SecurityEventNotWritten } from '../../security-events/must-write';
+import {
+  captureSecurityEvents,
+  withChangeTransaction,
+  writtenEvents,
+} from '../../security-events/security-events.test-fixture';
+
+/** The `app_settings` table as the service writes it, inside the change's transaction. */
+function settingsTable(rows: Record<string, string> = {}) {
+  return withChangeTransaction({
+    appSetting: {
+      findUnique: jest.fn(async ({ where }: { where: { key: string } }) =>
+        where.key in rows ? { key: where.key, value: rows[where.key] } : null,
+      ),
+      upsert: jest.fn(async ({ where, create }: { where: { key: string }; create: { value: string } }) => {
+        rows[where.key] = create.value;
+      }),
+      deleteMany: jest.fn(async ({ where }: { where: { key: string } }) => {
+        delete rows[where.key];
+      }),
+    },
+  });
+}
 
 function setup(env: Record<string, string> = {}) {
-  const store = {
-    set: jest.fn().mockResolvedValue(undefined),
-    unset: jest.fn().mockResolvedValue(undefined),
-  };
-  const audit = { record: jest.fn().mockResolvedValue(undefined) };
+  const store = { invalidate: jest.fn().mockResolvedValue(undefined) };
+  const audit = { recordRow: jest.fn().mockResolvedValue(undefined) };
+  const prisma = settingsTable();
   const svc = new SettingsAdminService(
     fakeSettings(env) as SettingsService,
     store as unknown as AppSettingsStore,
     audit as unknown as OAuthAuditService,
+    prisma as never,
   );
-  return { svc, store, audit };
+  return { svc, store, audit, prisma };
 }
 
 describe('SettingsAdminService', () => {
@@ -54,18 +75,21 @@ describe('SettingsAdminService', () => {
   });
 
   it('sets a valid override and audit-logs it', async () => {
-    const { svc, store, audit } = setup();
+    const { svc, store, audit, prisma } = setup();
     await svc.set('RAR_ENABLED', 'true', 'did:key:admin');
-    expect(store.set).toHaveBeenCalledWith('RAR_ENABLED', 'true');
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(prisma.appSetting.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { key: 'RAR_ENABLED' }, update: { value: 'true' } }),
+    );
+    expect(store.invalidate).toHaveBeenCalledTimes(1);
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'admin.settings.updated', sub: 'did:key:admin' }),
     );
   });
 
   it('rejects an invalid value', async () => {
-    const { svc, store } = setup();
+    const { svc, prisma } = setup();
     await expect(svc.set('RAR_ENABLED', 'maybe', null)).rejects.toBeInstanceOf(BadRequestException);
-    expect(store.set).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown (non-registry) key', async () => {
@@ -74,10 +98,11 @@ describe('SettingsAdminService', () => {
   });
 
   it('resets an override back to env + audit-logs it', async () => {
-    const { svc, store, audit } = setup();
+    const { svc, store, audit, prisma } = setup();
     await svc.reset('MTLS_ENABLED', 'did:key:admin');
-    expect(store.unset).toHaveBeenCalledWith('MTLS_ENABLED');
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(prisma.appSetting.deleteMany).toHaveBeenCalledWith({ where: { key: 'MTLS_ENABLED' } });
+    expect(store.invalidate).toHaveBeenCalledTimes(1);
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'admin.settings.reset' }),
     );
   });
@@ -93,10 +118,7 @@ describe('a change of a secret setting is recorded without its value', () => {
   const secrets = SETTINGS_REGISTRY.filter((def) => def.secret);
 
   function recorded() {
-    const store = {
-      set: jest.fn().mockResolvedValue(undefined),
-      unset: jest.fn().mockResolvedValue(undefined),
-    };
+    const store = { invalidate: jest.fn().mockResolvedValue(undefined) };
     const create = jest.fn().mockImplementation(({ data }: { data: object }) => ({ id: 1n, ...data }));
     const deliver = jest.fn().mockResolvedValue(undefined);
     // The audit service as the application runs it, over a table and a webhook that only listen.
@@ -104,12 +126,14 @@ describe('a change of a secret setting is recorded without its value', () => {
       { oAuthAuditLog: { create } } as never,
       { enabled: true, deliver } as never,
     );
+    const prisma = settingsTable();
     const svc = new SettingsAdminService(
       fakeSettings({}) as SettingsService,
       store as unknown as AppSettingsStore,
       audit,
+      prisma as never,
     );
-    return { svc, store, create, deliver };
+    return { svc, prisma, create, deliver };
   }
 
   const text = (value: unknown): string =>
@@ -124,30 +148,35 @@ describe('a change of a secret setting is recorded without its value', () => {
   it.each(secrets.map((def) => def.key))('%s: set and reset', async (key) => {
     const events = captureSecurityEvents();
     try {
-      const { svc, store, create, deliver } = recorded();
+      const { svc, prisma, create, deliver } = recorded();
       const view = await svc.set(key, SECRET_VALUE, 'did:key:operator');
       await svc.reset(key, 'did:key:operator');
-      // The value went to the settings store and nowhere else.
-      expect(store.set).toHaveBeenCalledWith(key, SECRET_VALUE);
+      // The value went to the settings table and nowhere else.
+      expect(prisma.appSetting.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ update: { value: SECRET_VALUE } }),
+      );
       expect(view.value).toBeNull();
 
       expect(create).toHaveBeenCalledTimes(2);
       expect(deliver).toHaveBeenCalledTimes(2);
-      expect(events.records.map((r) => [r.event, r.details?.action, r.targetType, r.targetId])).toEqual([
-        ['admin.action', 'admin.settings.updated', 'setting', key],
-        ['admin.action', 'admin.settings.reset', 'setting', key],
+      const rows = writtenEvents(prisma);
+      expect(rows.map((r) => [r.event, r.details?.action, r.targetType, r.targetId])).toEqual([
+        ['setting.changed', 'set', 'setting', key],
+        ['setting.changed', 'reset', 'setting', key],
       ]);
-      expect(events.records[0]).toMatchObject({
-        actorKind: 'operator',
-        actorUserId: 'did:key:operator',
-      });
-      const written = text([
-        view,
-        create.mock.calls,
-        deliver.mock.calls,
-        events.records,
-        events.lines,
+      expect(rows[0]).toMatchObject({ actorKind: 'operator', actorUserId: 'did:key:operator' });
+      // A secret has no old and no new: only that it changed.
+      expect(rows.map((r) => r.details)).toEqual([
+        expect.objectContaining({ secret: true, value: 'changed', hadOverride: false }),
+        expect.objectContaining({ secret: true, value: 'changed', hadOverride: true }),
       ]);
+      for (const row of rows) {
+        expect(row.details).not.toHaveProperty('old');
+        expect(row.details).not.toHaveProperty('new');
+      }
+      // One event per change: the audit row does not emit a second one.
+      expect(events.lines).toHaveLength(2);
+      const written = text([view, create.mock.calls, deliver.mock.calls, rows, events.lines]);
       expect(written).toContain(key);
       expect(written).not.toContain(SECRET_VALUE);
     } finally {
@@ -155,15 +184,42 @@ describe('a change of a secret setting is recorded without its value', () => {
     }
   });
 
-  it('an ordinary setting is recorded the same way: the key and the operator, not the value', async () => {
+  it('an ordinary setting is recorded with its value before and after', async () => {
     const events = captureSecurityEvents();
     try {
-      const { svc, create } = recorded();
-      await svc.set('MTLS_ISSUER', 'https://mtls-value.example', 'did:key:operator');
-      expect(text([create.mock.calls, events.records, events.lines])).not.toContain(
-        'mtls-value.example',
+      const { svc, prisma } = recorded();
+      await svc.set('MTLS_ISSUER', 'https://first.example', 'did:key:operator');
+      await svc.set('MTLS_ISSUER', 'https://second.example', 'did:key:operator');
+      await svc.reset('MTLS_ISSUER', 'did:key:operator');
+      expect(writtenEvents(prisma).map((r) => r.details)).toEqual([
+        expect.objectContaining({ action: 'set', old: null, new: 'https://first.example' }),
+        expect.objectContaining({
+          action: 'set',
+          old: 'https://first.example',
+          new: 'https://second.example',
+        }),
+        expect.objectContaining({ action: 'reset', old: 'https://second.example', new: null }),
+      ]);
+      expect(events.parsed()[1]).toMatchObject({
+        stream: 'security_event',
+        event: 'setting.changed',
+        targetId: 'MTLS_ISSUER',
+      });
+    } finally {
+      events.restore();
+    }
+  });
+
+  it('a change whose event cannot be stored is not made, and nothing says it was', async () => {
+    const events = captureSecurityEvents();
+    try {
+      const { svc, prisma, create } = recorded();
+      prisma.securityEvent.create.mockRejectedValueOnce(new Error('relation is read-only'));
+      await expect(svc.set('MTLS_ISSUER', 'https://x.example', 'did:key:operator')).rejects.toBeInstanceOf(
+        SecurityEventNotWritten,
       );
-      expect(events.records[0]).toMatchObject({ targetType: 'setting', targetId: 'MTLS_ISSUER' });
+      expect(events.lines).toHaveLength(0);
+      expect(create).not.toHaveBeenCalled();
     } finally {
       events.restore();
     }

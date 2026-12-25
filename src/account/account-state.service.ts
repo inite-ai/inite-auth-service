@@ -16,6 +16,7 @@ import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { SignupQuotaService } from '../common/signup/signup-quota.service';
 import type { EmailDoor } from '../security-events/catalogue';
+import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,26 +87,36 @@ export class AccountStateService {
    * End what is signed in as this account: refresh tokens (and the pair the
    * reuse grace kept), sign-in links, and every browser session
    * (session-cutoff.ts). Access tokens already issued run out on their own.
+   *
+   * Inside a change (`db` is its transaction) the session cutoff is the one
+   * step a rollback does not undo. It is harmless then: the account's
+   * browsers sign in again and nothing else has changed.
    */
-  async endSessions(userId: string): Promise<{ refreshTokensRevoked: number }> {
+  async endSessions(
+    userId: string,
+    db: ChangeTx = this.prisma,
+  ): Promise<{ refreshTokensRevoked: number }> {
     const now = new Date();
-    const revoked = await this.prisma.refreshToken.updateMany({
+    const revoked = await db.refreshToken.updateMany({
       where: { userId, revoked: false },
       data: { revoked: true, revokedAt: now },
     });
-    await this.prisma.refreshToken.updateMany({
+    await db.refreshToken.updateMany({
       where: keptPairsIn({ userId }),
       data: ERASED_REPLAY,
     });
-    await this.prisma.magicLink.deleteMany({ where: { userId } });
+    await db.magicLink.deleteMany({ where: { userId } });
     await cutSessions(this.redis, userId, now.getTime());
     return { refreshTokensRevoked: revoked.count };
   }
 
   /** `endSessions`, and the account's agents: a disabled account acts through nothing. */
-  async endAccess(userId: string): Promise<{ refreshTokensRevoked: number }> {
-    const ended = await this.endSessions(userId);
-    await this.prisma.agent.updateMany({
+  async endAccess(
+    userId: string,
+    db: ChangeTx = this.prisma,
+  ): Promise<{ refreshTokensRevoked: number }> {
+    const ended = await this.endSessions(userId, db);
+    await db.agent.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
@@ -144,7 +155,43 @@ export class AccountStateService {
    */
   async proveEmail(userId: string, by: { method: string; keepIdentityId?: string }): Promise<boolean> {
     await this.countProof(userId, by.method);
-    const { count } = await this.prisma.user.updateMany({
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
+    // The wipe and its record are one transaction (must-write.ts): either the
+    // address is proven, the earlier credentials are gone and the event says
+    // so, or none of it happened and the caller's link or code is still good.
+    const wiped = await changeWithSecurityEvents(
+      this.prisma,
+      (tx) => this.wipeForFirstProof(tx, userId, by),
+      (removed) =>
+        removed
+          ? [
+              {
+                event: 'audit.recorded',
+                name: 'account.email_first_proof',
+                subjectUserId: userId,
+                actor: { kind: 'person', userId },
+                details: { sub: user?.did, ...removed },
+              },
+            ]
+          : [],
+    );
+    if (!wiped) return false;
+    await this.audit?.recordRow({
+      event: 'account.email_first_proof',
+      sub: user?.did,
+      success: true,
+      metadata: { userId, ...wiped },
+    });
+    return true;
+  }
+
+  /** What `proveEmail` removes, or null when the address was already proven. */
+  private async wipeForFirstProof(
+    tx: ChangeTx,
+    userId: string,
+    by: { method: string; keepIdentityId?: string },
+  ) {
+    const { count } = await tx.user.updateMany({
       where: { id: userId, emailVerified: false },
       data: {
         emailVerified: true,
@@ -155,52 +202,58 @@ export class AccountStateService {
         ...NO_MAILED_TOKENS,
       },
     });
-    if (count !== 1) return false;
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
-    const [passkeys, wallets, identities, apiKeys] = await Promise.all([
-      this.prisma.passkey.deleteMany({ where: { userId } }),
-      this.prisma.wallet.deleteMany({ where: { userId } }),
-      this.prisma.oAuthIdentity.deleteMany({
-        where: { userId, ...(by.keepIdentityId ? { id: { not: by.keepIdentityId } } : {}) },
-      }),
-      this.prisma.apiKey.updateMany({
-        where: { userId, revoked: false },
-        data: { revoked: true, revokedAt: new Date() },
-      }),
-    ]);
-    await setAccountMetadataKey(this.prisma, userId, { key: 'backupCodes', value: [] });
-    const ended = await this.endAccess(userId);
-    await this.audit?.record({
-      event: 'account.email_first_proof',
-      sub: user?.did,
-      success: true,
-      metadata: {
-        userId,
-        method: by.method,
-        passkeysRemoved: passkeys.count,
-        walletsRemoved: wallets.count,
-        identitiesRemoved: identities.count,
-        apiKeysRevoked: apiKeys.count,
-        ...ended,
-      },
+    if (count !== 1) return null;
+    const passkeys = await tx.passkey.deleteMany({ where: { userId } });
+    const wallets = await tx.wallet.deleteMany({ where: { userId } });
+    const identities = await tx.oAuthIdentity.deleteMany({
+      where: { userId, ...(by.keepIdentityId ? { id: { not: by.keepIdentityId } } : {}) },
     });
-    return true;
+    const apiKeys = await tx.apiKey.updateMany({
+      where: { userId, revoked: false },
+      data: { revoked: true, revokedAt: new Date() },
+    });
+    await setAccountMetadataKey(tx, userId, { key: 'backupCodes', value: [] });
+    const ended = await this.endAccess(userId, tx);
+    return {
+      method: by.method,
+      passkeysRemoved: passkeys.count,
+      walletsRemoved: wallets.count,
+      identitiesRemoved: identities.count,
+      apiKeysRevoked: apiKeys.count,
+      ...ended,
+    };
   }
 
+  /**
+   * Disabling and enabling are made with their security event
+   * (must-write.ts): if `account.disabled` cannot be stored, the account is
+   * not disabled and the operator is told to try again.
+   */
   async disable(userId: string, by: AccountActor = {}): Promise<{ disabledAt: string }> {
     const user = await this.load(userId);
     const disabledAt = user.disabledAt ?? new Date();
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        disabledAt,
-        disabledReason: by.reason?.slice(0, 500) ?? user.disabledReason,
-        ...NO_MAILED_TOKENS,
+    const ended = await changeWithSecurityEvents(
+      this.prisma,
+      async (tx) => {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            disabledAt,
+            disabledReason: by.reason?.slice(0, 500) ?? user.disabledReason,
+            ...NO_MAILED_TOKENS,
+          },
+        });
+        return this.endAccess(userId, tx);
       },
-    });
-    const ended = await this.endAccess(userId);
+      (ended) => ({
+        event: 'account.disabled',
+        subjectUserId: userId,
+        actor: { kind: 'operator', userId: by.actor ?? null },
+        details: { sub: user.did, reason: by.reason ?? null, ...ended },
+      }),
+    );
     await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
-    await this.audit?.record({
+    await this.audit?.recordRow({
       event: 'admin.user.disabled',
       sub: user.did,
       success: true,
@@ -217,27 +270,32 @@ export class AccountStateService {
   async enable(userId: string, by: AccountActor = {}): Promise<{ enabled: true }> {
     const user = await this.load(userId);
     if (!isAccountDisabled(user)) throw new BadRequestException('The account is not disabled');
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        disabledAt: null,
-        disabledReason: null,
-        ...(isAdministrativeLock(user) ? { lockoutUntil: null, failedLoginCount: 0 } : {}),
-        ...(hasBanMarker(user) ? { passwordHash: null } : {}),
-      },
-    });
+    const was = { hadBanMarker: hasBanMarker(user), previousReason: user.disabledReason };
+    await changeWithSecurityEvents(
+      this.prisma,
+      (tx) =>
+        tx.user.update({
+          where: { id: userId },
+          data: {
+            disabledAt: null,
+            disabledReason: null,
+            ...(isAdministrativeLock(user) ? { lockoutUntil: null, failedLoginCount: 0 } : {}),
+            ...(hasBanMarker(user) ? { passwordHash: null } : {}),
+          },
+        }),
+      () => ({
+        event: 'account.enabled',
+        subjectUserId: userId,
+        actor: { kind: 'operator', userId: by.actor ?? null },
+        details: { sub: user.did, reason: by.reason ?? null, ...was },
+      }),
+    );
     await this.signal(CAEP_EVENTS.accountEnabled, user.did, 'admin_enable');
-    await this.audit?.record({
+    await this.audit?.recordRow({
       event: 'admin.user.enabled',
       sub: user.did,
       success: true,
-      metadata: {
-        userId,
-        actor: by.actor ?? null,
-        reason: by.reason ?? null,
-        hadBanMarker: hasBanMarker(user),
-        previousReason: user.disabledReason,
-      },
+      metadata: { userId, actor: by.actor ?? null, reason: by.reason ?? null, ...was },
     });
     return { enabled: true };
   }

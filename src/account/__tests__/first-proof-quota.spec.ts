@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { HttpException } from '@nestjs/common';
 import { AccountStateService } from '../account-state.service';
 
@@ -9,12 +10,12 @@ import { AccountStateService } from '../account-state.service';
  */
 describe('a first proof is counted before anything changes', () => {
   function build(user: { email: string | null; emailVerified: boolean }) {
-    const prisma = {
+    const prisma = withChangeTransaction({
       user: {
         findUnique: jest.fn(async () => ({ ...user, did: 'did:example:1' })),
         updateMany: jest.fn(async () => ({ count: 0 })),
       },
-    };
+    });
     const quota = { admitProof: jest.fn(async () => undefined) };
     const service = new AccountStateService(prisma as never, {} as never);
     Object.assign(service, { quota });

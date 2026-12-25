@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import * as crypto from 'crypto';
 import { AccountStateService } from '../../account/account-state.service';
 import { MagicLinkService } from '../magic-link.service';
@@ -49,8 +50,9 @@ describe('first proof of an address', () => {
       magicLink: { deleteMany: remove('links') },
       $executeRaw: jest.fn(async () => 1),
     };
+    withChangeTransaction(prisma);
     const redis = { set: jest.fn(async () => undefined) };
-    const audit = { record: jest.fn(async () => undefined) };
+    const audit = { recordRow: jest.fn(async () => undefined) };
     const accountState = new AccountStateService(prisma as never, redis as never, audit as never);
     return { row, removed, prisma, redis, audit, accountState };
   }
@@ -62,7 +64,7 @@ describe('first proof of an address', () => {
     expect(row).toMatchObject({ emailVerified: true, passwordHash: null, twoFactorEnabled: false, twoFactorSecret: null });
     expect(removed.sort()).toEqual([...EVERYTHING, 'refreshTokens'].sort());
     expect(redis.set).toHaveBeenCalledWith('session:cutoff:u1', expect.any(String), expect.any(Number));
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'account.email_first_proof', metadata: expect.objectContaining({ method: 'email-code' }) }),
     );
   });

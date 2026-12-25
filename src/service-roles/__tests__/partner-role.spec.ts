@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import 'reflect-metadata';
 import type { ExecutionContext } from '@nestjs/common';
 import { PartnerRoleService } from '../partner-role.service';
@@ -80,7 +81,7 @@ function db(seed: Partial<User>[] = []) {
       },
     },
   );
-  const prisma = { user, membership: forbidden, orgRole: forbidden, organization: forbidden };
+  const prisma = withChangeTransaction({ user, membership: forbidden, orgRole: forbidden, organization: forbidden });
   return { prisma: prisma as unknown as PrismaService, users, writes, user };
 }
 
@@ -89,7 +90,9 @@ const roles = (u: User) => (u.metadata as { roles?: string[] } | null)?.roles;
 
 function service(seed: Partial<User>[] = []) {
   const d = db(seed);
-  const audit = { record: jest.fn(async (_e: Record<string, unknown>) => undefined) };
+  // One mock for both: a call that changed a role writes the row alone.
+  const record = jest.fn(async (_e: Record<string, unknown>) => undefined);
+  const audit = { record, recordRow: record };
   return {
     ...d,
     audit,

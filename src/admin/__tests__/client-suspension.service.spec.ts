@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import 'reflect-metadata';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -23,7 +24,7 @@ type Row = Record<string, unknown> & { clientId: string };
 
 function build(seed: Row[]) {
   const rows = new Map(seed.map((r) => [r.clientId, { ...r }]));
-  const prisma = {
+  const prisma = withChangeTransaction({
     oAuthClient: {
       findUnique: jest.fn(
         async ({ where }: { where: { clientId: string } }) => rows.get(where.clientId) ?? null,
@@ -42,10 +43,8 @@ function build(seed: Row[]) {
       deleteMany: jest.fn(async () => ({ count: 0 })),
     },
     authorizationCode: { deleteMany: jest.fn(async () => ({ count: 3 })) },
-    // The array form: every operation was already started by the calls above.
-    $transaction: jest.fn(async (ops: Array<Promise<unknown>>) => Promise.all(ops)),
-  };
-  const audit = { record: jest.fn(async () => undefined) };
+  });
+  const audit = { record: jest.fn(async () => undefined), recordRow: jest.fn(async () => undefined) };
   const service = new ClientSuspensionService(
     prisma as unknown as PrismaService,
     audit as unknown as OAuthAuditService,
@@ -75,7 +74,6 @@ describe('suspending an OAuth client', () => {
       suspendedBy: 'did:key:operator',
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.$transaction.mock.calls[0]?.[0]).toHaveLength(4);
     expect(result).toMatchObject({
       clientId: 'partner-app',
       refreshTokensRevoked: 7,
@@ -113,7 +111,7 @@ describe('suspending an OAuth client', () => {
   it('records who and why in the audit trail', async () => {
     const { service, audit } = build([client()]);
     await service.suspend('partner-app', OPERATOR);
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'client.suspended',
         clientId: 'partner-app',
@@ -163,7 +161,7 @@ describe('suspending an OAuth client', () => {
     await expect(service.suspend('nobody', OPERATOR)).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.suspend('held', OPERATOR)).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(audit.record).not.toHaveBeenCalled();
+    expect(audit.recordRow).not.toHaveBeenCalled();
   });
 });
 
@@ -184,7 +182,7 @@ describe('resuming a suspended client', () => {
     });
     expect(result).toMatchObject({ resumed: true, suspendedSince: since });
     expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'client.resumed',
         sub: 'did:key:operator',

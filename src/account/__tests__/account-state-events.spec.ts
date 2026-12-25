@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import * as jose from 'jose';
@@ -23,12 +24,12 @@ const did = 'did:key:u1';
 const active = { id, did, disabledAt: null, disabledReason: null, passwordHash: '$2a$10$x', lockoutUntil: null, failedLoginCount: 0 };
 
 function accountPrisma(user: Record<string, unknown>) {
-  return {
+  return withChangeTransaction({
     user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
     refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
     magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     agent: { updateMany: jest.fn(async () => ({ count: 0 })) },
-  };
+  });
 }
 const redis = { set: async () => undefined, get: async () => null, del: async () => undefined };
 
@@ -38,7 +39,7 @@ function withTransmitter(service: AccountStateService, ssf: unknown): AccountSta
 }
 
 function build(user: Record<string, unknown>, ssf?: { emit: jest.Mock }) {
-  const audit = { record: jest.fn(async () => undefined) };
+  const audit = { record: jest.fn(async () => undefined), recordRow: jest.fn(async () => undefined) };
   const prisma = accountPrisma(user);
   const service = withTransmitter(new AccountStateService(prisma as never, redis as never, audit as never), ssf);
   return { service, prisma, audit };
@@ -85,7 +86,7 @@ describe('AccountStateService security events', () => {
 
     await expect(service.disable(id)).resolves.toEqual({ disabledAt: expect.any(String) });
     expect(prisma.refreshToken.updateMany).toHaveBeenCalled();
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.disabled' }));
+    expect(audit.recordRow).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.disabled' }));
   });
 
   it('works without a transmitter', async () => {

@@ -35,3 +35,33 @@ export function captureSecurityEvents(
     restore: () => resetSecurityEventSinks(),
   };
 }
+
+/**
+ * For unit tests of a must-write change (must-write.ts): give a mocked
+ * Prisma the interactive transaction (run against the same mock) and the
+ * `security_events` insert, whose calls are the rows written with the change.
+ */
+export function withChangeTransaction<T extends object>(
+  prisma: T,
+): T & { $transaction: jest.Mock; securityEvent: { create: jest.Mock } } {
+  const mock = prisma as T & { $transaction: jest.Mock; securityEvent: { create: jest.Mock } };
+  mock.securityEvent = { ...(mock.securityEvent ?? {}), create: jest.fn(async () => ({})) };
+  const batch = mock.$transaction as jest.Mock | undefined;
+  mock.$transaction = jest.fn(async (run: unknown) =>
+    typeof run === 'function'
+      ? (run as (tx: T) => Promise<unknown>)(mock)
+      : batch
+        ? (batch(run) as unknown)
+        : Promise.all(run as Promise<unknown>[]),
+  );
+  return mock;
+}
+
+/** The events a must-write change inserted through a mock from `withChangeTransaction`. */
+export function writtenEvents(prisma: {
+  securityEvent: { create: jest.Mock };
+}): SecurityEventRecord[] {
+  return prisma.securityEvent.create.mock.calls.map(
+    ([arg]) => (arg as { data: SecurityEventRecord }).data,
+  );
+}

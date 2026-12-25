@@ -9,6 +9,8 @@ const JWT = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g;
 /** Keys whose value authenticates somebody. They are dropped, whatever they hold. */
 const SECRET_KEY =
   /token|secret|password|passwd|cookie|authorization|assertion|signature|credential|private|session_?id|^(code|otp|pin|sid|jwt|proof)$/i;
+/** Whether a key names something that authenticates somebody: its value is never recorded. */
+export const namesSecret = (key: string): boolean => SECRET_KEY.test(key);
 const MAX_TEXT = 200;
 const MAX_ITEMS = 50;
 const MAX_DEPTH = 3;

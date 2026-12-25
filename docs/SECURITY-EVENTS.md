@@ -12,12 +12,36 @@ event goes. Code: `src/security-events/`.
 3. **Counters on `/metrics`** (the scrape endpoint, which answers the
    monitoring network only): `security_events_total{event,outcome}`,
    `auth_signin_total{method,outcome,reason}` and
-   `security_event_write_failures_total`. No label is a client id, a user id
-   or an address.
+   `security_event_write_failures_total{class,effect}`. No label is a client
+   id, a user id or an address.
 
-Recording never fails or delays the action it records: the line is written
-first, the row is inserted without being awaited, and a failed insert is
-counted in `security_event_write_failures_total`.
+## Two ways an event is written
+
+**Best-effort**, for what there is much of (sign-ins, tokens, refusals,
+limits): recording never fails or delays the action it records. The line is
+written first, the row is inserted without being awaited, and a failed insert
+is counted as `security_event_write_failures_total{effect="lost"}`.
+
+**With the change**, for a change to a privilege, an account's state, a
+client or a setting made through `changeWithSecurityEvents`
+(`src/security-events/must-write.ts`): the row is inserted in the same
+database transaction as the change. If the insert fails the transaction is
+rolled back, so there is no such change without its row, and the caller is
+answered `503` and may try again. The log line and the counter follow the
+commit. Written this way today: a setting set or reset, an account disabled
+or enabled, an operator's edit, role change, deletion or emergency sign-out of
+an account, a client suspended or resumed, a partner role granted or taken by
+a service, and the wipe of credentials on the first proof of an address.
+
+When the table cannot take rows, those actions are refused until it can. An
+operator sees it three ways: the admin call answers `503` with "The change
+was not made: its security event could not be recorded", the log has an
+error line `change not made, its security event could not be stored [<event>]`
+with the database's message, and
+`security_event_write_failures_total{class="change",effect="change_rolled_back"}`
+rises. `effect="lost"` with `class="change"` is a change that was made by a
+path not yet written this way and whose row is missing; with
+`class="volume"` only the log line of a sign-in or token event exists.
 
 ## The catalogue
 
@@ -36,6 +60,7 @@ an event without the fields its entry requires, does not compile.
 | `consent.granted`, `consent.refused`, `consent.revoked` | success / refused | the account, the client, the scopes |
 | `client.registered` | success | the client, and whether it registered itself (`dcr`) or an operator created it (`admin`) |
 | `admin.action` | success / failure | the audited operator action, its target |
+| `setting.changed` | success | a runtime setting set or reset: the key as the target, the operator, `details.action` (`set`, `reset`), and the effective value before and after in `details.old` and `details.new`. A setting that holds a secret has neither: `details.value` is `changed` |
 | `policy.refused` | refused | a 403: the route as declared, who was refused, a reason code |
 | `rate_limit.hit` | refused | a 429: the route |
 | `challenge.failed` | refused | a hosted-form door was asked without a solved Turnstile token: the route, the form's action in `details.challengeAction`, the verifier's codes (`missing-input-response`, `invalid-input-response`, `timeout-or-duplicate`, `hostname-mismatch`, `action-mismatch`). Never the token |

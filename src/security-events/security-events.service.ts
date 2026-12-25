@@ -2,8 +2,13 @@ import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { configureIdentifierHashKey } from './identifier-hash';
 import { MetricsService } from '../common/metrics.service';
-import type { SecurityEvent, SecurityEventRecord } from './catalogue';
-import { connectSecurityEventSinks, emitSecurityEvent, resetSecurityEventSinks } from './emit';
+import { SECURITY_EVENTS, type SecurityEvent, type SecurityEventRecord } from './catalogue';
+import {
+  connectSecurityEventSinks,
+  emitSecurityEvent,
+  resetSecurityEventSinks,
+  type WriteFailureEffect,
+} from './emit';
 import { SecurityEventsStore } from './security-events.store';
 
 /** A reason is a code. Anything else would be an unbounded metric label. */
@@ -39,7 +44,7 @@ export class SecurityEventsService implements OnModuleDestroy {
     connectSecurityEventSinks({
       persist: (record) => this.store.insert(record),
       count: (record) => this.count(record),
-      persistFailed: (record, error) => this.persistFailed(record, error),
+      persistFailed: (record, error, effect) => this.persistFailed(record, error, effect),
     });
   }
 
@@ -71,10 +76,28 @@ export class SecurityEventsService implements OnModuleDestroy {
     }
   }
 
-  /** The line is already on stdout; the row is not. Counted, so the gap can alert. */
-  private persistFailed(record: SecurityEventRecord, error: unknown): void {
-    this.metrics?.securityEventWriteFailures.inc();
+  /**
+   * A row that was not stored, counted by the event's class and by what it
+   * cost. `lost`: the line is on stdout and the row is not. `change_rolled_back`:
+   * the row belonged to a change (must-write.ts) and the change was not made,
+   * so an operator's action answered 503 until the table takes rows again.
+   */
+  private persistFailed(
+    record: SecurityEventRecord,
+    error: unknown,
+    effect: WriteFailureEffect,
+  ): void {
+    this.metrics?.securityEventWriteFailures.inc({
+      class: SECURITY_EVENTS[record.event].class,
+      effect,
+    });
     const message = error instanceof Error ? error.message.split('\n')[0] : 'unknown';
+    if (effect === 'change_rolled_back') {
+      this.logger.error(
+        `change not made, its security event could not be stored [${record.event}]: ${message}`,
+      );
+      return;
+    }
     this.logger.warn(`security event not stored [${record.event}]: ${message}`);
   }
 }

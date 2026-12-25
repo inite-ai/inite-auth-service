@@ -25,6 +25,11 @@ export class SettingsService {
     return this.store.get(key) ?? this.config.get<string>(key) ?? undefined;
   }
 
+  /** What the key resolves to with no stored override: the env value, or undefined. */
+  withoutOverride(key: string): string | undefined {
+    return this.config.get<string>(key) ?? undefined;
+  }
+
   /**
    * Boolean flag — true only when the effective value is exactly "true". A
    * flag the registry gives `default: 'true'` (on by default) resolves DB →

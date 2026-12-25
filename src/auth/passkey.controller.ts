@@ -16,10 +16,6 @@ import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
-import type {
-  RegistrationResponseJSON,
-  AuthenticationResponseJSON,
-} from '@simplewebauthn/types';
 import { AuthService } from './auth.service';
 import { PasskeyService } from './passkey.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -35,6 +31,7 @@ import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-options.dto';
 import { DeletePasskeyDto } from './dto/delete-passkey.dto';
 import { PasskeyNoticeService } from './passkey-notice.service';
+import { authenticationResponseOf, registrationResponseOf } from './passkey-response';
 import { Access } from '../access/access.decorator';
 import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
 import { requestContext } from '../common/request-context';
@@ -101,11 +98,15 @@ export class PasskeyController {
     // read from server-side Redis where it was stored by the options
     // endpoint. Trusting client-supplied challenge defeats WebAuthn replay
     // protection.
-    const result = await this.passkeyService
-      .verifyRegistrationResponse(userId, body.response as unknown as RegistrationResponseJSON, {
-        // The browser the passkey is made in names it in the account's list.
-        userAgent: requestContext.get()?.userAgent,
-      })
+    // A malformed answer is refused before the service and the library see
+    // it, and is recorded like any other refused ceremony.
+    const result = await Promise.resolve()
+      .then(() =>
+        this.passkeyService.verifyRegistrationResponse(userId, registrationResponseOf(body.response), {
+          // The browser the passkey is made in names it in the account's list.
+          userAgent: requestContext.get()?.userAgent,
+        }),
+      )
       .catch((error: unknown) => {
         // A refused ceremony is recorded against the account that tried it.
         if (error instanceof HttpException && error.getStatus() < 500) {
@@ -166,7 +167,7 @@ export class PasskeyController {
   ) {
     // body.challenge ignored — see verifyRegistration for rationale.
     const result = await this.passkeyService.verifyAuthenticationResponse(
-      body.response as unknown as AuthenticationResponseJSON,
+      authenticationResponseOf(body.response),
     );
 
     // The ceremony's time rides the session and the token (issue #363).

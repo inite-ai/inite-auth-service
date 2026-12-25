@@ -17,9 +17,13 @@ async function mailsFor(email: string): Promise<SinkMessage[]> {
   return (await res.json()) as SinkMessage[];
 }
 
-async function events(event: string, reason: string): Promise<Array<{ details: unknown }>> {
+/** Rows of a challenge event whose verifier said `verifier`; the row's reason is the closed one. */
+async function events(event: string, verifier: string): Promise<Array<{ details: unknown }>> {
+  const reason = event === 'challenge.failed' ? 'challenge_failed' : 'challenge_unavailable';
   for (let attempt = 0; attempt < 50; attempt++) {
-    const rows = await db().securityEvent.findMany({ where: { event, reason } });
+    const rows = await db().securityEvent.findMany({
+      where: { event, reason, details: { path: ['verifier'], equals: verifier } },
+    });
     if (rows.length > 0) return rows;
     await new Promise((r) => setTimeout(r, 100));
   }

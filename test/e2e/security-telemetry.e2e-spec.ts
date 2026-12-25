@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { closeDb, db } from './support/db';
 import { signedInPerson, unique } from './support/flows';
-import { Visitor } from './support/http';
+import { Visitor, answer } from './support/http';
 
 afterAll(closeDb);
 
@@ -41,7 +41,7 @@ describe('attempts on an account are recorded with their target', () => {
     const unknown = await new Visitor().post('/v1/auth/password/login', {
       json: { email: `${local}@${domain}`, password: password() },
     });
-    expect([unknown.status, unknown.body]).toEqual([wrong.status, wrong.body]);
+    expect([unknown.status, answer(unknown.body)]).toEqual([wrong.status, answer(wrong.body)]);
 
     const [known] = await rows({ event: 'signin.refused', subjectUserId: person.userId });
     expect(known).toMatchObject({

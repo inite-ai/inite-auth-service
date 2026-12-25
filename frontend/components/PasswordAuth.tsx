@@ -18,6 +18,7 @@ import { useT } from '@/lib/i18n'
 import SignupSent from '@/components/SignupSent'
 import { useChallenge } from '@/components/Challenge'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
+import { problemOfError } from '@/lib/problem'
 
 interface PasswordAuthProps {
   oauthParams: OAuthParams
@@ -105,7 +106,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
       // 400. Show a more useful message than the generic "Authentication
       // failed" so the user picks a different password.
       const breached =
-        error?.response?.data?.error === 'password_breached' ||
+        problemOfError(error).code === 'password_breached' ||
         error?.body?.error === 'password_breached' ||
         /password_breached/.test(String(error?.message ?? ''))
       const challengeMessage = challenge.errorMessage(error)

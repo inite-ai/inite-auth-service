@@ -10,6 +10,7 @@ import { logAccountCreated } from '../common/signup/account-created';
 import { assertAccountActive } from '../account/account-state';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { mailedTokenHash } from '../identity/pending-email-change';
+import { refusal } from '../common/problem/refusal';
 
 @Injectable()
 export class MagicLinkService {
@@ -76,7 +77,7 @@ export class MagicLinkService {
     });
     const magicLink = count === 1 ? await this.prisma.magicLink.findUnique({ where: { token: tokenHash } }) : null;
     if (!magicLink) {
-      throw new BadRequestException('Invalid or expired magic link');
+      throw refusal(new BadRequestException('Invalid or expired magic link'), 'invalid_code', 'token_invalid');
     }
 
     try {

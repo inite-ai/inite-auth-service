@@ -7,6 +7,7 @@ import * as bcrypt from 'bcryptjs';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { refusal } from '../common/problem/refusal';
 
 @Injectable()
 export class IdentityAccountService {
@@ -60,7 +61,7 @@ export class IdentityAccountService {
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
       if (!isValid) {
-        throw new UnauthorizedException('Current password is incorrect');
+        throw refusal(new UnauthorizedException('Current password is incorrect'), 'bad_credentials');
       }
     }
 
@@ -172,7 +173,7 @@ export class IdentityAccountService {
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) {
-        throw new UnauthorizedException('Invalid password');
+        throw refusal(new UnauthorizedException('Invalid password'), 'bad_credentials');
       }
     }
 

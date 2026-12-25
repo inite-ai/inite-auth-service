@@ -7,6 +7,7 @@ import { setAccountMetadataKey } from './user-metadata';
 import * as bcrypt from 'bcryptjs';
 import * as speakeasy from 'speakeasy';
 import * as QRCode from 'qrcode';
+import { refusal } from '../common/problem/refusal';
 
 @Injectable()
 export class IdentityMfaService {
@@ -78,7 +79,7 @@ export class IdentityMfaService {
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) {
-        throw new UnauthorizedException('Invalid password');
+        throw refusal(new UnauthorizedException('Invalid password'), 'bad_credentials');
       }
     }
 
@@ -143,7 +144,7 @@ export class IdentityMfaService {
     });
 
     if (!verified) {
-      throw new BadRequestException('Invalid verification code');
+      throw refusal(new BadRequestException('Invalid verification code'), 'invalid_code', 'second_factor_failed');
     }
 
     const backupCodes = generateBackupCodes();
@@ -177,7 +178,7 @@ export class IdentityMfaService {
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) {
-        throw new UnauthorizedException('Invalid password');
+        throw refusal(new UnauthorizedException('Invalid password'), 'bad_credentials');
       }
     }
 
@@ -189,7 +190,7 @@ export class IdentityMfaService {
     });
 
     if (!verified) {
-      throw new BadRequestException('Invalid 2FA code');
+      throw refusal(new BadRequestException('Invalid 2FA code'), 'invalid_code', 'second_factor_failed');
     }
 
     // Drop the recovery codes with the factor. Leaving the hashes behind
@@ -241,7 +242,7 @@ export class IdentityMfaService {
       }
     }
 
-    throw new BadRequestException('Invalid verification code');
+    throw refusal(new BadRequestException('Invalid verification code'), 'invalid_code', 'second_factor_failed');
   }
 
   /**

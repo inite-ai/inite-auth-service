@@ -792,6 +792,68 @@ it was created with; `account-enabled` is in the default set of streams
 created from this version on. The operator's free-text reason is never in
 the event.
 
+## Errors: problem documents (RFC 9457)
+
+Every route outside `/v1/oauth/` and `/scim/v2/` answers an error (4xx, 5xx) as
+`application/problem+json`; the docs page `/docs/problems` of the login UI
+describes every member and every code, and is what `type` points at.
+
+```json
+{
+  "type": "https://<login host>/docs/problems#bad_credentials",
+  "title": "Invalid credentials",
+  "status": 401,
+  "detail": "Invalid credentials",
+  "instance": "urn:uuid:3f2b8c1e-7a44-4d0b-9a57-0c1f6f0c2a11",
+  "code": "bad_credentials",
+  "statusCode": 401,
+  "message": "Invalid credentials",
+  "error": "Unauthorized"
+}
+```
+
+- Branch on `code` (snake_case, from the closed list below) and show `detail`.
+  `statusCode`, `message` and `error` are still sent with the values they
+  always had, but are temporary: the runtime setting `PROBLEM_LEGACY_MEMBERS`
+  turns them off. Do not write new code against them.
+- Parse the body as JSON whatever the content type says.
+- `validation_failed` also carries `errors`: `[{ "field": "email" }]`, names only.
+- Everything under `/v1/oauth/` keeps the error bodies of its RFCs as
+  `application/json`; `/scim/v2/*` keeps RFC 7644's.
+
+| `code` | Usual status | Title |
+|---|---|---|
+| `validation_failed` | 400 | Validation failed |
+| `invalid_request` | 400 | Invalid request |
+| `invalid_code` | 400 | Invalid or expired code |
+| `proof_failed` | 400 | Proof not accepted |
+| `password_breached` | 400 | Password found in a breach |
+| `blocked_domain` | 400 | Address not accepted |
+| `email_unverified` | 400 | E-mail address not verified |
+| `bad_credentials` | 401 | Invalid credentials |
+| `unauthenticated` | 401 | Authentication required |
+| `insufficient_user_authentication` | 401 | Recent sign-in required |
+| `forbidden` | 403 | Forbidden |
+| `insufficient_scope` | 403 | Insufficient scope |
+| `account_disabled` | 403 | Account disabled |
+| `challenge_failed` | 403 | Challenge not passed |
+| `passkey_step_up_required` | 403 | Passkey confirmation required |
+| `signup_disabled` | 403 | Sign-up not available by this method |
+| `not_found` | 404 | Not found |
+| `method_not_allowed` | 405 | Method not allowed |
+| `conflict` | 409 | Conflict |
+| `gone` | 410 | Gone |
+| `payload_too_large` | 413 | Payload too large |
+| `unsupported_media_type` | 415 | Unsupported media type |
+| `unprocessable` | 422 | Unprocessable |
+| `rate_limited` | 429 | Too many requests |
+| `signup_limited` | 429 | Sign-up is limited right now |
+| `internal` | 500 | Internal error |
+| `bad_gateway` | 502 | Bad gateway |
+| `challenge_unavailable` | 503 | Challenge unavailable |
+| `unavailable` | 503 | Unavailable |
+| `timeout` | 504 | Timed out |
+
 ## Troubleshooting
 
 ### CORS errors

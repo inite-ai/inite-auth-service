@@ -1,4 +1,5 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * Whether an account may be used at all.
@@ -67,7 +68,7 @@ export function isAccountDisabled(
 
 /** Sign-in paths: the same answer a wrong credential gets, so nothing is told. */
 export const accountDisabled = (): UnauthorizedException =>
-  new UnauthorizedException('Invalid credentials');
+  refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials', 'account_disabled');
 
 /** RFC 6749 §5.2, at the token endpoint: nothing a disabled account holds is a grant. */
 export const accountDisabledNoGrant = (): BadRequestException =>

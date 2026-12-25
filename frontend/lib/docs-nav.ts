@@ -50,6 +50,11 @@ export const DOCS_GROUPS: DocGroup[] = [
         title: 'Service tokens',
         description: 'Backend-to-backend M2M auth via client_credentials.',
       },
+      {
+        slug: 'problems',
+        title: 'Errors',
+        description: 'RFC 9457 problem documents and the list of error codes.',
+      },
     ],
   },
   {

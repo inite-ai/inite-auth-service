@@ -17,6 +17,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { assertAccountActive } from '../../account/account-state';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { logAccountCreated } from '../../common/signup/account-created';
+import { refusal } from '../../common/problem/refusal';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const WALLET_SIGNUP_ENABLED = 'WALLET_SIGNUP_ENABLED';
@@ -98,7 +99,7 @@ export class WalletAuthService {
     address: string,
   ): Promise<{ message: string; nonce: string }> {
     if (!EVM_ADDRESS.test(address)) {
-      throw new BadRequestException('Invalid Ethereum address');
+      throw refusal(new BadRequestException('Invalid Ethereum address'), 'validation_failed');
     }
     const nonce = crypto.randomBytes(16).toString('hex');
     const message = this.buildLoginMessage(address, nonce);
@@ -115,23 +116,23 @@ export class WalletAuthService {
     signature: string,
   ): Promise<{ user: User; isNewUser: boolean }> {
     const nonce = message.match(/Nonce: (\S+)/)?.[1];
-    if (!nonce) throw new BadRequestException('Missing nonce');
+    if (!nonce) throw refusal(new BadRequestException('Missing nonce'), 'validation_failed');
 
     // Atomic read+delete → the nonce can only be redeemed once (replay guard).
     const raw = await this.redis.getDel(NONCE_PREFIX + nonce);
     const issued = parseChallenge(raw);
     if (!issued) {
-      throw new UnauthorizedException('Challenge expired or already used');
+      throw refusal(new UnauthorizedException('Challenge expired or already used'), 'proof_failed', 'challenge_expired');
     }
     // Only the text this server issued under the nonce signs in. A text that
     // merely begins with our host name, or names another domain, URI or
     // chain around a real nonce, was shown to the wallet by somebody else.
     if (!sameHash(issued.messageHash, sha256(message))) {
-      throw new UnauthorizedException('Message mismatch');
+      throw refusal(new UnauthorizedException('Message mismatch'), 'proof_failed');
     }
     const boundAddr = issued.address;
     if (!(await this.signatures.signedBy(boundAddr, message, signature))) {
-      throw new UnauthorizedException('Invalid signature');
+      throw refusal(new UnauthorizedException('Invalid signature'), 'proof_failed');
     }
 
     return this.resolveOrCreateWalletUser(boundAddr, message, signature);

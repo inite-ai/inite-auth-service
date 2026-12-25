@@ -16,6 +16,7 @@ import { isoUint8Array, isoBase64URL } from '@simplewebauthn/server/helpers';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { assertAccountActive } from '../account/account-state';
+import { refusal } from '../common/problem/refusal';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -97,7 +98,7 @@ export class PasskeyService {
       }
       return parsed.challenge;
     } catch {
-      throw new BadRequestException('Malformed WebAuthn response');
+      throw refusal(new BadRequestException('Malformed WebAuthn response'), 'proof_failed');
     }
   }
 
@@ -253,8 +254,10 @@ export class PasskeyService {
     const expectedChallenge = this.extractChallengeFromResponse(response);
     const stored = await this.redis.getDel(AUTHENTICATION_KEY(expectedChallenge));
     if (!stored) {
-      throw new UnauthorizedException(
-        'Authentication challenge expired, already used, or never issued',
+      throw refusal(
+        new UnauthorizedException('Authentication challenge expired, already used, or never issued'),
+        'proof_failed',
+        'challenge_expired',
       );
     }
 
@@ -280,7 +283,7 @@ export class PasskeyService {
     }
 
     if (!passkey) {
-      throw new BadRequestException('Passkey not found. You may need to register a new passkey for this account.');
+      throw refusal(new BadRequestException('Passkey not found. You may need to register a new passkey for this account.'), 'proof_failed', 'unknown_credential');
     }
     // A passkey of a disabled account opens nothing (account-state.ts).
     assertAccountActive(passkey.user);
@@ -301,13 +304,14 @@ export class PasskeyService {
     });
 
     if (!verification.verified) {
-      throw new BadRequestException('Passkey authentication verification failed');
+      throw refusal(new BadRequestException('Passkey authentication verification failed'), 'proof_failed');
     }
 
     const newCounter = verification.authenticationInfo.newCounter;
     if (newCounter > 0 && newCounter <= passkey.counter) {
-      throw new BadRequestException(
-        'Authenticator counter did not increase — possible cloned device detected',
+      throw refusal(
+        new BadRequestException('Authenticator counter did not increase — possible cloned device detected'),
+        'proof_failed',
       );
     }
 

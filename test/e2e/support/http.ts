@@ -7,6 +7,10 @@ export interface Reply {
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** The redirect target, parsed, when there is one. */
   location: URL | null;
+  /** The media type of the answer, without its parameters. */
+  contentType: string | null;
+  /** The `X-Request-Id` the server answered with. */
+  requestId: string | null;
 }
 
 export interface Call {
@@ -107,6 +111,8 @@ export class Visitor {
       status: res.status,
       body: parse(text),
       location: location ? new URL(location, baseUrl()) : null,
+      contentType: res.headers.get('content-type')?.split(';')[0]?.trim() ?? null,
+      requestId: res.headers.get('x-request-id'),
     };
   }
 
@@ -120,6 +126,16 @@ export class Visitor {
       else this.cookies.set(name, value);
     }
   }
+}
+
+/**
+ * A body without what names the one request (`instance` of a problem
+ * document): for asserting that two requests were answered the same.
+ */
+export function answer(body: unknown): unknown {
+  if (typeof body !== 'object' || body === null) return body;
+  const { instance: _instance, ...rest } = body as Record<string, unknown>;
+  return rest;
 }
 
 function parse(text: string): unknown {

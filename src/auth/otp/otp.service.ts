@@ -20,9 +20,15 @@ import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { logAccountCreated } from '../../common/signup/account-created';
 import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
+import { refusal } from '../../common/problem/refusal';
+import type { RefusalReason } from '../../common/problem/refusal-reasons';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
+
+/** One answer for every code that does not work; why is for the security event only. */
+const invalidCode = (reason: RefusalReason): UnauthorizedException =>
+  refusal(new UnauthorizedException('Invalid or expired code'), 'invalid_code', reason);
 
 const CODE_TTL_SECONDS = 600; // 10 minutes
 const MAX_ATTEMPTS = 5; // wrong tries before the code is burned
@@ -140,7 +146,7 @@ export class OtpService {
     // server stores no verified number yet: the SMS step-up is refused
     // rather than sent wherever the request says.
     void phone;
-    if (!this.sms.enabled) throw new BadRequestException('SMS channel is not configured');
+    if (!this.sms.enabled) throw refusal(new BadRequestException('SMS channel is not configured'), 'invalid_request');
     throw new BadRequestException('SMS step-up is unavailable: the account has no verified phone number');
   }
 
@@ -160,7 +166,7 @@ export class OtpService {
     name?: string;
   }): Promise<void> {
     if (opts.channel === 'sms' && !this.sms.enabled) {
-      throw new BadRequestException('SMS channel is not configured');
+      throw refusal(new BadRequestException('SMS channel is not configured'), 'invalid_request');
     }
 
     await this.enforceRateLimits(opts.subject);
@@ -217,28 +223,28 @@ export class OtpService {
     const attempt = await this.redis.incrWithTtl(this.attemptsKey(subject), CODE_TTL_SECONDS);
     if (attempt > MAX_ATTEMPTS) {
       await this.redis.del(key); // burned: a new code must be requested
-      throw new UnauthorizedException('Invalid or expired code');
+      throw invalidCode('code_burned');
     }
 
     const raw = await this.redis.get(key);
     if (!raw) {
-      throw new UnauthorizedException('Invalid or expired code');
+      throw invalidCode('code_expired');
     }
     const record: OtpRecord = JSON.parse(raw);
 
     if (record.expiresAt <= Date.now()) {
       await this.redis.del(key);
-      throw new UnauthorizedException('Invalid or expired code');
+      throw invalidCode('code_expired');
     }
 
     if (!this.timingSafeEqualHex(record.codeHash, this.hash(code))) {
-      if (attempt < MAX_ATTEMPTS) throw new UnauthorizedException('Invalid or expired code');
+      if (attempt < MAX_ATTEMPTS) throw invalidCode('code_invalid');
       await this.redis.del(key); // the last allowed miss burns the code
-      throw new UnauthorizedException('Too many incorrect attempts. Request a new code.');
+      throw refusal(new UnauthorizedException('Too many incorrect attempts. Request a new code.'), 'invalid_code', 'code_burned');
     }
     // Single use: of two requests carrying the right code, one gets it.
     if ((await this.redis.getDel(key)) !== raw) {
-      throw new UnauthorizedException('Invalid or expired code');
+      throw invalidCode('code_invalid');
     }
     await this.redis.del(this.attemptsKey(subject));
     // What undoes the use of the code, for a caller that could not act on it.
@@ -256,9 +262,10 @@ export class OtpService {
       COOLDOWN_SECONDS,
     );
     if (!fresh) {
-      throw new HttpException(
-        'Please wait before requesting another code',
-        HttpStatus.TOO_MANY_REQUESTS,
+      throw refusal(
+        new HttpException('Please wait before requesting another code', HttpStatus.TOO_MANY_REQUESTS),
+        'rate_limited',
+        'resend_cooldown',
       );
     }
 

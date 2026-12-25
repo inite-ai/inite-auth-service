@@ -9,6 +9,7 @@
 import { durationSeconds } from '../../oauth/token-expiry';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
+import { PROBLEM_SETTINGS } from './problem-settings';
 import { EMAIL_CODE_SETTINGS } from './email-code-settings';
 import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { MAIL_SETTINGS } from './mail-settings';
@@ -206,6 +207,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...TOKEN_ACCEPTANCE_SETTINGS,
   ...CLIENT_REGISTRATION_SETTINGS,
   ...DPOP_SETTINGS,
+  ...PROBLEM_SETTINGS,
   ...SECURITY_EVENTS_SETTINGS,
   ...SENSITIVE_ACTION_SETTINGS,
   ...EMAIL_CODE_SETTINGS,

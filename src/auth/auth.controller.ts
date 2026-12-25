@@ -283,7 +283,7 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   async requestPasswordReset(@Body() body: RequestPasswordResetDto) {
     await this.authService.requestPasswordReset(body.email, body.oauthParams);
-    this.logger.auth('Password reset requested', { email: body.email });
+    this.logger.auth('Password reset requested');
     return {
       success: true,
       message: 'If an account exists with this email, a password reset link has been sent.',

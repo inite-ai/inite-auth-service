@@ -12,7 +12,7 @@ import { startTracing } from './tracing';
 startTracing();
 
 import { NestFactory, HttpAdapterHost } from '@nestjs/core';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { VersioningType } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { ConfigService } from '@nestjs/config';
@@ -27,6 +27,8 @@ import { AppModule } from './app.module';
 import { OAuthOriginsService } from './oauth/oauth-origins.service';
 import { createLogger } from './common/logger.service';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { SettingsService } from './common/settings/settings.service';
+import { ProblemValidationPipe } from './common/problem/validation';
 import { SERVICE_VERSION } from './common/service-version';
 import { clientIpConfig, clientIpMiddleware } from './common/client-ip';
 import { RedisService } from './common/redis.service';
@@ -159,17 +161,20 @@ async function bootstrap() {
 
   // Global validation pipe
   app.useGlobalPipes(
-    new ValidationPipe({
+    new ProblemValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
     }),
   );
 
-  // Catch-all exception filter — adds structured logging for 5xx / unhandled
-  // errors without altering any response body (OAuth RFC error shapes intact).
+  // The one exception filter: OAuth, OIDC and SCIM endpoints keep their RFC
+  // error bodies; every other route answers an RFC 9457 problem document.
   const { httpAdapter } = app.get(HttpAdapterHost);
-  app.useGlobalFilters(new AllExceptionsFilter(httpAdapter));
+  const runtimeSettings = app.get(SettingsService);
+  app.useGlobalFilters(
+    new AllExceptionsFilter(httpAdapter, () => runtimeSettings.flag('PROBLEM_LEGACY_MEMBERS')),
+  );
 
   // Dynamic CORS — check origin against OAuth client redirect URIs on every request
   // Reuse OAuthOriginsService for allowed origins (cached, auto-refreshes every 60s)

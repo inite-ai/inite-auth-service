@@ -245,7 +245,11 @@ The loop an agent runs **with** the human (Claude Code: `/contribute` runs it):
 - **Errors**: Nest `HttpException`s; OAuth endpoints answer RFC error codes
   (`invalid_grant`, `invalid_client`, …) — keep them spec-exact.
 - **Logging**: `private readonly logger = new Logger(X.name)`; never log
-  token values, secrets or full request bodies.
+  token values, secrets or full request bodies. In production every
+  record is one JSON line on stdout (`stream: "app"`, `ts`, `level`,
+  `context`, `msg`, `requestId`; `src/common/log-writer.ts`), and
+  `src/common/log-redact.ts` redacts fields by key name — a second line of
+  defence, not a reason to pass an address or a session id.
 - **Branches**: `type/short-topic` (`fix/refresh-reuse`, `docs/agent-ready`).
 - **PR size**: one concern per PR; split refactors from behaviour changes.
 

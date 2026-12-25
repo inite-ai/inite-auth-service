@@ -57,7 +57,8 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
   }
 
   private record(exception: unknown, req: Request): void {
-    const where = `${req.method} ${req.originalUrl ?? req.url}`;
+    // The path only: a query string can carry a credential.
+    const where = `${req.method} ${(req.originalUrl ?? req.url ?? '').split('?')[0]}`;
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       // 4xx are client faults (bad grant, unauthorized, validation): routine,

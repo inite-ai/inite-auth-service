@@ -1,7 +1,5 @@
 import { Injectable, LoggerService as NestLoggerService, Scope } from '@nestjs/common';
-import { requestContext } from './request-context';
-
-type LogLevel = 'log' | 'error' | 'warn' | 'debug' | 'verbose';
+import { writeLog, type LogLevel as RecordLevel } from './log-writer';
 
 interface LogContext {
   [key: string]: unknown;
@@ -15,26 +13,17 @@ export interface RequestLogInput {
 }
 
 interface PrintInput {
-  level: LogLevel;
+  level: RecordLevel;
   message: string;
   context?: LogContext | string;
   trace?: string;
 }
 
 /**
- * Control characters in a logged value (CR/LF, ANSI escapes, line
- * separators) would let request-tainted strings forge extra log lines
- * in the dev pretty-printer — collapse them to a single space.
- */
-function sanitizeLogText(text: string): string {
-  return text
-    .replace(/\r\n|\r|\n/g, ' ')
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ');
-}
-
-/**
- * Centralized logger service with structured logging
- * Follows Single Responsibility Principle - handles all logging logic
+ * The logger a class holds under its own name (`createLogger('X')`), with
+ * structured fields. Records go to the one writer (log-writer.ts): a JSON
+ * line with the request id in production, a readable line elsewhere, the
+ * fields and the text redacted in both (log-redact.ts).
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class LoggerService implements NestLoggerService {
@@ -46,7 +35,7 @@ export class LoggerService implements NestLoggerService {
   }
 
   log(message: string, context?: LogContext | string) {
-    this.print({ level: 'log', message, context });
+    this.print({ level: 'info', message, context });
   }
 
   error(message: string, trace?: string, context?: LogContext | string) {
@@ -89,74 +78,14 @@ export class LoggerService implements NestLoggerService {
   }
 
   private print(input: PrintInput) {
-    const { level, context } = input;
-    const message = sanitizeLogText(input.message);
-    const trace = input.trace ? sanitizeLogText(input.trace) : undefined;
-    const timestamp = new Date().toISOString();
-    const ctxName = typeof context === 'string' ? context : this.context;
-    const requestId = requestContext.getRequestId();
-
-    const logData = {
-      timestamp,
-      level: level.toUpperCase(),
-      context: ctxName,
-      ...(requestId ? { requestId } : {}),
-      message,
-      ...(typeof context === 'object' ? context : {}),
-      ...(trace ? { trace } : {}),
-    };
-
-    const emit = this.consoleFor(level);
-
-    // In production, output JSON for log aggregation
-    if (!this.isDev) {
-      emit(JSON.stringify(logData));
-      return;
-    }
-
-    // In development, pretty print
-    const prefix = this.getEmoji(level);
-    const contextStr = ctxName ? `[${ctxName}]` : '';
-
-    if (typeof context === 'object' && Object.keys(context).length > 0) {
-      emit(`${prefix} ${contextStr} ${message}`, context);
-    } else {
-      emit(`${prefix} ${contextStr} ${message}`);
-    }
-
-    if (trace) {
-      emit(trace);
-    }
-  }
-
-  /**
-   * Map a LogLevel to its console method. `console` has no `verbose`, so that
-   * level routes to `console.debug` (Nest's own convention) — every other
-   * level keeps its same-named method, preserving stream + formatting.
-   */
-  private consoleFor(level: LogLevel): (...args: unknown[]) => void {
-    switch (level) {
-      case 'error':
-        return (...args: unknown[]) => console.error(...args);
-      case 'warn':
-        return (...args: unknown[]) => console.warn(...args);
-      case 'debug':
-      case 'verbose':
-        return (...args: unknown[]) => console.debug(...args);
-      case 'log':
-      default:
-        return (...args: unknown[]) => console.log(...args);
-    }
-  }
-
-  private getEmoji(level: LogLevel): string {
-    switch (level) {
-      case 'error': return '❌';
-      case 'warn': return '⚠️';
-      case 'debug': return '🔍';
-      case 'verbose': return '📝';
-      default: return '📋';
-    }
+    const { level, context, message, trace } = input;
+    writeLog({
+      level,
+      context: typeof context === 'string' ? context : this.context,
+      msg: message,
+      fields: typeof context === 'object' ? context : undefined,
+      stack: trace,
+    });
   }
 }
 
@@ -166,6 +95,3 @@ export function createLogger(context: string): LoggerService {
   logger.setContext(context);
   return logger;
 }
-
-
-

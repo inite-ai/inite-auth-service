@@ -26,6 +26,7 @@ import { RedisStore } from 'connect-redis';
 import { AppModule } from './app.module';
 import { OAuthOriginsService } from './oauth/oauth-origins.service';
 import { createLogger } from './common/logger.service';
+import { AppLogger } from './common/app-logger';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { SettingsService } from './common/settings/settings.service';
 import { ProblemValidationPipe } from './common/problem/validation';
@@ -40,7 +41,13 @@ export let sessionSecret: string;
 const logger = createLogger('Bootstrap');
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // In production every `new Logger(X.name)` line and Nest's own start-up
+  // lines are written by the same writer as `createLogger` (one JSON object
+  // per line, log-writer.ts). Elsewhere Nest's console output stays as it is.
+  const app = await NestFactory.create(
+    AppModule,
+    process.env.NODE_ENV === 'production' ? { logger: new AppLogger() } : {},
+  );
   app.enableShutdownHooks();
 
   // URI-based API versioning. Controllers are marked individually:

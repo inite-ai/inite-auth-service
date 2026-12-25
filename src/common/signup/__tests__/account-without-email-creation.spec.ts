@@ -111,7 +111,12 @@ describe('a wallet sign-in answers the challenge only when it creates an account
     expect(identity.createIdentity).not.toHaveBeenCalled();
     expect(prisma.wallet.create).not.toHaveBeenCalled();
     expect(events.records).toEqual([
-      expect.objectContaining({ event: 'challenge.failed', reason: 'missing-input-response' }),
+      // The reason is of the closed set; the verifier's own word is a detail.
+      expect.objectContaining({
+        event: 'challenge.failed',
+        reason: 'challenge_failed',
+        details: expect.objectContaining({ verifier: 'missing-input-response' }),
+      }),
     ]);
   });
 

@@ -135,7 +135,7 @@ describe('asking for a link to a first address', () => {
         expect.objectContaining({
           event: 'signup.refused',
           door: 'email-change',
-          reason: 'email_domain_refused',
+          reason: 'disposable_domain',
         }),
       ]);
     },

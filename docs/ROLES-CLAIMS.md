@@ -74,6 +74,11 @@ admitted the admin of any organisation.
   `org_role`: such a person's `roles` no longer says `admin`.
 - The demo personas follow the same rule: the manager persona has
   `org_role: "admin"` and `demo: true`, and `roles: ["user"]`.
+- A demo token also says which persona it is: `demo_persona` (`owner`,
+  `manager`, `staff`, or a key the product's client declares, such as
+  `nurse`). It names a seat in the product's demo and grants nothing: the
+  product reads that persona's role from its own rows, and `org_role` stays
+  one of the four org roles.
 
 ## This server's own admin API
 

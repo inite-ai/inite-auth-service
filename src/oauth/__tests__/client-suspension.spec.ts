@@ -23,6 +23,8 @@ import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import { authorizeErrorMapper, tokenErrorMapper, toOAuthException } from '../oauth-errors';
 import { OAuthIntrospectionController } from '../oauth-introspection.controller';
 import { OAuthRevocationController } from '../oauth-revocation.controller';
+import { TokenIntrospectionService } from '../token-introspection.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { TokenGrantService } from '../token-grant.service';
 import { TokenEndpointThrottlerGuard } from '../token-throttler.guard';
 import { TokenController } from '../token.controller';
@@ -281,7 +283,14 @@ describe('introspection (RFC 7662) and a suspended client', () => {
     const registry = new OAuthClientRegistryService(fakePrisma(rows).prisma);
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) };
     const apiKeys = { introspectionClaims: jest.fn().mockResolvedValue(null) };
-    const controller = new OAuthIntrospectionController(registry, verifying as never, apiKeys as never);
+    const introspection = new TokenIntrospectionService(
+      verifying as never,
+      registry,
+      apiKeys as never,
+      {} as never,
+      fakeSettings({}),
+    );
+    const controller = new OAuthIntrospectionController(registry, introspection);
     const revocation = new OAuthRevocationController(registry, {} as never);
     return { controller, revocation, verifying };
   }
@@ -297,8 +306,9 @@ describe('introspection (RFC 7662) and a suspended client', () => {
 
   it('a token issued to a suspended client is not active, whoever asks', async () => {
     const { controller } = build([resourceServer, confidential(SUSPENDED)], {
-      sub: 'did:key:u',
+      sub: 'partner-app',
       client_id: 'partner-app',
+      token_use: 'client',
       aud: 'https://api.example',
       exp: NOW + 300,
     });
@@ -309,8 +319,9 @@ describe('introspection (RFC 7662) and a suspended client', () => {
 
   it('the same token is active while its client is not suspended', async () => {
     const { controller } = build([resourceServer, confidential()], {
-      sub: 'did:key:u',
+      sub: 'partner-app',
       client_id: 'partner-app',
+      token_use: 'client',
       aud: 'https://api.example',
       exp: NOW + 300,
     });

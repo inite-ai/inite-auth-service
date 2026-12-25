@@ -53,6 +53,11 @@ function suffixes(domain: string): string[] {
   return out.length > 0 ? out : [domain];
 }
 
+/** Whether the domain or a parent of it is in the list (`mx.example.com` is in a list naming `example.com`). */
+export function domainOrParentIn(domain: string, list: ReadonlySet<string>): boolean {
+  return suffixes(domain.toLowerCase()).some((d) => list.has(d));
+}
+
 export interface DisposableEmailLists {
   /** Operator additions to the bundled list. */
   blocked?: Set<string>;

@@ -17,6 +17,8 @@ const fieldCryptoProvider = {
 };
 import { EvmSignatureService } from './evm-signature.service';
 import { SignupPolicyService } from './signup/signup-policy.service';
+import { SignupQuotaService } from './signup/signup-quota.service';
+import { MailDomainResolver } from './signup/mail-domain-resolver.service';
 import { SubnetRateLimiter } from './signup/subnet-rate-limiter.service';
 import { RedisThrottlerStorage } from './throttle/redis-throttler.storage';
 import { SignInPressureService } from './throttle/sign-in-pressure.service';
@@ -34,6 +36,8 @@ import { SignInPressureService } from './throttle/sign-in-pressure.service';
     SettingsService,
     EvmSignatureService,
     SignupPolicyService,
+    SignupQuotaService,
+    MailDomainResolver,
     SubnetRateLimiter,
     RedisThrottlerStorage,
     SignInPressureService,
@@ -49,6 +53,7 @@ import { SignInPressureService } from './throttle/sign-in-pressure.service';
     SettingsService,
     EvmSignatureService,
     SignupPolicyService,
+    SignupQuotaService,
     SubnetRateLimiter,
     RedisThrottlerStorage,
     SignInPressureService,

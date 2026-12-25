@@ -1,9 +1,10 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, Optional, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
 import { AccountStateService } from '../account/account-state.service';
+import { UnverifiedAccountsService } from '../account/unverified-accounts.service';
 import { mailedTokenHash } from './pending-email-change';
 import { MailBudgetService, type MailDoor } from '../common/mail-budget/mail-budget.service';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
@@ -49,6 +50,7 @@ export class IdentityEmailService {
     private readonly signupPolicy: SignupPolicyService,
     private readonly mailBudget: MailBudgetService,
     private readonly limits: EmailCodeLimitsService,
+    @Optional() private readonly unverified?: UnverifiedAccountsService,
   ) {}
 
   /**
@@ -78,7 +80,7 @@ export class IdentityEmailService {
       }
     }
 
-    this.signupPolicy.assertEmailAllowed(newEmail, 'email-change');
+    await this.signupPolicy.assertMayRegister(newEmail, 'email-change');
 
     const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
     if (existingUser) {
@@ -196,6 +198,9 @@ export class IdentityEmailService {
    */
   async sendVerificationBestEffort(userId: string): Promise<void> {
     try {
+      // An unverified sign-up already waiting at this domain makes room: a
+      // domain is never closed by an address somebody parked on it.
+      await this.unverified?.displaceForSignup(userId);
       await this.resendEmailVerification(userId, 'register');
     } catch (error: unknown) {
       this.logger.error(`Verification mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
@@ -231,7 +236,11 @@ export class IdentityEmailService {
       if (user.emailVerificationExpires && user.emailVerificationExpires < new Date()) {
         throw new BadRequestException('Verification link has expired');
       }
+      // Before the link is used: over the domain's share of new verified
+      // accounts it answers 429 and works again later.
       const kept = by.ownSignupUserId === user.id;
+      // The other browser's proof is counted in proveEmail; this one here.
+      if (kept && user.email) await this.signupPolicy.admitProof({ email: user.email, door: 'password', userId: user.id });
       const followUpToken = kept
         ? await this.confirmOwnSignup(user.id, tokenHash)
         : await this.confirmFromElsewhere(user.id);

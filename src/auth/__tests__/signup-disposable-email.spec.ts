@@ -157,6 +157,9 @@ describe('every e-mail door counts a new account against the network', () => {
   const policyStub = () => ({
     isRefusedEmail: () => false,
     assertEmailAllowed: () => undefined,
+    mayStart: async () => true,
+    assertMayRegister: async () => undefined,
+    admitProof: async () => undefined,
   });
   const refusing = () => ({
     ...policyStub(),

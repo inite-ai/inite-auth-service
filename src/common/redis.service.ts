@@ -153,6 +153,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return count;
   }
 
+  /** Take one member back out of a sliding window (a count that turned out to be over its limit). */
+  async slidingRemove(key: string, member: string): Promise<void> {
+    await this.client.zrem(key, member);
+  }
+
   /** How many distinct members the sliding window holds now. */
   async slidingCount(key: string, at: { nowMs: number; windowMs: number }): Promise<number> {
     const results = await this.client

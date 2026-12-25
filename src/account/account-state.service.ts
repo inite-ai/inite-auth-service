@@ -14,6 +14,8 @@ import {
 import { setAccountMetadataKey } from '../identity/user-metadata';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { SignupQuotaService } from '../common/signup/signup-quota.service';
+import type { EmailDoor } from '../security-events/catalogue';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,6 +30,14 @@ const NO_MAILED_TOKENS = {
   pendingEmailTokenHash: null,
   pendingEmailExpires: null,
 } as const;
+
+/** The door a first proof is recorded under, by the method that made it. */
+const PROOF_DOOR: Record<string, EmailDoor> = {
+  'email-verification': 'password',
+  'password-reset': 'password-reset',
+  'magic-link': 'magic-link',
+  'email-code': 'email-code',
+};
 
 export interface AccountActor {
   /** DID or client id of the operator, for the audit row. */
@@ -54,6 +64,7 @@ export class AccountStateService {
 
   // Property injection: the unit fixtures build this service without it.
   @Optional() @Inject(SsfEmitterService) private readonly ssf?: SsfEmitterService;
+  @Optional() @Inject(SignupQuotaService) private readonly quota?: SignupQuotaService;
 
   /**
    * Tell the relying parties (Shared Signals). They hold what this server
@@ -102,6 +113,23 @@ export class AccountStateService {
   }
 
   /**
+   * A first proof makes a new verified account: it is counted against the
+   * share of its mail domain and mail host (SignupQuotaService) before
+   * anything is changed, so over the limit the caller's link or code is
+   * still good later. A sign-in provider that vouches for the address is
+   * not counted: the provider, not a mailbox at the domain, is the proof.
+   */
+  private async countProof(userId: string, method: string): Promise<void> {
+    if (!this.quota || method.startsWith('federation:')) return;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, emailVerified: true },
+    });
+    if (!user?.email || user.emailVerified) return;
+    await this.quota.admitProof({ email: user.email, door: PROOF_DOOR[method] ?? 'password', userId });
+  }
+
+  /**
    * The first proof of an address by whoever reads its mailbox (a code, a
    * sign-in link, a reset, a provider that vouches for it).
    *
@@ -115,6 +143,7 @@ export class AccountStateService {
    * ordinary verified account. Returns whether this call was the first proof.
    */
   async proveEmail(userId: string, by: { method: string; keepIdentityId?: string }): Promise<boolean> {
+    await this.countProof(userId, by.method);
     const { count } = await this.prisma.user.updateMany({
       where: { id: userId, emailVerified: false },
       data: {

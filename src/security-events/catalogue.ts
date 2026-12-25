@@ -25,8 +25,12 @@ export type SignInDoor =
 export type SignupDoor =
   'password' | 'email-code' | 'magic-link' | 'wallet' | 'telegram' | 'federation' | 'saml' | 'scim';
 
-/** Every door that asks whether an address may become an account's: the sign-up ones and the change of address. */
-export type EmailDoor = SignupDoor | 'email-change';
+/**
+ * Every door that asks whether an address may become an account's, or may be
+ * proven as one: the sign-up ones, the change of address, and a reset link
+ * that is the first proof of an address.
+ */
+export type EmailDoor = SignupDoor | 'email-change' | 'password-reset';
 
 export type SecurityEventOutcome = 'success' | 'failure' | 'refused';
 

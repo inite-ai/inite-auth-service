@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
 import { emailDomain, isRefusedEmailDomain } from './disposable-email';
 import { emitSecurityEvent } from '../../security-events/emit';
@@ -6,6 +6,7 @@ import type { EmailDoor } from '../../security-events/catalogue';
 import { SubnetRateLimiter } from './subnet-rate-limiter.service';
 import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
+import { SignupQuotaService } from './signup-quota.service';
 
 /**
  * The one answer a refused registration gets, whatever the reason behind it,
@@ -38,6 +39,9 @@ export class SignupPolicyService {
   constructor(
     private readonly settings: SettingsService,
     private readonly subnets: SubnetRateLimiter,
+    // Optional: unit fixtures build the policy without it, and then no
+    // domain is looked up and no proof is counted.
+    @Optional() private readonly quota?: SignupQuotaService,
   ) {}
 
   /**
@@ -62,6 +66,42 @@ export class SignupPolicyService {
    */
   assertEmailAllowed(email: string, door: EmailDoor): void {
     if (this.isRefusedEmail(email, door)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  }
+
+  /**
+   * Whether mail can reach the address at all (SignupQuotaService): a domain
+   * with no mail host and no address record gets no sign-up and no change of
+   * address to it. The doors that answer the same to everybody ask this and
+   * stay silent; the others use `assertReachable`.
+   */
+  async isReachable(email: string, door: EmailDoor): Promise<boolean> {
+    return (await this.quota?.canReceiveMail(email, door)) ?? true;
+  }
+
+  /**
+   * Whether a link or a code may start an account for this address: not on
+   * the disposable-mail list, and mail can reach it.
+   */
+  async mayStart(email: string, door: EmailDoor): Promise<boolean> {
+    return !this.isRefusedEmail(email, door) && (await this.isReachable(email, door));
+  }
+
+  /**
+   * Throws the generic refusal, the same for either reason, when no account
+   * may be created for the address or take it as its own: a disposable-mail
+   * domain, or one no mail can reach.
+   */
+  async assertMayRegister(email: string, door: EmailDoor): Promise<void> {
+    if (!(await this.mayStart(email, door))) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  }
+
+  /**
+   * The first proof of a new account's address is about to be taken: 429
+   * when its domain or mail host has had its share of new verified accounts
+   * (SignupQuotaService). Asked before the link, code or token is used up.
+   */
+  async admitProof(proof: { email: string; door: EmailDoor; userId?: string }): Promise<void> {
+    await this.quota?.admitProof(proof);
   }
 
   /**

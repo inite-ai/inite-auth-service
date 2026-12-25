@@ -7,6 +7,8 @@ import { settingDef } from '../common/settings/settings.registry';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { domainList, domainOrParentIn, emailDomain } from '../common/signup/disposable-email';
+import { registrableDomain } from '../common/signup/registrable-domain';
 import { ACCOUNT_STATE_SELECT, BANNED_HASH_PREFIX, isAccountDisabled } from './account-state';
 
 /** The one name the removal of unverified accounts is logged under. */
@@ -15,6 +17,8 @@ export const UNVERIFIED_PRUNE_EVENT = 'account.unverified.prune';
 const HOUR_MS = 60 * 60 * 1000;
 /** One run removes at most this many; the next hour takes the rest. */
 const BATCH = 500;
+/** One sign-up removes at most this many older ones at its domain. */
+const DISPLACE_BATCH = 50;
 
 /**
  * Accounts whose address nobody ever proved.
@@ -50,9 +54,16 @@ export class UnverifiedAccountsService {
    */
   staleWhere(now: Date = new Date()): Prisma.UserWhereInput {
     return {
+      ...this.pendingWithNothingOn(now),
+      createdAt: { lt: new Date(now.getTime() - this.ttlHours() * HOUR_MS) },
+    };
+  }
+
+  /** An unverified e-mail account, not disabled, with nothing on it somebody could have earned or been given. */
+  private pendingWithNothingOn(now: Date): Prisma.UserWhereInput {
+    return {
       emailVerified: false,
       email: { not: null },
-      createdAt: { lt: new Date(now.getTime() - this.ttlHours() * HOUR_MS) },
       disabledAt: null,
       AND: [
         { OR: [{ passwordHash: null }, { NOT: { passwordHash: { startsWith: BANNED_HASH_PREFIX } } }] },
@@ -69,6 +80,60 @@ export class UnverifiedAccountsService {
       wallets: { none: {} },
       oauthIdentities: { none: {} },
     };
+  }
+
+  /**
+   * A new sign-up (`userId`) has arrived at a domain where unverified ones
+   * already wait. It is never refused for that: the domain keeps the newest
+   * SIGNUP_PENDING_PER_DOMAIN_LIMIT of them and the older ones go, by the
+   * same removal the person at the mailbox triggers (`removePending`), and
+   * their links stop working. So an address parked on somebody's domain
+   * neither accumulates nor keeps that domain's people out. Only accounts
+   * the hourly run could remove are candidates (nothing on them, not
+   * disabled); shared mailbox providers are not counted. Returns how many
+   * were removed.
+   */
+  async displaceForSignup(userId: string, now: Date = new Date()): Promise<number> {
+    const limit = this.pendingLimit();
+    if (limit === 0) return 0;
+    const arrived = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    const full = arrived?.email ? emailDomain(arrived.email) : null;
+    if (!full || this.isShared(full)) return 0;
+    const domain = registrableDomain(full);
+    const older = await this.prisma.user.findMany({
+      where: {
+        AND: [
+          this.pendingWithNothingOn(now),
+          { id: { not: userId } },
+          {
+            OR: [
+              { email: { endsWith: `@${domain}`, mode: 'insensitive' } },
+              { email: { endsWith: `.${domain}`, mode: 'insensitive' } },
+            ],
+          },
+        ],
+      },
+      select: { email: true },
+      orderBy: { createdAt: 'asc' },
+      take: DISPLACE_BATCH,
+    });
+    let removed = 0;
+    // The new one is one of the `limit` kept.
+    for (const old of older.slice(0, Math.max(0, older.length - limit + 1))) {
+      if (old.email && (await this.removePending(old.email, 'displaced'))) removed += 1;
+    }
+    return removed;
+  }
+
+  private isShared(domain: string): boolean {
+    const key = 'SIGNUP_SHARED_MAIL_DOMAINS';
+    return domainOrParentIn(domain, domainList(this.settings.value(key, settingDef(key)?.default)));
+  }
+
+  private pendingLimit(): number {
+    const key = 'SIGNUP_PENDING_PER_DOMAIN_LIMIT';
+    const raw = this.settings.value(key).trim();
+    return /^\d+$/.test(raw) ? Number(raw) : Number(settingDef(key)?.default ?? 0);
   }
 
   /**
@@ -102,12 +167,13 @@ export class UnverifiedAccountsService {
   }
 
   /**
-   * The person at the mailbox said the sign-up was not theirs: the account
-   * that was waiting for this address goes, whatever its age. A verified
+   * The person at the mailbox said the sign-up was not theirs, or a newer
+   * sign-up at the domain took its place (`displaced`): the account that
+   * was waiting for this address goes, whatever its age. A verified
    * account is not touched, and neither is a disabled one. Returns whether
    * an account was removed.
    */
-  async removePending(email: string): Promise<boolean> {
+  async removePending(email: string, reason: 'not_me' | 'displaced' = 'not_me'): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { email },
       select: { id: true, did: true, emailVerified: true, ...ACCOUNT_STATE_SELECT },
@@ -120,7 +186,7 @@ export class UnverifiedAccountsService {
     // With REQUIRE_VERIFIED_EMAIL off such an account may have reached a
     // relying party; it is told the account is gone, as on any deletion.
     try {
-      await this.ssf?.emit({ eventType: CAEP_EVENTS.accountPurged, subject: user.did, claims: { reason: 'not_me' } });
+      await this.ssf?.emit({ eventType: CAEP_EVENTS.accountPurged, subject: user.did, claims: { reason } });
     } catch (error: unknown) {
       this.logger.warn(`account-purged event not queued: ${error instanceof Error ? error.message : 'unknown'}`);
     }
@@ -128,7 +194,7 @@ export class UnverifiedAccountsService {
       event: 'account.unverified.removed',
       sub: user.did,
       success: true,
-      metadata: { userId: user.id, reason: 'not_me' },
+      metadata: { userId: user.id, reason },
     });
     return true;
   }

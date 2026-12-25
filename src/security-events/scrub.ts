@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { emailRef } from './identifier-hash';
+
+export { emailRef };
 
 const EMAIL = /[A-Z0-9._%+-]+@([A-Z0-9-]+(?:\.[A-Z0-9-]+)+)/gi;
 /** Three base64url parts starting with a JSON object: a signed token. */
@@ -11,15 +14,6 @@ const MAX_ITEMS = 50;
 const MAX_DEPTH = 3;
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
-
-/** A stable reference to an address that says which mailbox provider, and not whose mailbox. */
-export function emailRef(email: unknown): { emailHash: string; emailDomain: string } | null {
-  if (typeof email !== 'string') return null;
-  const address = email.trim().toLowerCase();
-  const at = address.lastIndexOf('@');
-  if (at < 1 || at === address.length - 1 || address.length > 320) return null;
-  return { emailHash: sha256(address).slice(0, 16), emailDomain: scrubText(address.slice(at + 1)) };
-}
 
 /** The user agent is kept as a hash: enough to tell two devices apart, not to read. */
 export function userAgentHash(userAgent: string | null | undefined): string | null {
@@ -37,7 +31,7 @@ export function scrubText(text: string): string {
     .replace(
       EMAIL,
       (address: string, domain: string) =>
-        `${sha256(address.toLowerCase()).slice(0, 16)}@${domain.toLowerCase()}`,
+        `${emailRef(address)?.identifierHash.slice(0, 16) ?? 'redacted'}@${domain.toLowerCase()}`,
     )
     .slice(0, MAX_TEXT);
 }

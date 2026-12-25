@@ -11,6 +11,7 @@ import { assertAccountActive } from '../account/account-state';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { mailedTokenHash } from '../identity/pending-email-change';
 import { refusal } from '../common/problem/refusal';
+import { noteAttempt } from '../security-events/attempt';
 
 @Injectable()
 export class MagicLinkService {
@@ -102,6 +103,7 @@ export class MagicLinkService {
   ): Promise<{ user: User; isNewUser: boolean; oauthParams: OAuthParamsDto | null }> {
     let user: User;
     let isNewUser = false;
+    noteAttempt({ email: magicLink.email, userId: magicLink.userId });
 
     if (magicLink.userId) {
       const found = await this.prisma.user.findUnique({

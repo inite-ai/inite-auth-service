@@ -331,6 +331,7 @@ export class RefreshGrant {
       clientId: token.clientId,
       companyId: token.companyId,
       sub: token.user?.did ?? null,
+      principal: { userId: token.userId },
       ...currentDeviceMetadata(),
       metadata: { ...entry.metadata, refreshTokenId: token.id },
     });

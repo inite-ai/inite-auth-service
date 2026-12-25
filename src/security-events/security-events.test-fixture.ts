@@ -1,5 +1,5 @@
 import type { SecurityEventRecord } from './catalogue';
-import { resetSecurityEventSinks } from './emit';
+import { resetSecurityEventSinks, type SecurityEventSinks } from './emit';
 
 export interface CapturedSecurityEvents {
   /** The JSON lines as they would reach stdout. */
@@ -15,7 +15,9 @@ export interface CapturedSecurityEvents {
  * For unit tests: collect what the emitter writes and stores instead of
  * printing it, with nothing else connected. Call `restore()` afterwards.
  */
-export function captureSecurityEvents(): CapturedSecurityEvents {
+export function captureSecurityEvents(
+  more: Pick<SecurityEventSinks, 'count'> = {},
+): CapturedSecurityEvents {
   const lines: string[] = [];
   const records: SecurityEventRecord[] = [];
   resetSecurityEventSinks({
@@ -24,6 +26,7 @@ export function captureSecurityEvents(): CapturedSecurityEvents {
       records.push(record);
       return Promise.resolve();
     },
+    ...more,
   });
   return {
     lines,

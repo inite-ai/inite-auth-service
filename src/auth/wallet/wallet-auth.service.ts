@@ -18,6 +18,7 @@ import { assertAccountActive } from '../../account/account-state';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { logAccountCreated } from '../../common/signup/account-created';
 import { refusal } from '../../common/problem/refusal';
+import { noteAttempt } from '../../security-events/attempt';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const WALLET_SIGNUP_ENABLED = 'WALLET_SIGNUP_ENABLED';
@@ -131,6 +132,7 @@ export class WalletAuthService {
       throw refusal(new UnauthorizedException('Message mismatch'), 'proof_failed');
     }
     const boundAddr = issued.address;
+    noteAttempt({ wallet: boundAddr });
     if (!(await this.signatures.signedBy(boundAddr, message, signature))) {
       throw refusal(new UnauthorizedException('Invalid signature'), 'proof_failed');
     }
@@ -174,6 +176,7 @@ Issued At: ${issuedAt}`;
       include: { user: true },
     });
     if (existing) {
+      noteAttempt({ userId: existing.userId });
       // A wallet of a disabled account signs nobody in (account-state.ts).
       assertAccountActive(existing.user);
       return { user: existing.user, isNewUser: false };

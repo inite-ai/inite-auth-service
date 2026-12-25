@@ -17,6 +17,10 @@ const INTERNAL_REASONS = [
   'code_invalid',
   'code_expired',
   'code_burned',
+  // A mailed verification code (identity/email-code-limits.service.ts)
+  'wrong_code',
+  'unknown_code',
+  'nothing_pending',
   'token_invalid',
   'token_expired',
   'challenge_expired',

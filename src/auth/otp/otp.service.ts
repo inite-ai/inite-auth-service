@@ -22,6 +22,7 @@ import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
 import { refusal } from '../../common/problem/refusal';
 import type { RefusalReason } from '../../common/problem/refusal-reasons';
+import { noteAttempt } from '../../security-events/attempt';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
@@ -76,13 +77,14 @@ export class OtpService {
   async requestEmailLoginCode(email: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { name: true },
+      select: { id: true, name: true },
     });
+    noteAttempt({ userId: user?.id });
     // A code to a disposable-mail address would create the account on
     // verify. Nothing is sent; the caller's answer stays the generic one.
     if (!user && !(await this.signupPolicy.mayStart(email, 'email-code'))) {
       this.logger.warn('OTP not sent: sign-up refused for this address');
-      return;
+      return noteAttempt({ reason: 'blocked_domain' });
     }
     await this.generateAndSend({
       subject: `login:email:${email.toLowerCase()}`,
@@ -98,6 +100,10 @@ export class OtpService {
     email: string,
     code: string,
   ): Promise<{ user: User; isNewUser: boolean }> {
+    // Whose account the code is tried on, for the security event: asked for
+    // every address alike, before the code is looked at.
+    const tried = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    noteAttempt({ userId: tried?.id });
     const putBack = await this.verify(`login:email:${email.toLowerCase()}`, code);
     try {
       return await this.resolveOrCreateUser(email);
@@ -176,7 +182,7 @@ export class OtpService {
     // caller's answer is the same either way.
     const admission =
       opts.channel === 'email' ? await requireMailBudget(this.mailBudgetService).admit({ to: opts.sendTo, door: opts.door }) : null;
-    if (opts.channel === 'email' && !admission) return;
+    if (opts.channel === 'email' && !admission) return noteAttempt({ reason: 'mail_budget' });
 
     // 6-digit code, uniformly random. randomInt is rejection-sampled so no
     // modulo bias. Stored only as a hash.

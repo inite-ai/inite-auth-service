@@ -19,7 +19,12 @@ import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
 } from '../security-events.test-fixture';
-import { SIGN_IN_ROUTES } from '../sign-in-doors';
+import { ATTEMPT_ROUTES } from '../attempt-routes';
+import { requestContext } from '../../common/request-context';
+
+const SIGN_IN_ROUTES = Object.fromEntries(
+  Object.entries(ATTEMPT_ROUTES).filter(([, route]) => route.signIn),
+);
 import { SignInEventsInterceptor } from '../sign-in-events.interceptor';
 
 const CONTROLLERS: Record<string, { prototype: object }> = {
@@ -73,7 +78,10 @@ describe('sign-in success and refusal, per door', () => {
         }
       },
     };
-    return lastValueFrom(interceptor.intercept(context, next));
+    // As behind the request-context middleware: what the request notes is kept on its context.
+    return requestContext.run({ requestId: 'req-1' }, () =>
+      lastValueFrom(interceptor.intercept(context, next)),
+    );
   };
 
   describe('the table of sign-in handlers', () => {
@@ -120,7 +128,7 @@ describe('sign-in success and refusal, per door', () => {
         actorKind: 'person',
         actorUserId: 'u1',
         clientId: 'shop',
-        details: { amr: ['pwd'] },
+        details: expect.objectContaining({ amr: ['pwd'], emailDomain: 'example.test' }),
       }),
     ]);
     expect(captured.lines[0]).not.toContain('someone@');
@@ -167,11 +175,12 @@ describe('sign-in success and refusal, per door', () => {
         event: 'signin.refused',
         outcome: 'refused',
         door: 'password',
-        reason: 'http_401',
+        reason: 'bad_credentials',
         subjectUserId: null,
         details: {
-          emailHash: expect.stringMatching(/^[0-9a-f]{16}$/),
+          identifierHash: expect.stringMatching(/^[0-9a-f]{32}$/),
           emailDomain: 'example.test',
+          identifierKind: 'email',
         },
       }),
     ]);
@@ -204,7 +213,7 @@ describe('sign-in success and refusal, per door', () => {
       door: 'federation',
       details: { provider: 'github' },
     });
-    expect(captured.records[1]).toMatchObject({ door: 'saml', reason: 'http_400', details: null });
+    expect(captured.records[1]).toMatchObject({ door: 'saml', reason: 'invalid_request', details: null });
   });
 
   it('a failure of the server is not a refusal of the person', async () => {

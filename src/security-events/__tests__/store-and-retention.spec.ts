@@ -228,7 +228,7 @@ describe('the emitter as the application runs it', () => {
     expect(body).toContain('security_events_total{event="token.issued",outcome="success"} 1');
     expect(body).toContain('auth_signin_total{method="passkey",outcome="success",reason="none"} 1');
     expect(body).toContain(
-      'auth_signin_total{method="password",outcome="refused",reason="http_401"} 1',
+      'auth_signin_total{method="password",outcome="refused",reason="unauthenticated"} 1',
     );
     // A reason that is not a code is one label value, not one per text.
     expect(body).toContain(

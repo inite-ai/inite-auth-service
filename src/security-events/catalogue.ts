@@ -6,7 +6,11 @@
  *
  * Never in an event: a token, a code, a secret, a password, a session id, a
  * cookie, or an e-mail address. A person is a user id; an address that has
- * no account yet is a hash and a domain (scrub.ts).
+ * no account yet is a keyed hash and a domain (identifier-hash.ts).
+ *
+ * A `reason` is one of the closed set in common/problem/refusal-reasons.ts:
+ * whatever a caller passes is brought to it when the row is built
+ * (reasons.ts), so the column and the metric label stay bounded.
  */
 
 /** Every way a person signs in. */
@@ -31,6 +35,20 @@ export type SignupDoor =
  * that is the first proof of an address.
  */
 export type EmailDoor = SignupDoor | 'email-change' | 'password-reset';
+
+/** What a challenge (a code, a link, a passkey or wallet challenge) is asked for at. */
+export type ChallengeDoor = 'email-code' | 'magic-link' | 'passkey' | 'wallet' | 'mfa-code';
+
+/** Which credential of an account an event is about. */
+export type CredentialKind =
+  | 'password'
+  | 'email'
+  | 'passkey'
+  | 'totp'
+  | 'backup-codes'
+  | 'wallet'
+  | 'telegram'
+  | 'step-up';
 
 export type SecurityEventOutcome = 'success' | 'failure' | 'refused';
 
@@ -111,7 +129,24 @@ export type SecurityEvent =
   | (Common & { event: 'email.code_burned'; subjectUserId: string })
   /** `details.kind`: `signup` (the account's own address) or `change` (a new one). */
   | (Common & { event: 'email.verified'; subjectUserId: string })
-  | (Common & { event: 'rate_limit.hit'; bucket: string })
+  | (Common & { event: 'rate_limit.hit'; bucket: string; door?: string })
+  /** A code, a link or a challenge was asked for and given (or, for mail, handed to the mailer). */
+  | (Common & { event: 'signin.challenge_issued'; door: ChallengeDoor })
+  /** It was asked for and not given; the caller may have been answered as on success. */
+  | (Common & { event: 'signin.challenge_refused'; door: ChallengeDoor; reason: string })
+  | (Common & { event: 'password_reset.requested' })
+  | (Common & { event: 'password_reset.refused'; reason: string })
+  /** A credential of an account was added, replaced or removed. `details.kind` says which. */
+  | (Common & { event: 'credential.changed'; subjectUserId: string; kind: CredentialKind })
+  | (Common & { event: 'credential.change_refused'; kind: CredentialKind; reason: string })
+  /** A second proof inside a session (a code, a passkey) was accepted or not. */
+  | (Common & { event: 'step_up.succeeded'; kind: CredentialKind })
+  | (Common & { event: 'step_up.refused'; kind: CredentialKind; reason: string })
+  /** Sessions of an account were ended: `details.scope` is `one` or `all`. */
+  | (Common & { event: 'session.revoked'; subjectUserId: string })
+  | (Common & { event: 'device.code_requested' })
+  | (Common & { event: 'device.approved'; subjectUserId: string })
+  | (Common & { event: 'device.refused'; reason: string })
   /** An audit-trail entry that has no catalogue event of its own yet (audit-mapping.ts). */
   | (Common & { event: 'audit.recorded'; name: string; failed?: boolean });
 
@@ -125,17 +160,32 @@ interface EventMeta {
    * Each class has its own retention (security-events.retention.ts).
    */
   class: 'change' | 'volume';
-  /** A flood of these is written a few times a minute per network, and counted always. */
-  sampled?: boolean;
+  /**
+   * How many of these are written per minute for one event, door and network
+   * (/24 or /64). Past it they are counted on /metrics and not written: a
+   * flood from one network cannot fill the table. Absent: every one is written.
+   */
+  sampled?: number;
+  /**
+   * The event is about an attempt on an account: it takes the identifier
+   * hash, the mail domain and the account from what the request noted
+   * (attempt.ts) when it does not carry them itself.
+   */
+  attempt?: boolean;
 }
 
+/** Refusals a guard or a limit makes: what a flood consists of. */
+const FLOOD = 10;
+/** One per request at the per-address limits of the doors; a whole network past this is a flood. */
+const ATTEMPTS = 120;
+
 export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
-  'signin.succeeded': { outcome: 'success', class: 'volume' },
-  'signin.refused': { outcome: 'refused', class: 'volume' },
-  'account.created': { outcome: 'success', class: 'change' },
-  'signup.refused': { outcome: 'refused', class: 'volume', sampled: true },
-  'challenge.failed': { outcome: 'refused', class: 'volume', sampled: true },
-  'challenge.unavailable': { outcome: 'failure', class: 'volume', sampled: true },
+  'signin.succeeded': { outcome: 'success', class: 'volume', attempt: true },
+  'signin.refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'account.created': { outcome: 'success', class: 'change', attempt: true },
+  'signup.refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'challenge.failed': { outcome: 'refused', class: 'volume', attempt: true, sampled: FLOOD },
+  'challenge.unavailable': { outcome: 'failure', class: 'volume', sampled: FLOOD },
   'account.disabled': { outcome: 'success', class: 'change' },
   'account.enabled': { outcome: 'success', class: 'change' },
   'token.issued': { outcome: 'success', class: 'volume' },
@@ -148,15 +198,27 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'consent.revoked': { outcome: 'success', class: 'change' },
   'client.registered': { outcome: 'success', class: 'change' },
   'admin.action': { outcome: 'success', class: 'change' },
-  'policy.refused': { outcome: 'refused', class: 'volume', sampled: true },
+  'policy.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
   'passkey.added': { outcome: 'success', class: 'change' },
   'passkey.removed': { outcome: 'success', class: 'change' },
   'passkey.refused': { outcome: 'refused', class: 'volume' },
   'email.change_requested': { outcome: 'success', class: 'change' },
-  'email.verification_failed': { outcome: 'failure', class: 'volume' },
+  'email.verification_failed': { outcome: 'failure', class: 'volume', attempt: true },
   'email.code_burned': { outcome: 'refused', class: 'change' },
   'email.verified': { outcome: 'success', class: 'change' },
-  'rate_limit.hit': { outcome: 'refused', class: 'volume', sampled: true },
+  'rate_limit.hit': { outcome: 'refused', class: 'volume', attempt: true, sampled: FLOOD },
+  'signin.challenge_issued': { outcome: 'success', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'signin.challenge_refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'password_reset.requested': { outcome: 'success', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'password_reset.refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'credential.changed': { outcome: 'success', class: 'change', attempt: true },
+  'credential.change_refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'step_up.succeeded': { outcome: 'success', class: 'volume', attempt: true },
+  'step_up.refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
+  'session.revoked': { outcome: 'success', class: 'change' },
+  'device.code_requested': { outcome: 'success', class: 'volume', sampled: ATTEMPTS },
+  'device.approved': { outcome: 'success', class: 'change' },
+  'device.refused': { outcome: 'refused', class: 'volume', sampled: ATTEMPTS },
   'audit.recorded': { outcome: 'success', class: 'change' },
 };
 

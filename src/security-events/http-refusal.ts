@@ -1,7 +1,9 @@
-import { refusalMark } from '../common/problem/refusal';
 import { HttpException } from '@nestjs/common';
 import type { SecurityEventActor } from './catalogue';
 import { emitSecurityEvent } from './emit';
+import { currentAttempt, noteAttempt } from './attempt';
+import { ATTEMPT_ROUTE_DOORS } from './attempt-routes';
+import { reasonOfRefusal } from './reasons';
 
 /** Requests whose refusal a more specific event already described. */
 const described = new WeakSet<object>();
@@ -14,23 +16,13 @@ interface RefusedRequest {
   method?: string;
   route?: { path?: unknown };
   user?: unknown;
+  body?: unknown;
 }
 
-/**
- * The reason code of a refusal: the one its throw site named
- * (common/problem/refusal.ts), else the `error` code of an OAuth-shaped body
- * when there is one, else the status. Never the message: messages are free
- * text and some name the account.
- */
-export function refusalReason(exception: unknown): string {
-  if (!(exception instanceof HttpException)) return 'error';
-  const marked = refusalMark(exception);
-  if (marked) return marked.reason;
-  const body = exception.getResponse();
-  const code =
-    typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
-  if (typeof code === 'string' && /^[a-z][a-z0-9_]{1,47}$/.test(code)) return code;
-  return `http_${exception.getStatus()}`;
+/** The address a refused request named, noted for its event: a guard refuses before any handler could. */
+function noteIdentifier(req: RefusedRequest): void {
+  const email = (req.body as { email?: unknown } | undefined)?.email;
+  if (typeof email === 'string' && !currentAttempt()?.email) noteAttempt({ email });
 }
 
 /** The route as the controller declares it (`/v1/admin/users/:userId`), never the URL that was sent. */
@@ -50,7 +42,8 @@ function actorOf(user: unknown): SecurityEventActor {
 
 /**
  * A request that was refused by a rule and not by its own handler: 403 is a
- * policy refusal (a guard, a scope, a role), 429 a rate-limit hit. Called by
+ * policy refusal (a guard, a scope, a role), 429 a rate-limit hit, which also
+ * says at which door and against which identifier (as a keyed hash). Called by
  * the exception filter, the one place every refusal passes.
  */
 export function reportHttpRefusal(req: RefusedRequest, exception: HttpException): void {
@@ -59,13 +52,20 @@ export function reportHttpRefusal(req: RefusedRequest, exception: HttpException)
   const route = routeTemplate(req);
   const actor = actorOf(req.user);
   if (status === 429) {
-    emitSecurityEvent({ event: 'rate_limit.hit', bucket: route, reason: 'rate_limited', actor });
+    noteIdentifier(req);
+    emitSecurityEvent({
+      event: 'rate_limit.hit',
+      bucket: route,
+      door: ATTEMPT_ROUTE_DOORS[route],
+      reason: reasonOfRefusal(exception),
+      actor,
+    });
     return;
   }
   emitSecurityEvent({
     event: 'policy.refused',
     route,
-    reason: refusalReason(exception),
+    reason: reasonOfRefusal(exception),
     actor,
     subjectUserId: actor.userId ?? null,
     clientId: actor.clientId ?? null,

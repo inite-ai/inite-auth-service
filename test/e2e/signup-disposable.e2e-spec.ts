@@ -58,7 +58,7 @@ describe('no account is created on a domain of the disposable-mail list', () => 
 
     const rows = await refusals('mailto.plus', 'password');
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0]).toMatchObject({ outcome: 'refused', reason: 'email_domain_refused' });
+    expect(rows[0]).toMatchObject({ outcome: 'refused', reason: 'disposable_domain' });
     expect(JSON.stringify(rows.map((r) => [r.details, r.reason, r.targetId]))).not.toContain(local);
   });
 

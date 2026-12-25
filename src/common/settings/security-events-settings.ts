@@ -20,8 +20,9 @@ export const SECURITY_EVENTS_SETTINGS: readonly SettingDef[] = [
     group: 'Security events',
     label: 'Retention of sign-in, token and refusal events',
     description:
-      'How long the high-volume events (sign-ins, tokens issued, refreshed and refused, ' +
-      'rate-limit hits, policy refusals) stay in the security event table (e.g. 90d). A value ' +
+      'How long the high-volume events (sign-ins and every other attempt on a credential: codes ' +
+      'and links asked for, password resets, refused changes; tokens issued, refreshed and ' +
+      'refused; rate-limit hits, policy refusals) stay in the security event table (e.g. 90d). A value ' +
       'under one day is not obeyed: the default applies.',
     default: '90d',
     maxSeconds: 3650 * 86400,

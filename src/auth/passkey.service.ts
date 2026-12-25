@@ -29,6 +29,7 @@ import {
   passkeyRegistrationFailed,
   passkeyUnknown,
 } from './passkey-errors';
+import { noteAttempt } from '../security-events/attempt';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -325,6 +326,7 @@ export class PasskeyService {
 
     const passkey = await this.findByCredentialId(response.id);
     if (!passkey) throw passkeyUnknown();
+    noteAttempt({ userId: passkey.userId });
     // A passkey of a disabled account opens nothing (account-state.ts).
     assertAccountActive(passkey.user);
 

@@ -3,6 +3,7 @@ import { AccountStateService } from '../../account/account-state.service';
 import { ClientSuspensionService } from '../../admin/client-suspension.service';
 import { OAuthRevocationsController } from '../../oauth/oauth-revocations.controller';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 
 /**
  * Who writes the revocation feed, and who may read it. Every way an
@@ -27,14 +28,17 @@ function inject<T extends object>(service: T, props: object): T {
 }
 
 function account(user: Record<string, unknown>) {
-  const prisma = {
+  const prisma = withChangeTransaction({
     user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
     refreshToken: { updateMany: jest.fn(async () => ({ count: 2 })) },
     magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     agent: { updateMany: jest.fn(async () => ({ count: 1 })) },
-  };
+  });
   const redis = { set: jest.fn(async () => undefined), get: async () => null };
-  const audit = { record: jest.fn(async () => undefined) };
+  const audit = {
+    record: jest.fn(async () => undefined),
+    recordRow: jest.fn(async () => undefined),
+  };
   const feed = {
     accountDisabled: jest.fn(async () => true),
     sessionsEnded: jest.fn(async () => true),
@@ -48,11 +52,23 @@ function account(user: Record<string, unknown>) {
 }
 
 describe('what writes the revocation feed', () => {
-  it('disable closes the subject', async () => {
-    const { service, feed } = account(active);
+  it('disable closes the subject, once the change is stored', async () => {
+    const { service, feed, prisma } = account(active);
+    feed.accountDisabled.mockImplementation(async () => {
+      // The closing mark is written after the transaction, not inside it.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.user.update).toHaveBeenCalled();
+      return true;
+    });
     await service.disable(id, { actor: 'did:key:op', reason: 'fraud' });
     expect(feed.accountDisabled).toHaveBeenCalledWith(did, expect.any(Number));
-    expect(feed.sessionsEnded).not.toHaveBeenCalled();
+  });
+
+  it('a disable that cannot be stored closes nothing', async () => {
+    const { service, feed, prisma } = account(active);
+    prisma.user.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.disable(id, { actor: 'did:key:op' })).rejects.toThrow('db down');
+    expect(feed.accountDisabled).not.toHaveBeenCalled();
   });
 
   it('ending sessions (a password reset, an e-mail change, revoke-sessions) lists the tokens held so far', async () => {
@@ -81,7 +97,7 @@ describe('what writes the revocation feed', () => {
     );
     expect(feed.accountDisabled).toHaveBeenCalledWith(did, expect.any(Number));
     expect(ssf.emit).toHaveBeenCalledWith(expect.objectContaining({ subject: did }));
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'admin.user.disabled',
         metadata: expect.objectContaining({ again: true }),
@@ -104,7 +120,7 @@ describe('what writes the revocation feed', () => {
       softwareFingerprint: 'f',
       softwareId: null,
     };
-    const prisma = {
+    const prisma = withChangeTransaction({
       oAuthClient: {
         findUnique: jest.fn(async () => row),
         update: jest.fn(async () => row),
@@ -112,13 +128,12 @@ describe('what writes the revocation feed', () => {
       },
       refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
       authorizationCode: { deleteMany: jest.fn(async () => ({ count: 0 })) },
-      $transaction: jest.fn(async (ops: Array<Promise<unknown>>) => Promise.all(ops)),
-    };
+    });
     const feed = { clientSuspended: jest.fn(async () => true) };
     const service = inject(
       new ClientSuspensionService(
         prisma as never,
-        { record: jest.fn(async () => undefined) } as never,
+        { recordRow: jest.fn(async () => undefined) } as never,
       ),
       { feed },
     );

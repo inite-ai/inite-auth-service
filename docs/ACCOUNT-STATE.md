@@ -17,8 +17,10 @@ and agents at once and withdraws its mailed links (reset, verification,
 e-mail change). Access tokens already issued are refused by the resource
 servers within seconds, from the revocation feed ([REVOCATION.md](REVOCATION.md)),
 and the relying parties are sent a security event (`account-disabled`).
-Both actions are written to the audit log (`admin.user.disabled`,
-`admin.user.enabled`).
+Both actions are made in one transaction with their security event
+(`account.disabled`, `account.enabled`; `src/security-events/must-write.ts`):
+a change that cannot be recorded is not made. Each is also written to the
+audit log (`admin.user.disabled`, `admin.user.enabled`).
 
 ## The only supported ways
 
@@ -32,8 +34,9 @@ node dist/cli/scripts/account.js enable  --id <uuid> --reason "<why>" [--apply]
 node dist/cli/scripts/account.js signal  --id <uuid> [--apply]
 ```
 
-Without `--apply` it prints what it would do and writes nothing. The audit
-row names the actor `cli:scripts/account`.
+Without `--apply` it prints what it would do and writes nothing. It is the
+same code path, so it is recorded the same way: the security event and the
+audit row name the actor `cli:scripts/account`.
 
 **Do not disable an account by editing its row.** Setting `disabledAt` in SQL
 stops new sign-ins and new tokens and nothing else: the refresh tokens stay

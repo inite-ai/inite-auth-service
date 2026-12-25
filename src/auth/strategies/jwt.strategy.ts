@@ -9,14 +9,11 @@ import { isSelfRegisteredClientId } from '../../oauth/oauth-scopes.registry';
 import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { passkeyAtFromClaims } from '../operator-assurance';
 import { PrismaService } from '../../prisma/prisma.service';
-import { SettingsService } from '../../common/settings/settings.service';
 import { accessTokenFromHeader, DpopRequestService } from '../../oauth/dpop-request.service';
 import {
   audienceIncludes,
   CLIENT_TOKEN_USE,
   SESSION_TOKEN_USE,
-  TOKEN_USE_SINCE_KEY,
-  withinLegacyGrace,
 } from '../token-use';
 
 /**
@@ -50,7 +47,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly authService: AuthService,
     configService: ConfigService,
     jwksService: JwksService,
-    @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly prisma?: PrismaService,
     // Optional: unit fixtures build the strategy without it; a token bound
     // to a key is then refused outright (assertSenderConstraint).
@@ -157,22 +153,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     };
   }
 
-  private legacyGrace(payload: JwtPayload): boolean {
-    return withinLegacyGrace(this.settings?.raw(TOKEN_USE_SINCE_KEY), payload.iat);
-  }
-
   /** A client_credentials token: marked, has a client and is not an exchange. */
   private isClientToken(payload: JwtPayload): boolean {
     if (typeof payload.client_id !== 'string' || payload.act !== undefined) return false;
-    if (payload.token_use === CLIENT_TOKEN_USE) return true;
-    return payload.token_use === undefined && this.legacyGrace(payload);
+    return payload.token_use === CLIENT_TOKEN_USE;
   }
 
   /**
-   * `session`: Auth's own token, marked and addressed to this issuer (or the
-   * unmarked shape it had before, inside the upgrade grace: no audience and
-   * no client). Everything else that names a person is an access token made
-   * for some client.
+   * `session`: Auth's own token, marked and addressed to this issuer. A token
+   * with no mark, no audience and no client is the shape it had before the
+   * mark existed and is refused. Everything else that names a person is an
+   * access token made for some client.
    */
   private userTokenUse(payload: JwtPayload): 'session' | 'access' {
     if (payload.token_use === SESSION_TOKEN_USE) {
@@ -183,7 +174,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
     if (payload.token_use !== undefined) throw new UnauthorizedException();
     if (payload.aud === undefined && payload.client_id === undefined) {
-      if (this.legacyGrace(payload)) return 'session';
       throw new UnauthorizedException();
     }
     return 'access';

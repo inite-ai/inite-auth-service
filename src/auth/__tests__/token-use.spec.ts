@@ -3,9 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtStrategy } from '../strategies/jwt.strategy';
 import type { AuthService } from '../auth.service';
 import type { JwksService } from '../../common/jwks.service';
-import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { firstPartyToken } from '../first-party-token';
-import { assertTokenAcceptedHere, TOKEN_USE_SINCE_KEY, withinLegacyGrace } from '../token-use';
+import { assertTokenAcceptedHere } from '../token-use';
 import { requirePersonId } from '../require-person';
 import type { AuthenticatedUser } from '../authenticated-user';
 import { OAuthConsentsController } from '../../oauth/oauth-consents.controller';
@@ -40,12 +39,11 @@ const clients: Record<string, { active: boolean; firstParty: boolean }> = {
 const prisma = {
   oAuthClient: { findUnique: async ({ where }: { where: { clientId: string } }) => clients[where.clientId] ?? null },
 };
-const strategy = (since?: string) =>
+const strategy = () =>
   new JwtStrategy(
     { validateUser: async () => operator } as unknown as AuthService,
     config,
     {} as JwksService,
-    fakeSettings(since ? { [TOKEN_USE_SINCE_KEY]: since } : {}),
     prisma as never,
   );
 const now = Math.floor(Date.now() / 1000);
@@ -121,35 +119,18 @@ describe('JwtStrategy tells the tokens apart', () => {
 });
 
 describe('tokens signed before the upgrade', () => {
-  const upgrade = new Date('2026-12-24T12:00:00Z').getTime();
-  const iso = new Date(upgrade).toISOString();
-  const at = (ms: number) => Math.floor(ms / 1000);
-
-  it('are read by their old shape only if signed before the upgrade, and only for two hours', () => {
-    expect(withinLegacyGrace(iso, at(upgrade - 60_000), upgrade + 60_000)).toBe(true);
-    expect(withinLegacyGrace(iso, at(upgrade + 10 * 60_000), upgrade + 30 * 60_000)).toBe(true);
-    // Signed after the roll-out slack: never.
-    expect(withinLegacyGrace(iso, at(upgrade + 16 * 60_000), upgrade + 30 * 60_000)).toBe(false);
-    // Two hours on: never, whenever it was signed.
-    expect(withinLegacyGrace(iso, at(upgrade - 60_000), upgrade + 2 * 3600_000 + 1)).toBe(false);
-    // No stamp, a bad stamp or no iat: no grace.
-    expect(withinLegacyGrace(undefined, at(upgrade))).toBe(false);
-    expect(withinLegacyGrace('soon', at(upgrade), upgrade)).toBe(false);
-    expect(withinLegacyGrace(iso, undefined, upgrade)).toBe(false);
-  });
-
-  it('an unmarked first-party token passes inside the grace and not without it', async () => {
+  it('an unmarked first-party token is refused', async () => {
     const legacy = { sub: operator.did, userId: 'u1', iat: now - 60 };
-    const since = new Date().toISOString();
-    await expect(strategy(since).validate(BEARER, legacy)).resolves.toMatchObject({ tokenUse: 'session' });
     await expect(strategy().validate(BEARER, legacy)).rejects.toBeInstanceOf(UnauthorizedException);
-    const longAgo = new Date(Date.now() - 3 * 3600_000).toISOString();
-    await expect(strategy(longAgo).validate(BEARER, legacy)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it('the grace never covers an access token: it has an audience and a client', async () => {
-    const since = new Date().toISOString();
-    await expect(strategy(since).validate(BEARER, access('inite-rent', 'inite-rent'))).resolves.toMatchObject({
+  it('an unmarked machine token is refused', async () => {
+    const legacy = { sub: 'cli', client_id: 'cli', scope: 'scim', iat: now - 60 };
+    await expect(strategy().validate(BEARER, legacy)).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('an access token is told by its audience and client, not by a mark', async () => {
+    await expect(strategy().validate(BEARER, access('inite-rent', 'inite-rent'))).resolves.toMatchObject({
       tokenUse: 'access',
     });
   });

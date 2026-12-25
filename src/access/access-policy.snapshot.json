@@ -70,7 +70,7 @@
     "guards": "person audience=auth"
   },
   "DELETE /v1/oauth/consents/:clientId": {
-    "handler": "OAuthSessionController.revokeConsent",
+    "handler": "OAuthConsentsController.revokeConsent",
     "access": "session",
     "guards": "session"
   },
@@ -395,12 +395,12 @@
     "guards": "none"
   },
   "GET /v1/oauth/client-info": {
-    "handler": "OAuthSessionController.clientInfo",
+    "handler": "OAuthClientInfoController.clientInfo",
     "access": "public: what the consent screen shows about a client",
     "guards": "none"
   },
   "GET /v1/oauth/consents": {
-    "handler": "OAuthSessionController.listConsents",
+    "handler": "OAuthConsentsController.listConsents",
     "access": "session",
     "guards": "session"
   },
@@ -415,7 +415,7 @@
     "guards": "none"
   },
   "GET /v1/oauth/userinfo": {
-    "handler": "OAuthSessionController.userinfo",
+    "handler": "OAuthUserinfoController.userinfo",
     "access": "person audience=any",
     "guards": "person audience=any"
   },
@@ -780,7 +780,7 @@
     "guards": "session"
   },
   "POST /v1/oauth/introspect": {
-    "handler": "OAuthSessionController.introspect",
+    "handler": "OAuthIntrospectionController.introspect",
     "access": "client-auth: RFC 7662: the client authenticates in the request",
     "guards": "none"
   },
@@ -795,7 +795,7 @@
     "guards": "none"
   },
   "POST /v1/oauth/revoke": {
-    "handler": "OAuthSessionController.revoke",
+    "handler": "OAuthRevocationController.revoke",
     "access": "client-auth: RFC 7009: the client authenticates in the request",
     "guards": "none"
   },

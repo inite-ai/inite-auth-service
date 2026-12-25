@@ -8,7 +8,8 @@ import { firstPartyToken } from '../first-party-token';
 import { assertTokenAcceptedHere, TOKEN_USE_SINCE_KEY, withinLegacyGrace } from '../token-use';
 import { requirePersonId } from '../require-person';
 import type { AuthenticatedUser } from '../authenticated-user';
-import { OAuthSessionController } from '../../oauth/oauth-session.controller';
+import { OAuthConsentsController } from '../../oauth/oauth-consents.controller';
+import { OAuthUserinfoController } from '../../oauth/oauth-userinfo.controller';
 import { SessionController } from '../../session/session.controller';
 import { IdentityController } from '../../identity/identity.controller';
 import { PasskeyController } from '../passkey.controller';
@@ -167,8 +168,8 @@ describe('which routes take which token', () => {
     assertTokenAcceptedHere(c, u, { machines });
 
   const OWN: Array<[string, { prototype: object }, string]> = [
-    ['GET /oauth/consents', OAuthSessionController, 'listConsents'],
-    ['DELETE /oauth/consents/:clientId', OAuthSessionController, 'revokeConsent'],
+    ['GET /oauth/consents', OAuthConsentsController, 'listConsents'],
+    ['DELETE /oauth/consents/:clientId', OAuthConsentsController, 'revokeConsent'],
     ['POST /auth/passkey/registration/options', PasskeyController, 'generateRegistrationOptions'],
     ['GET /auth/identity/wallets (anything unmarked)', IdentityController, 'getWallets'],
     ['PUT /auth/identity/profile', IdentityController, 'updateProfile'],
@@ -199,13 +200,13 @@ describe('which routes take which token', () => {
   });
 
   it('GET /oauth/userinfo keeps OIDC semantics: any access token of a person', () => {
-    const c = ctx(OAuthSessionController, 'userinfo');
+    const c = ctx(OAuthUserinfoController, 'userinfo');
     expect(check(c, user({ authResource: false }))).not.toThrow();
     expect(check(c, machine)).toThrow(UnauthorizedException);
   });
 
   it('a machine passes only a guard that says it takes machines', () => {
-    const c = ctx(OAuthSessionController, 'listConsents');
+    const c = ctx(OAuthConsentsController, 'listConsents');
     expect(check(c, machine, true)).not.toThrow();
     expect(check(c, machine, false)).toThrow(UnauthorizedException);
   });
@@ -248,10 +249,7 @@ describe('the consent endpoints need a person', () => {
   it('with a machine principal no consent query runs at all', async () => {
     const consent = { list: jest.fn(), revoke: jest.fn(), isRequired: jest.fn(), record: jest.fn() };
     const agents = { list: jest.fn(), revoke: jest.fn() };
-    const none = {} as never;
-    const controller = new OAuthSessionController(
-      none, none, none, none, none, none, none, consent as never, agents as never,
-    );
+    const controller = new OAuthConsentsController(consent as never, agents as never);
     const req = { user: { kind: 'machine', clientId: 'svc', scope: new Set() } } as never;
     await expect(controller.listConsents(req)).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(controller.revokeConsent(req, 'inite-shop')).rejects.toBeInstanceOf(UnauthorizedException);

@@ -1,45 +1,17 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Delete,
-  Param,
-  Query,
-  Body,
-  Res,
-  Req,
-  UseGuards,
-  BadRequestException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Controller, Get, Query, Res, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import { Response, Request } from 'express';
-import { ClientIdThrottlerGuard } from './client-throttler.guard';
 import { OAuthService } from './oauth.service';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
-import { OAuthTokenIssuerService } from './oauth-token-issuer.service';
 import { OAuthOriginsService } from './oauth-origins.service';
 import { AuthService } from '../auth/auth.service';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { JwtOrSessionGuard } from '../auth/guards/jwt-or-session.guard';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { AcceptsAnyAccessToken } from '../auth/token-use';
-import { requirePersonId } from '../auth/require-person';
-import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { LoggerService } from '../common/logger.service';
 import { BackchannelLogoutService } from './backchannel-logout.service';
-import { ApiKeysService } from './api-keys.service';
-import { ConsentService } from './consent.service';
-import { AgentsService } from './agents.service';
 import { resolvePostLogoutRedirect } from './logout-redirect';
 import { clearSessionCookies } from '../common/session-cookie';
-import { introspectedRoleClaims } from './org-claims';
 import { Access } from '../access/access.decorator';
 
-
 @ApiTags('oauth')
-@Access.session()
 @Controller({ path: 'oauth', version: '1' })
 export class OAuthSessionController {
   private readonly logger = new LoggerService();
@@ -48,107 +20,11 @@ export class OAuthSessionController {
   constructor(
     private readonly oauthService: OAuthService,
     private readonly clientRegistry: OAuthClientRegistryService,
-    private readonly tokenIssuer: OAuthTokenIssuerService,
     private readonly origins: OAuthOriginsService,
     private readonly authService: AuthService,
     private readonly backchannelLogout: BackchannelLogoutService,
-    private readonly apiKeys: ApiKeysService,
-    private readonly consent: ConsentService,
-    private readonly agents: AgentsService,
   ) {
     this.logger.setContext('OAuthSessionController');
-  }
-
-  /**
-   * User info endpoint (OIDC)
-   */
-  @Access.person({ audience: 'any' })
-  @Get('userinfo')
-  @AcceptsAnyAccessToken()
-  @UseGuards(JwtAuthGuard)
-  async userinfo(@CurrentUser() principal: AuthenticatedUser) {
-    if (principal.kind !== 'user') throw new UnauthorizedException('user access token required');
-    // A suspended client's access token reads nothing here (client-suspension.ts).
-    if (await this.clientRegistry.isClientSuspended(principal.clientId)) throw new UnauthorizedException();
-    // The grant (client and scope) decides first-party claims such as telegram_id.
-    return await this.oauthService.getUserInfo(principal.userId, {
-      clientId: principal.clientId,
-      scope: principal.scope,
-    });
-  }
-
-  /**
-   * Token revocation endpoint
-   *
-   * Keyed per client_id so one misbehaving client can't starve revoke
-   * for the rest. 30/min lets legitimate "user logged out, revoke all
-   * their refresh tokens" cleanup run through; an attacker burning
-   * credentials trying to guess valid tokens trips the limit fast.
-   */
-  @Access.clientAuth('RFC 7009: the client authenticates in the request')
-  @Post('revoke')
-  @UseGuards(ClientIdThrottlerGuard)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async revoke(
-    @Body('token') token: string,
-    @Body('client_id') clientId: string,
-    @Body('client_secret') clientSecret: string,
-  ) {
-    if (!token) throw new BadRequestException('token is required');
-
-    await this.clientRegistry.validateClientWithSecret(clientId, clientSecret);
-    await this.tokenIssuer.revokeToken(token, clientId);
-
-    this.logger.oauth('Token revoked', { clientId });
-    return { success: true };
-  }
-
-  /**
-   * Token introspection endpoint (RFC 7662)
-   *
-   * Per-client throttle for the same reason as /revoke. 60/min — more
-   * generous because RSes legitimately introspect on every request and
-   * cache only briefly.
-   */
-  @Access.clientAuth('RFC 7662: the client authenticates in the request')
-  @Post('introspect')
-  @UseGuards(ClientIdThrottlerGuard)
-  @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async introspect(
-    @Body('token') token: string,
-    @Body('client_id') clientId: string,
-    @Body('client_secret') clientSecret: string,
-  ) {
-    if (!token) throw new BadRequestException('token is required');
-
-    await this.clientRegistry.validateClientWithSecret(clientId, clientSecret);
-
-    try {
-      const payload = await this.authService.verifyToken(token);
-      if (await this.clientRegistry.isClientSuspended(payload.client_id)) return { active: false };
-      return {
-        active: true,
-        sub: payload.sub,
-        client_id: payload.aud,
-        scope: payload.scope || '',
-        exp: payload.exp,
-        iat: payload.iat,
-        iss: payload.iss,
-        // Tenant/role context so an introspecting RS resolves the same
-        // principal as a local JWT verify (org→tenant, sub→user).
-        ...(payload.org ? { org: payload.org, org_id: payload.org_id } : {}),
-        ...introspectedRoleClaims(payload),
-        // RFC 9449 §6.2 / RFC 8705 §3.2: surface the confirmation so an
-        // introspecting RS can verify the sender constraint. `DPoP` only
-        // for a key-bound token; a certificate-bound one stays `Bearer`.
-        ...(payload.cnf ? { cnf: payload.cnf } : {}),
-        token_type: (payload.cnf as { jkt?: unknown } | undefined)?.jkt ? 'DPoP' : 'Bearer',
-      };
-    } catch {
-      // Not one of our JWTs — maybe a long-lived opaque API key.
-      const apiKeyClaims = await this.apiKeys.introspectionClaims(token);
-      return apiKeyClaims ? { active: true, ...apiKeyClaims } : { active: false };
-    }
   }
 
   /**
@@ -245,49 +121,5 @@ export class OAuthSessionController {
       this.logger.warn('Logout redirect blocked', { clientId: str(query.client_id) ?? 'none' });
     }
     return target;
-  }
-
-  /**
-   * Get public client info (for consent page)
-   *
-   * Throttled to prevent enumeration of registered clientIds by anyone
-   * who can reach the endpoint. Legitimate consent page loads it once
-   * per session.
-   */
-  @Access.public('what the consent screen shows about a client')
-  @Get('client-info')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async clientInfo(@Query('client_id') clientId: string) {
-    if (!clientId) throw new BadRequestException('client_id is required');
-    return await this.clientRegistry.getClientInfo(clientId);
-  }
-
-  /** The applications the signed-in person has let in. */
-  @Get('consents')
-  @UseGuards(JwtOrSessionGuard)
-  async listConsents(@Req() req: Request) {
-    const userId = requirePersonId(req.user);
-    // Each third-party application acts as an agent with its own DID and,
-    // when granted, wallet limits — shown next to it in the account.
-    const [apps, agents] = await Promise.all([this.consent.list(userId), this.agents.list(userId)]);
-    const byClient = new Map(agents.map((a) => [a.clientId, a]));
-    return apps.map((app) => {
-      const agent = byClient.get(app.clientId);
-      return agent
-        ? { ...app, agent: { did: agent.did, walletGrant: agent.walletGrant, lastUsedAt: agent.lastUsedAt } }
-        : app;
-    });
-  }
-
-  /** Disconnect an application: forget the consent, revoke its refresh tokens. */
-  @Delete('consents/:clientId')
-  @UseGuards(JwtOrSessionGuard)
-  async revokeConsent(@Req() req: Request, @Param('clientId') clientId: string) {
-    const userId = requirePersonId(req.user);
-    const result = await this.consent.revoke(userId, clientId);
-    // The agent goes with it: retired, and resource servers told at once.
-    await this.agents.revoke(userId, clientId);
-    this.logger.oauth('Consent revoked', { clientId, userId, revokedTokens: result.revokedTokens });
-    return result;
   }
 }

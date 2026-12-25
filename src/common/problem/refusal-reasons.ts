@@ -43,6 +43,7 @@ const INTERNAL_REASONS = [
   'resend_cooldown',
   'door_pressure',
   'store_unavailable',
+  'challenge_unavailable',
   // Tokens (RFC 6749 and its extensions)
   'invalid_client',
   'client_suspended',

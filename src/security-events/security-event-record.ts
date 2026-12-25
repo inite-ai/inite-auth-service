@@ -6,6 +6,7 @@ import { scrubColumn, scrubDetails, userAgentHash } from './scrub';
 import { currentAttempt, type AttemptNote } from './attempt';
 import { emailRef, plainRef } from './identifier-hash';
 import { closedReason } from './reasons';
+import type { RefusalReason } from '../common/problem/refusal-reasons';
 
 /** The fields an entry of the catalogue carries beside the common ones. */
 interface Specific {
@@ -45,6 +46,7 @@ function detailsOf(
   return scrubDetails({
     ...identifierOf(note),
     ...event.details,
+    ...(CHALLENGE_REASONS[event.event] && event.reason ? { verifier: event.reason } : {}),
     // A field of the catalogue entry wins over a detail of the same name.
     ...defined({
       kind: own.kind,
@@ -56,6 +58,16 @@ function detailsOf(
       name: own.name,
     }),
   });
+}
+
+/** A challenge's verifier answers in its own words: those stay in `details.verifier`. */
+const CHALLENGE_REASONS: Partial<Record<SecurityEvent['event'], RefusalReason>> = {
+  'challenge.failed': 'challenge_failed',
+  'challenge.unavailable': 'challenge_unavailable',
+};
+
+function reasonOf(event: SecurityEvent): RefusalReason | null {
+  return CHALLENGE_REASONS[event.event] ?? closedReason(event.reason);
 }
 
 /**
@@ -75,7 +87,7 @@ export function toSecurityEventRecord(event: SecurityEvent): SecurityEventRecord
   return {
     event: event.event,
     outcome: own.failed ? 'failure' : meta.outcome,
-    reason: closedReason(event.reason),
+    reason: reasonOf(event),
     door: scrubColumn(own.door),
     actorKind: actor.kind,
     actorUserId: scrubColumn(actor.userId),

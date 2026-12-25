@@ -82,6 +82,10 @@ Stated, and the same in every reader:
   process that has never read the list counts the grace from its first
   attempt.
 
+- **An issuer that answers 404 has no feed** (an Auth older than this
+  route, a development IdP). There is nothing to wait for: every check stays
+  open and the reader reports it. Any other failure is an outage.
+
 What was already on the list stays refused throughout.
 
 ## Where the list lives

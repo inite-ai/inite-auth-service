@@ -31,7 +31,10 @@
  *     for `fail_closed_after_seconds` (60 by default, told by the feed) and
  *     then is CLOSED: refused with `feed_unavailable` until a refresh
  *     succeeds. A process that has never read the list counts the grace from
- *     its first attempt.
+ *     its first attempt;
+ *   - an issuer that answers 404 publishes no feed (an Auth older than the
+ *     feed, a development IdP): there is nothing to wait for, so every check
+ *     stays open and it is reported. Any other failure is an outage.
  *
  * No dependency: `fetch` and WebCrypto, so the same file runs in Node, in an
  * edge runtime and in a browser-less worker. This file is kept identical in
@@ -162,6 +165,7 @@ export function createRevocationReader(options: RevocationReaderOptions): Revoca
   let firstAttemptAt: number | null = null;
   let lastCause = 'never read';
   let lastFailedAt: number | null = null;
+  let noFeed = false;
   let inFlight: Promise<boolean> | null = null;
   let lastWarnedAt = 0;
 
@@ -204,6 +208,7 @@ export function createRevocationReader(options: RevocationReaderOptions): Revoca
         if (!res.ok) {
           lastCause = `HTTP ${res.status}`;
           lastFailedAt = now();
+          noFeed = res.status === 404;
           return false;
         }
         const body = (await res.json()) as FeedPage;
@@ -212,10 +217,12 @@ export function createRevocationReader(options: RevocationReaderOptions): Revoca
       }
       lastReadAt = now();
       lastFailedAt = null;
+      noFeed = false;
       return true;
     } catch (error) {
       lastCause = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network';
       lastFailedAt = now();
+      noFeed = false;
       return false;
     }
   }
@@ -266,7 +273,7 @@ export function createRevocationReader(options: RevocationReaderOptions): Revoca
       if (issuedBefore(claims.iat, nbf)) return { refused: true, why: 'revoked', stale };
     }
     if (!stale) return { refused: false, stale: false };
-    const closed = how.sensitive === true && staleForMs > failClosedS * 1000;
+    const closed = how.sensitive === true && !noFeed && staleForMs > failClosedS * 1000;
     report({ staleForMs, closed, cause: lastCause });
     return closed
       ? { refused: true, why: 'feed_unavailable', stale: true }

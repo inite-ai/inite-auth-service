@@ -208,6 +208,22 @@ describe('revocation reader with the feed unreachable', () => {
     expect(stale[0]?.cause).toBe('HTTP 401');
   });
 
+  it('an issuer with no feed (404) never closes a sensitive check, and is reported', async () => {
+    const { r, state, clock, stale } = reader();
+    state.status = 404;
+    await r.check({ sub: 'a', iat: 1 }, { sensitive: true });
+    clock.ms += 3_600_000;
+    expect(await r.check({ sub: 'a', iat: 1 }, { sensitive: true })).toEqual({
+      refused: false,
+      stale: true,
+    });
+    expect(stale[stale.length - 1]).toMatchObject({ closed: false, cause: 'HTTP 404' });
+    // The same hour of a feed that exists and fails: closed.
+    state.status = 503;
+    clock.ms += 5_001;
+    expect((await r.check({ sub: 'a', iat: 1 }, { sensitive: true })).why).toBe('feed_unavailable');
+  });
+
   it('asks a failing feed once per poll interval, not once per request', async () => {
     const { r, state, clock } = reader();
     state.up = false;

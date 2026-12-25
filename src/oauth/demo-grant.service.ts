@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { OAuthClient, Organization, User } from '@prisma/client';
@@ -8,11 +8,9 @@ import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { MetricsService } from '../common/metrics.service';
 import { DEMO_ORG_ID, type DemoPersona } from '../organizations/demo-tenant';
 import { ConsentService } from './consent.service';
-import { sanitizeCustomClaims } from './custom-claims';
-import { orgClaims } from './org-claims';
-import { issuedRoles } from './issued-roles';
 import { TokenRequestBody } from './dto/oauth-requests';
 import { AuditCtx } from './token-support';
+import { TokenMintService } from '../tokens/token-mint.service';
 import {
   DemoRefused,
   DEMO_ISSUED_TOKEN_TYPE,
@@ -63,15 +61,22 @@ function isCredentiallessPersona(user: PersonaRow, persona: DemoPersona): boolea
  */
 @Injectable()
 export class DemoGrantService {
+  private readonly tokenMint: TokenMintService;
+
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
+    jwtService: JwtService,
+    configService: ConfigService,
     private readonly settings: SettingsService,
     private readonly audit: OAuthAuditService,
     private readonly metrics: MetricsService,
-  ) {}
+    // Optional: unit fixtures build this service without it, and it then
+    // mints over the JwtService it was given (TokenMintService.over).
+    @Optional() tokenMint?: TokenMintService,
+  ) {
+    this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
+  }
 
   async issue(input: DemoGrantInput): Promise<DemoTokenResponse> {
     const { client, ctx } = input;
@@ -159,12 +164,7 @@ export class DemoGrantService {
     return { user, org: membership.organization, role: membership.role };
   }
 
-  /**
-   * The access token of a normal sign-in of this persona in the demo org
-   * (OAuthTokenIssuerService.buildAccessToken), with three differences: the
-   * org is always the demo org, `demo: true` is always set, and there is no
-   * `platform_role` (a demo token never carries staff power).
-   */
+  /** The persona's token (tokens/demo-token-claims.ts) and the response that carries it. */
   private sign(input: {
     user: User;
     org: Organization;
@@ -172,43 +172,12 @@ export class DemoGrantService {
     client: OAuthClient;
     scopes: string[];
   }): DemoTokenResponse {
-    const { user, org, role, client, scopes } = input;
-    const metaRoles = (user.metadata as { roles?: string[] } | null)?.roles ?? [];
-    const scope = scopes.join(' ');
-    const accessToken = this.jwtService.sign(
-      {
-        sub: user.did,
-        client_id: client.clientId,
-        userId: user.id,
-        email: user.email,
-        email_verified: user.emailVerified,
-        name: user.name,
-        picture: user.avatarUrl,
-        // Same rule as a sign-in: a demo persona is never a platform operator,
-        // so its `admin` is in org_role alone (issued-roles.ts).
-        roles: issuedRoles({ user: { metadata: null }, accountRoles: metaRoles, orgRole: role }),
-        ...orgClaims({
-          org: org.companyId,
-          orgId: org.id,
-          orgRole: role,
-          orgSlug: org.slug,
-          demo: true,
-        }),
-        ...sanitizeCustomClaims(client.customClaims),
-        scope,
-      },
-      {
-        expiresIn: DEMO_TOKEN_TTL_SECONDS,
-        audience: client.clientId,
-        issuer: this.configService.get<string>('JWT_ISSUER', 'http://localhost:3002'),
-      },
-    );
     return {
-      access_token: accessToken,
+      access_token: this.tokenMint.demo(input),
       issued_token_type: DEMO_ISSUED_TOKEN_TYPE,
       token_type: 'Bearer',
       expires_in: DEMO_TOKEN_TTL_SECONDS,
-      scope,
+      scope: input.scopes.join(' '),
     };
   }
 }

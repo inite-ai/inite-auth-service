@@ -58,7 +58,7 @@ where this repo disagrees with it, the contract wins.
 | Path | What lives there | Zone |
 |---|---|---|
 | `prisma/schema.prisma`, `prisma/migrations/`, `scripts/migrate.js` | Schema, append-only migration history, the one migration runner | **red** |
-| `src/oauth/oauth-token-issuer.service.ts`, `token-*.ts`, `custom-claims.ts`, `refresh-token-secret.ts`, `src/auth/strategies/`, `src/auth/guards/jwt*.ts` | Token minting, claims, refresh rotation, token verification | **red** |
+| `src/tokens/` (TokenMintService: the only place a token is built and signed; its claim contract test), `src/oauth/oauth-token-issuer.service.ts`, `token-*.ts`, `custom-claims.ts`, `refresh-token-secret.ts`, `src/auth/strategies/`, `src/auth/guards/jwt*.ts` | Token minting, claims, refresh rotation, token verification | **red** |
 | `src/common/jwks.service.ts`, `src/common/health.controller.ts` (`/.well-known/jwks.json`, `openid-configuration`), `JWT_*` key handling in `src/app.module.ts`, `docs/KEY-ROTATION.md` | Signing keys, JWKS, discovery, kid rotation | **red** |
 | `src/oauth/` (client auth, PKCE, PAR, DPoP, mTLS, DCR, device flow, consent, token exchange) | The OAuth/OIDC protocol surface | **red** for behaviour changes, yellow for bug fixes with tests |
 | `src/admin/`, `src/rbac/`, `src/auth/guards/admin.guard.ts`, `superadmin.guard.ts`, `src/organizations/` | Admin API, RBAC, org membership | **red** |

@@ -9,6 +9,7 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { ConsentService } from './consent.service';
 import type { AuthorizationDetail } from './contracts/authorization-detail';
 import { isWalletGrant } from './wallet-grant';
+import { tokenIssuer } from '../tokens/issuer';
 
 export interface AgentRef {
   id: string;
@@ -65,7 +66,7 @@ export class AgentsService {
   }
 
   private issuer(): string {
-    return this.config.get<string>('JWT_ISSUER', 'http://localhost:3002');
+    return tokenIssuer(this.config);
   }
 
   /**

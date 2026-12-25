@@ -20,7 +20,8 @@ import { logAccountCreated } from '../common/signup/account-created';
 import { isDemoPersonaUser } from './demo-boundary';
 import { SettingsService } from '../common/settings/settings.service';
 import type { PasskeyAuthn } from './operator-assurance';
-import { firstPartyToken, type TokenSubject } from './first-party-token';
+import type { TokenSubject } from './first-party-token';
+import { TokenMintService } from '../tokens/token-mint.service';
 import { assertAccountActive, isAccountDisabled, type AccountStateRow } from '../account/account-state';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { refusal } from '../common/problem/refusal';
@@ -30,6 +31,8 @@ import { notifyNewDevice } from './new-device-notice';
 @Injectable()
 export class AuthService {
   private readonly logger = new LoggerService();
+
+  private readonly tokenMint: TokenMintService;
 
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
@@ -45,11 +48,15 @@ export class AuthService {
     private readonly signupPolicy: SignupPolicyService,
     // Optional: unit fixtures build this service without it, and then every
     // first-party token keeps the one-hour lifetime.
-    @Optional() private readonly settings?: SettingsService,
+    @Optional() settings?: SettingsService,
     @Optional() private readonly accountState?: AccountStateService,
     @Optional() private readonly mailBudgetService?: MailBudgetService,
+    // Optional: unit fixtures build this service without it, and it then
+    // mints over the JwtService it was given (TokenMintService.over).
+    @Optional() tokenMint?: TokenMintService,
   ) {
     this.logger.setContext('AuthService');
+    this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
   }
 
   /**
@@ -357,9 +364,7 @@ export class AuthService {
     if (isDemoPersonaUser(user)) throw new UnauthorizedException();
     // Nor in one for a disabled account, whichever method resolved it.
     assertAccountActive(user as AccountStateRow);
-    const audience = this.configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
-    const { payload, expiresIn } = firstPartyToken(this.settings, user, { authn, audience });
-    return this.jwtService.sign(payload, { expiresIn });
+    return this.tokenMint.session({ user, authn });
   }
 
   /**

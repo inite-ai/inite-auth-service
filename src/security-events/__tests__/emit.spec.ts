@@ -55,6 +55,8 @@ const ONE_OF_EACH: SecurityEvent[] = [
   },
   { event: 'policy.refused', reason: 'http_403', route: 'GET /v1/admin/users', details: leaky },
   { event: 'signup.refused', door: 'password', reason: 'email_domain_refused', details: leaky },
+  { event: 'challenge.failed', reason: 'invalid-input-response', route: 'POST /x', details: leaky },
+  { event: 'challenge.unavailable', reason: 'timeout', route: 'POST /x', details: leaky },
   { event: 'email.change_requested', subjectUserId: 'u1', details: leaky },
   { event: 'email.verification_failed', reason: 'wrong_code', subjectUserId: 'u1', details: leaky },
   { event: 'email.code_burned', subjectUserId: 'u1', details: leaky },
@@ -194,6 +196,8 @@ describe('the security event emitter', () => {
       expect(captured.records).toHaveLength(40);
       expect(SECURITY_EVENT_NAMES.filter((n) => SECURITY_EVENTS[n].sampled)).toEqual([
         'signup.refused',
+        'challenge.failed',
+        'challenge.unavailable',
         'policy.refused',
         'rate_limit.hit',
       ]);
@@ -238,6 +242,8 @@ describe('the security event emitter', () => {
 
   it('retention classes: sign-ins, tokens and refusals are volume; the rest are changes', () => {
     expect([...VOLUME_EVENT_NAMES].sort()).toEqual([
+      'challenge.failed',
+      'challenge.unavailable',
       'email.verification_failed',
       'policy.refused',
       'rate_limit.hit',

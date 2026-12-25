@@ -34,6 +34,7 @@ export class MetricsService implements OnModuleInit {
   readonly securityEvents: Counter<string>;
   readonly securityEventWriteFailures: Counter<string>;
   readonly signIns: Counter<string>;
+  readonly challengeVerifications: Counter<string>;
 
   constructor() {
     this.tokensIssued = new Counter({
@@ -91,6 +92,13 @@ export class MetricsService implements OnModuleInit {
     this.securityEventWriteFailures = new Counter({
       name: 'security_event_write_failures_total',
       help: 'Security events that reached the log but not the security_events table',
+      registers: [this.registry],
+    });
+
+    this.challengeVerifications = new Counter({
+      name: 'auth_challenge_verifications_total',
+      help: 'Challenge tokens (Turnstile) verified, by door action and result',
+      labelNames: ['action', 'result'] as const,
       registers: [this.registry],
     });
 

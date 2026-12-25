@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { baseUrl } from './env';
 
 export interface Reply {
@@ -14,7 +14,26 @@ export interface Call {
   json?: unknown;
   form?: Record<string, string | undefined>;
   bearer?: string;
+  /**
+   * The challenge token sent with the request. Left out, a door that asks
+   * for one gets a solved token for its action, as the sign-in pages send;
+   * `null` sends none; a string is sent as it is.
+   */
+  challenge?: string | null;
 }
+
+/** The doors that ask for a challenge token, and the action each is solved for (challenge.guard.ts). */
+const CHALLENGE_ACTIONS: Record<string, string> = {
+  '/v1/auth/password/register': 'signup',
+  '/v1/auth/password/login': 'login',
+  '/v1/auth/password/reset-request': 'password_reset',
+  '/v1/auth/email/send-magic-link': 'magic_link',
+  '/v1/auth/otp/request': 'email_code',
+};
+
+/** A token the suite's verifier accepts for this action, once (support/challenge-stub.ts). */
+export const solvedChallenge = (action: string): string =>
+  `e2e.${action}.${randomBytes(9).toString('base64url')}`;
 
 /**
  * One visitor: its own cookie jar and its own network address.
@@ -65,6 +84,10 @@ export class Visitor {
       headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     }
     if (call.bearer) headers.authorization = `Bearer ${call.bearer}`;
+    const action = CHALLENGE_ACTIONS[url.pathname];
+    const challenge =
+      call.challenge === undefined && action ? solvedChallenge(action) : call.challenge;
+    if (challenge) headers['x-turnstile-token'] = challenge;
     let body: string | undefined;
     if (call.json !== undefined) {
       headers['content-type'] = 'application/json';

@@ -78,6 +78,10 @@ export type SecurityEvent =
   | (Common & { event: 'account.created'; door: SignupDoor; subjectUserId: string })
   /** No account for this address, and none takes it: `details.emailDomain` says which domain, never whose mailbox. */
   | (Common & { event: 'signup.refused'; door: EmailDoor; reason: string })
+  /** A challenge token (Turnstile) that did not verify; `details.codes` are the verifier's error codes. */
+  | (Common & { event: 'challenge.failed'; reason: string; route: string })
+  /** The verifier could not be reached; `details.letThrough` says whether the request went on. */
+  | (Common & { event: 'challenge.unavailable'; reason: string; route: string })
   | (Common & { event: 'account.disabled'; subjectUserId: string })
   | (Common & { event: 'account.enabled'; subjectUserId: string })
   | (Common & { event: 'token.issued'; grant: string })
@@ -125,6 +129,8 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'signin.refused': { outcome: 'refused', class: 'volume' },
   'account.created': { outcome: 'success', class: 'change' },
   'signup.refused': { outcome: 'refused', class: 'volume', sampled: true },
+  'challenge.failed': { outcome: 'refused', class: 'volume', sampled: true },
+  'challenge.unavailable': { outcome: 'failure', class: 'volume', sampled: true },
   'account.disabled': { outcome: 'success', class: 'change' },
   'account.enabled': { outcome: 'success', class: 'change' },
   'token.issued': { outcome: 'success', class: 'volume' },

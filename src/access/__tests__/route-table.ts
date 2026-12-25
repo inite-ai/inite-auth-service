@@ -65,6 +65,8 @@ const PRINCIPAL_GUARDS: unknown[] = [
  * is in neither list fails the test: someone has to say which it is.
  */
 const NOT_ABOUT_THE_CALLER = new Set([
+  // Asks for a solved challenge (Turnstile) when an operator turned it on; identifies nobody.
+  'ChallengeGuard',
   'ClientIdThrottlerGuard',
   'DemoGrantThrottlerGuard',
   'IpFloodGuard',

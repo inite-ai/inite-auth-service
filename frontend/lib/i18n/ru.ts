@@ -163,6 +163,12 @@ export const ru: Partial<Dict> = {
   'auth.password.error.breached':
     'Этот пароль засветился в {count} утечках. Выберите уникальный.',
   'auth.password.error.generic': 'Не удалось выполнить вход',
+  'auth.challenge.label': 'Проверка, что вы человек',
+  'auth.challenge.error.failed': 'Проверка не пройдена. Пройдите её и попробуйте ещё раз.',
+  'auth.challenge.error.unavailable':
+    'Сейчас не удалось выполнить проверку. Попробуйте через минуту.',
+  'auth.challenge.error.widget': 'Проверку не удалось пройти.',
+  'auth.challenge.retry': 'Повторить',
   'auth.password.error.fillFields': 'Заполните все поля',
 
   // Forgot / reset password

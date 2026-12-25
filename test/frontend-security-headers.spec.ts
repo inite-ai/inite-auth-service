@@ -39,7 +39,22 @@ describe('the sign-in UI is never framed by another site and loads script only f
       expect(headers['Referrer-Policy']).toBe('same-origin');
       expect(headers['X-Content-Type-Options']).toBe('nosniff');
       const script = csp.split('; ').find((d) => d.startsWith('script-src')) ?? '';
-      expect(script.split(' ').slice(1)).toEqual(["'self'", "'unsafe-inline'", 'https://telegram.org']);
+      // Turnstile's origin is listed statically: the header is fixed at build
+      // time, the challenge is a runtime switch, and with it off no page asks
+      // that origin for anything.
+      expect(script.split(' ').slice(1)).toEqual([
+        "'self'",
+        "'unsafe-inline'",
+        'https://telegram.org',
+        'https://challenges.cloudflare.com',
+      ]);
+      const frame = csp.split('; ').find((d) => d.startsWith('frame-src')) ?? '';
+      expect(frame.split(' ').slice(1)).toEqual([
+        "'self'",
+        'https://oauth.telegram.org',
+        'https://telegram.org',
+        'https://challenges.cloudflare.com',
+      ]);
     },
   );
 

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { OAuthParams } from '@/lib/oauthHelpers'
 import { validateEmail } from '@/lib/validation'
+import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 
@@ -16,6 +17,7 @@ interface MagicLinkAuthProps {
 
 export default function MagicLinkAuth({ oauthParams }: MagicLinkAuthProps) {
   const t = useT()
+  const challenge = useChallenge('signup', 'magic_link')
   const [loading, setLoading] = useState(false)
   // login_hint (an invite's address) prefills; the person can still change it.
   const [email, setEmail] = useState(oauthParams.loginHint ?? '')
@@ -37,18 +39,22 @@ export default function MagicLinkAuth({ oauthParams }: MagicLinkAuthProps) {
     setLoading(true)
     try {
       // Include OAuth params so magic link can continue the flow
-      await api.post('/auth/email/send-magic-link', { 
-        email,
-        oauthParams: oauthParams.clientId ? oauthParams : undefined,
-      })
+      await api.post(
+        '/auth/email/send-magic-link',
+        { email, oauthParams: oauthParams.clientId ? oauthParams : undefined },
+        { headers: challenge.headers() },
+      )
       setSent(true)
       toast.success(t('auth.magic.success'))
     } catch (error: any) {
       console.error('Magic link error:', error)
       toast.error(
-        error.response?.data?.message || t('auth.magic.error.generic'),
+        challenge.errorMessage(error) ||
+          error.response?.data?.message ||
+          t('auth.magic.error.generic'),
       )
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -115,10 +121,12 @@ export default function MagicLinkAuth({ oauthParams }: MagicLinkAuthProps) {
           error={emailError ?? undefined}
         />
 
+        {challenge.widget}
+
         <Button
           type="submit"
           loading={loading}
-          disabled={!email}
+          disabled={!email || challenge.pending}
           icon={<Mail className="w-5 h-5" />}
           className="from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
         >

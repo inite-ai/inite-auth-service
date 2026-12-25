@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, buildAuthorizeUrl, buildLoginUrl } from '@/lib/oauthHelpers'
 import { validateEmail, validatePassword } from '@/lib/validation'
+import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 
@@ -21,12 +22,12 @@ import { Input, Button, Card, CardHeader } from '@/components/ui'
  * invitee back into the client app that sent them, signed in.
  */
 
-async function postJson(path: string, body: object) {
+async function postJson(path: string, body: object, extraHeaders: Record<string, string> = {}) {
   // fetch + credentials: the reset sets the session cookie that the resumed
   // /oauth/authorize relies on.
   const response = await fetch(`/v1${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     credentials: 'include',
     body: JSON.stringify(body),
   })
@@ -48,6 +49,7 @@ function presentParams(params: OAuthParams): OAuthParams | undefined {
 
 export function RequestResetForm({ oauthParams }: { oauthParams: OAuthParams }) {
   const t = useT()
+  const challenge = useChallenge('signin', 'password_reset')
   const [email, setEmail] = useState(oauthParams.loginHint ?? '')
   const [emailTouched, setEmailTouched] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -64,14 +66,18 @@ export function RequestResetForm({ oauthParams }: { oauthParams: OAuthParams }) 
     }
     setLoading(true)
     try {
-      await postJson('/auth/password/reset-request', {
-        email,
-        oauthParams: presentParams(oauthParams),
-      })
+      await postJson(
+        '/auth/password/reset-request',
+        { email, oauthParams: presentParams(oauthParams) },
+        challenge.headers(),
+      )
       setSent(true)
     } catch (error: any) {
-      toast.error(error?.message || t('auth.reset.error.generic'))
+      toast.error(
+        challenge.errorMessage(error) || error?.message || t('auth.reset.error.generic'),
+      )
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -99,7 +105,8 @@ export function RequestResetForm({ oauthParams }: { oauthParams: OAuthParams }) 
             required
             error={emailError ?? undefined}
           />
-          <Button type="submit" loading={loading} disabled={!email} icon={<Mail className="w-5 h-5" />}>
+          {challenge.widget}
+          <Button type="submit" loading={loading} disabled={!email || challenge.pending} icon={<Mail className="w-5 h-5" />}>
             {t('auth.reset.request.cta')}
           </Button>
         </form>

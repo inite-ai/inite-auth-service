@@ -37,13 +37,15 @@ an event without the fields its entry requires, does not compile.
 | `admin.action` | success / failure | the audited operator action, its target |
 | `policy.refused` | refused | a 403: the route as declared, who was refused, a reason code |
 | `rate_limit.hit` | refused | a 429: the route |
+| `challenge.failed` | refused | a hosted-form door was asked without a solved Turnstile token: the route, the form's action in `details.challengeAction`, the verifier's codes (`missing-input-response`, `invalid-input-response`, `timeout-or-duplicate`, `hostname-mismatch`, `action-mismatch`). Never the token |
+| `challenge.unavailable` | failure | the token could not be verified (the verifier did not answer, answered with an error, or the replay store was away): the route, a reason code, and `details.letThrough` — whether `TURNSTILE_FAIL_OPEN` let the request on |
 | `audit.recorded` | success / failure | an audit-trail entry with no catalogue event of its own yet, under its audit name |
 
 Every existing `OAuthAuditService.record` call is also emitted here under its
 catalogue name (`src/security-events/audit-mapping.ts`); the `oauth_audit_log`
 table and its API are unchanged.
 
-`signup.refused`, `policy.refused` and `rate_limit.hit` are what a flood produces: per event and
+`signup.refused`, `challenge.failed`, `challenge.unavailable`, `policy.refused` and `rate_limit.hit` are what a flood produces: per event and
 network the first ten in a minute are written and stored, every one is counted.
 
 ## What is never in an event

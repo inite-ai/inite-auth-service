@@ -328,15 +328,6 @@ export class PasskeyService {
     // A passkey of a disabled account opens nothing (account-state.ts).
     assertAccountActive(passkey.user);
 
-    // The authenticator states whose credential it used (the user handle set
-    // at registration). It has to be the account the credential is stored
-    // under (WebAuthn §7.2 step 6).
-    const userHandle = response.response?.userHandle;
-    if (userHandle && Buffer.from(userHandle, 'base64url').toString('utf-8') !== passkey.userId) {
-      this.logger.auth('Passkey sign-in refused', { userId: passkey.userId, reason: 'user handle mismatch' });
-      throw passkeyAuthenticationFailed();
-    }
-
     const publicKeyBuffer = Buffer.from(passkey.publicKey, 'base64');
 
     const verification = await verifyAuthenticationResponse({

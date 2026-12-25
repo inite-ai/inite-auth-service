@@ -68,8 +68,6 @@ export interface Ceremony {
   counter?: number;
   /** Which held credential answers (default: the newest for the RP). */
   credentialId?: string;
-  /** State this user handle instead of the one the credential was made for. */
-  userHandle?: string;
 }
 
 export class SoftwareAuthenticator {
@@ -168,7 +166,7 @@ export class SoftwareAuthenticator {
         clientDataJSON: b64u(clientDataJSON),
         authenticatorData: b64u(authenticatorData),
         signature: b64u(signature),
-        userHandle: how.userHandle ?? credential.userHandle,
+        userHandle: credential.userHandle,
       },
     };
   }

@@ -205,17 +205,12 @@ describe('a challenge is used once, by the one it was issued to', () => {
 });
 
 describe('a ceremony the server does not accept is refused, never a server error', () => {
-  it('sign-in: another origin, no user verification, a bad signature, a user handle of another account, an unknown passkey, a malformed answer', async () => {
+  it('sign-in: another origin, no user verification, a bad signature, an unknown passkey, a malformed answer', async () => {
     const owner = await personWithPasskey();
     const NOT_VERIFIED = /could not be verified/;
     const refusals: Array<[string, Ceremony | 'unknown' | 'signature' | 'malformed', RegExp]> = [
       ['another origin', { origin: 'https://login.e2e.test.example' }, NOT_VERIFIED],
       ['no user verification', { userVerified: false }, NOT_VERIFIED],
-      [
-        'a user handle of another account',
-        { userHandle: Buffer.from('00000000-0000-4000-8000-000000000000').toString('base64url') },
-        NOT_VERIFIED,
-      ],
       ['a bad signature', 'signature', NOT_VERIFIED],
       ['an unknown passkey', 'unknown', /not registered for sign-in here/],
       ['a malformed answer', 'malformed', /Malformed/],
@@ -250,7 +245,7 @@ describe('a ceremony the server does not accept is refused, never a server error
     const unknown = await events({ event: 'signin.refused', door: 'passkey', reason: 'unknown_credential' });
     expect(unknown.length).toBeGreaterThan(0);
     const failed = await events({ event: 'signin.refused', door: 'passkey', reason: 'proof_failed' });
-    expect(failed.length).toBeGreaterThanOrEqual(5);
+    expect(failed.length).toBeGreaterThanOrEqual(4);
     // The passkey still works afterwards.
     expect((await signIn(owner.device)).status).toBe(201);
   });

@@ -175,12 +175,11 @@ describe('a challenge is used once, by the one it was issued to', () => {
     expect((await browser.post(AUTH_VERIFY, { json: { response: assertion } })).status).toBe(201);
 
     const replay = await new Visitor().post(AUTH_VERIFY, { json: { response: assertion } });
-    expect(replay.status).toBe(400);
-    expect(replay.body.error).toBe('passkey_challenge_expired');
+    expect([replay.status, replay.body.code]).toEqual([401, 'proof_failed']);
+    expect(replay.body.detail).toMatch(/expired or was already used/);
 
     const invented = await signIn(owner.device, { challenge: Buffer.from(unique()).toString('base64url') });
-    expect(invented.status).toBe(400);
-    expect(invented.body.error).toBe('passkey_challenge_expired');
+    expect([invented.status, invented.body.code]).toEqual([401, 'proof_failed']);
   });
 
   it('a registration answer is accepted once, and only for the account that asked', async () => {
@@ -195,14 +194,12 @@ describe('a challenge is used once, by the one it was issued to', () => {
     const them = await signedInPerson(other);
     await other.post(REG_OPTIONS, { bearer: them.accessToken, json: {} });
     const theirs = await other.post(REG_VERIFY, { bearer: them.accessToken, json: { response: answer } });
-    expect(theirs.status).toBe(400);
-    expect(theirs.body.error).toBe('passkey_registration_failed');
+    expect([theirs.status, theirs.body.code]).toEqual([400, 'proof_failed']);
     expect(await db().passkey.count({ where: { userId: them.userId } })).toBe(0);
 
     expect((await visitor.post(REG_VERIFY, { bearer, json: { response: answer } })).status).toBe(201);
     const again = await visitor.post(REG_VERIFY, { bearer, json: { response: answer } });
-    expect(again.status).toBe(400);
-    expect(again.body.error).toBe('passkey_challenge_expired');
+    expect([again.status, again.body.code]).toEqual([401, 'proof_failed']);
     expect(await db().passkey.count({ where: { userId: who.userId } })).toBe(1);
   });
 });
@@ -210,20 +207,20 @@ describe('a challenge is used once, by the one it was issued to', () => {
 describe('a ceremony the server does not accept is refused, never a server error', () => {
   it('sign-in: another origin, no user verification, a bad signature, a user handle of another account, an unknown passkey, a malformed answer', async () => {
     const owner = await personWithPasskey();
-    const refusals: Array<[string, Ceremony | 'unknown' | 'signature' | 'malformed', number, string]> = [
-      ['another origin', { origin: 'https://login.e2e.test.example' }, 401, 'passkey_verification_failed'],
-      ['no user verification', { userVerified: false }, 401, 'passkey_verification_failed'],
+    const NOT_VERIFIED = /could not be verified/;
+    const refusals: Array<[string, Ceremony | 'unknown' | 'signature' | 'malformed', RegExp]> = [
+      ['another origin', { origin: 'https://login.e2e.test.example' }, NOT_VERIFIED],
+      ['no user verification', { userVerified: false }, NOT_VERIFIED],
       [
         'a user handle of another account',
         { userHandle: Buffer.from('00000000-0000-4000-8000-000000000000').toString('base64url') },
-        401,
-        'passkey_verification_failed',
+        NOT_VERIFIED,
       ],
-      ['a bad signature', 'signature', 401, 'passkey_verification_failed'],
-      ['an unknown passkey', 'unknown', 400, 'passkey_unknown'],
-      ['a malformed answer', 'malformed', 400, 'passkey_response_malformed'],
+      ['a bad signature', 'signature', NOT_VERIFIED],
+      ['an unknown passkey', 'unknown', /not registered for sign-in here/],
+      ['a malformed answer', 'malformed', /Malformed/],
     ];
-    for (const [what, how, status, error] of refusals) {
+    for (const [what, how, says] of refusals) {
       const browser = new Visitor();
       const options = await browser.post(AUTH_OPTIONS, { json: {} });
       let response: Record<string, unknown>;
@@ -244,12 +241,16 @@ describe('a ceremony the server does not accept is refused, never a server error
         response = owner.device.get(options.body, how);
       }
       const res = await browser.post(AUTH_VERIFY, { json: { response } });
-      expect([what, res.status, res.body.error]).toEqual([what, status, error]);
+      expect([what, res.status, res.body.code]).toEqual([what, 400, 'proof_failed']);
+      expect(res.contentType).toBe('application/problem+json');
+      expect(res.body.detail).toMatch(says);
       expect(browser.sessionId()).toBeNull();
     }
     // Each is recorded as a refused passkey sign-in, with its reason.
-    const recorded = await events({ event: 'signin.refused', door: 'passkey', reason: 'passkey_unknown' });
-    expect(recorded.length).toBeGreaterThan(0);
+    const unknown = await events({ event: 'signin.refused', door: 'passkey', reason: 'unknown_credential' });
+    expect(unknown.length).toBeGreaterThan(0);
+    const failed = await events({ event: 'signin.refused', door: 'passkey', reason: 'proof_failed' });
+    expect(failed.length).toBeGreaterThanOrEqual(5);
     // The passkey still works afterwards.
     expect((await signIn(owner.device)).status).toBe(201);
   });
@@ -262,17 +263,17 @@ describe('a ceremony the server does not accept is refused, never a server error
     const elsewhere = await addPasskey(visitor, bearer, new SoftwareAuthenticator(), {
       origin: 'https://login.e2e.test.example',
     });
-    expect([elsewhere.status, elsewhere.body.error]).toEqual([400, 'passkey_registration_failed']);
+    expect([elsewhere.status, elsewhere.body.code]).toEqual([400, 'proof_failed']);
     const touch = await addPasskey(visitor, bearer, new SoftwareAuthenticator(), { userVerified: false });
-    expect([touch.status, touch.body.error]).toEqual([400, 'passkey_registration_failed']);
+    expect([touch.status, touch.body.code]).toEqual([400, 'proof_failed']);
     await visitor.post(REG_OPTIONS, { bearer, json: {} });
     const malformed = await visitor.post(REG_VERIFY, { bearer, json: { response: { id: 'x', response: {} } } });
-    expect([malformed.status, malformed.body.error]).toEqual([400, 'passkey_registration_failed']);
+    expect([malformed.status, malformed.body.code]).toEqual([400, 'proof_failed']);
     expect(await db().passkey.count({ where: { userId: who.userId } })).toBe(0);
 
     const refused = await events({ event: 'passkey.refused', subjectUserId: who.userId }, 3);
     expect(refused).toHaveLength(3);
-    expect(refused[0]).toMatchObject({ door: 'passkey', outcome: 'refused', reason: 'passkey_registration_failed' });
+    expect(refused[0]).toMatchObject({ door: 'passkey', outcome: 'refused', reason: 'proof_failed' });
 
     // An authenticator that ignores the exclusion list and answers with the credential it already made.
     const device = new SoftwareAuthenticator();
@@ -284,7 +285,8 @@ describe('a ceremony the server does not accept is refused, never a server error
     clientData.challenge = second.body.challenge;
     answer.response.clientDataJSON = Buffer.from(JSON.stringify(clientData)).toString('base64url');
     const twice = await visitor.post(REG_VERIFY, { bearer, json: { response: answer } });
-    expect([twice.status, twice.body.error]).toEqual([409, 'passkey_already_registered']);
+    expect([twice.status, twice.body.code]).toEqual([409, 'conflict']);
+    expect(twice.body.detail).toMatch(/already registered/);
   });
 });
 
@@ -323,12 +325,13 @@ describe('a passkey sign-in is a sign-in like any other', () => {
     await db().user.update({ where: { id: owner.userId }, data: { disabledAt: new Date() } });
     const disabled = await signIn(owner.device);
     expect(disabled.status).toBe(401);
-    expect(disabled.body.message).toBe('Invalid credentials');
+    expect(disabled.body.detail).toBe('Invalid credentials');
     expect(disabled.body.access_token).toBeUndefined();
 
     await db().user.delete({ where: { id: owner.userId } });
     const gone = await signIn(owner.device);
-    expect([gone.status, gone.body.error]).toEqual([400, 'passkey_unknown']);
+    expect([gone.status, gone.body.code]).toEqual([400, 'proof_failed']);
+    expect(gone.body.detail).toMatch(/not registered for sign-in here/);
   });
 
   it('an account whose address is not verified signs in as that: the token says so', async () => {
@@ -350,8 +353,11 @@ describe('the signature counter', () => {
     expect((await row()).deviceType).toBe('singleDevice');
 
     const copy = await signIn(owner.device, { counter: 1 });
-    expect([copy.status, copy.body.error]).toEqual([401, 'passkey_counter_regressed']);
+    expect([copy.status, copy.body.code]).toEqual([400, 'proof_failed']);
+    expect(copy.body.detail).toMatch(/counter went backwards/);
     expect((await row()).counter).toBe(2);
+    const recorded = await events({ event: 'signin.refused', door: 'passkey', reason: 'counter_regressed' });
+    expect(recorded.length).toBeGreaterThan(0);
   });
 
   it('a synced passkey, which never counts, keeps signing in', async () => {
@@ -424,7 +430,7 @@ describe('removing a passkey', () => {
     expect(removed.status).toBeLessThan(300);
     expect((await owner.visitor.get('/v1/auth/passkey/list', { bearer: owner.bearer })).body).toEqual([]);
     const gone = await signIn(owner.device);
-    expect([gone.status, gone.body.error]).toEqual([400, 'passkey_unknown']);
+    expect([gone.status, gone.body.code]).toEqual([400, 'proof_failed']);
 
     const recorded = await events({ event: 'passkey.removed', subjectUserId: owner.userId });
     expect(recorded).toHaveLength(1);
@@ -438,7 +444,7 @@ describe('removing a passkey', () => {
       bearer: owner.bearer,
       json: { passkeyId: other.passkeyId },
     });
-    expect([res.status, res.body.error]).toEqual([400, 'passkey_not_found']);
+    expect(res.status).toBe(400);
     expect(await db().passkey.count({ where: { id: other.passkeyId } })).toBe(1);
   });
 
@@ -451,7 +457,8 @@ describe('removing a passkey', () => {
     const bearer = signed.body.access_token as string;
 
     const last = await browser.post('/v1/auth/passkey/delete', { bearer, json: { passkeyId: owner.passkeyId } });
-    expect([last.status, last.body.error]).toEqual([409, 'last_sign_in_method']);
+    expect([last.status, last.body.code]).toEqual([409, 'conflict']);
+    expect(last.body.detail).toMatch(/only way into the account/);
     expect(await db().passkey.count({ where: { userId: owner.userId } })).toBe(1);
 
     const second = new SoftwareAuthenticator();

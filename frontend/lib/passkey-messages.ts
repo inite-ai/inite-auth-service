@@ -2,36 +2,22 @@
  * What to tell a person when a passkey ceremony does not finish.
  *
  * Two sources: the browser (a DOMException name, which @simplewebauthn keeps
- * on the error it throws) and the server (a stable `error` code beside the
- * message, src/auth/passkey-errors.ts). No imports, so the repository's test
- * runner holds it (test/frontend-passkey-messages.spec.ts).
+ * on the error it throws) and the server (the `detail` of its problem
+ * document, lib/problem.ts). Nothing here needs a browser, so the
+ * repository's test runner holds it (test/frontend-passkey-messages.spec.ts).
  *
  * `null` means "say nothing": the ceremony was replaced by another one on
  * purpose (the autofill request gives way to the button).
  */
+import { problemOf } from './problem'
+
 export type PasskeyCeremony = 'signin' | 'create' | 'confirm'
 
 interface Failure {
   name?: string
   code?: string
   message?: string
-  response?: { status?: number; data?: { error?: unknown; message?: unknown } }
-}
-
-const SERVER: Record<string, string> = {
-  passkey_unknown:
-    'This passkey is not registered for sign-in here. Sign in with an email code, then add a passkey in account settings.',
-  passkey_challenge_expired: 'That took too long and the request expired. Try again.',
-  passkey_verification_failed:
-    'The passkey could not be verified. Try again, or sign in another way.',
-  passkey_counter_regressed:
-    'This passkey was refused: it looks like a copy of the authenticator is in use. Sign in another way and remove it.',
-  passkey_registration_failed: 'The passkey could not be saved. Try again.',
-  passkey_already_registered: 'This passkey is already registered.',
-  last_sign_in_method:
-    'This passkey is the only way into the account. Add an email address, a password or another passkey first.',
-  passkey_step_up_required:
-    'An operator account adds a passkey only after confirming with a passkey it already has.',
+  response?: { status?: number; data?: unknown }
 }
 
 const CLOSED: Record<PasskeyCeremony, string> = {
@@ -78,13 +64,14 @@ export function passkeyFailureMessage(error: unknown, ceremony: PasskeyCeremony)
   const failure = (error ?? {}) as Failure
   const response = failure.response
   if (response) {
-    const code = typeof response.data?.error === 'string' ? response.data.error : ''
-    if (SERVER[code]) return SERVER[code]
-    if (response.status === 429) return 'Too many attempts. Wait a minute and try again.'
-    // A refusal the server worded itself (a disabled account, a recent sign-in needed).
-    if (response.status && response.status < 500 && typeof response.data?.message === 'string') {
-      return response.data.message
+    const problem = problemOf(response.data)
+    const status = response.status ?? problem.status ?? 500
+    if (status === 429 || problem.code === 'rate_limited') {
+      return 'Too many attempts. Wait a minute and try again.'
     }
+    // A refusal is worded by the server for the person (src/auth/passkey-errors.ts):
+    // an unknown passkey, an expired request, a disabled account.
+    if (status < 500 && problem.detail) return problem.detail
     return FALLBACK[ceremony]
   }
   return fromBrowser(failure, ceremony) ?? FALLBACK[ceremony]

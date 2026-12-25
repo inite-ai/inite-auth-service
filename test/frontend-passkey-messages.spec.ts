@@ -3,7 +3,7 @@ import { isPasskeyAbort, passkeyFailureMessage } from '../frontend/lib/passkey-m
 /**
  * What the sign-in and account pages say when a passkey ceremony does not
  * finish (frontend/lib/passkey-messages.ts). The frontend has no test runner
- * of its own, and the helper has no imports, so it is held here.
+ * of its own, and the helper needs no browser, so it is held here.
  */
 describe('a passkey ceremony that does not finish is explained', () => {
   const browser = (name: string, message = '') => Object.assign(new Error(message), { name });
@@ -26,25 +26,22 @@ describe('a passkey ceremony that does not finish is explained', () => {
     expect(passkeyFailureMessage(browser('InvalidStateError'), 'create')).toMatch(/already has a passkey/i);
   });
 
-  it.each([
-    ['passkey_unknown', /not registered for sign-in here/i],
-    ['passkey_challenge_expired', /expired/i],
-    ['passkey_verification_failed', /could not be verified/i],
-    ['passkey_counter_regressed', /copy of the authenticator/i],
-    ['passkey_already_registered', /already registered/i],
-    ['last_sign_in_method', /only way into the account/i],
-  ])('the server code %s has its own sentence', (error, expected) => {
-    expect(passkeyFailureMessage(server(400, { error, message: 'x' }), 'signin')).toMatch(expected);
-  });
-
-  it('a refusal the server worded is shown as worded; a fault of the server is not', () => {
+  it('a refusal is shown as the server worded it, in a problem document or the older body', () => {
+    const detail = 'This passkey is not registered for sign-in here.';
+    expect(
+      passkeyFailureMessage(server(400, { status: 400, code: 'proof_failed', detail }), 'signin'),
+    ).toBe(detail);
     expect(passkeyFailureMessage(server(401, { message: 'Invalid credentials' }), 'signin')).toBe(
       'Invalid credentials',
     );
-    expect(passkeyFailureMessage(server(500, { message: 'Internal server error' }), 'signin')).toMatch(
-      /sign-in failed/i,
-    );
-    expect(passkeyFailureMessage(server(429, {}), 'signin')).toMatch(/too many attempts/i);
+  });
+
+  it('a fault of the server and a rate limit have their own sentence', () => {
+    expect(
+      passkeyFailureMessage(server(500, { status: 500, detail: 'Internal error.' }), 'signin'),
+    ).toMatch(/sign-in failed/i);
+    expect(passkeyFailureMessage(server(429, {}), 'create')).toMatch(/too many attempts/i);
+    expect(passkeyFailureMessage(server(400, {}), 'confirm')).toMatch(/confirmation failed/i);
   });
 
   it('anything else still says something', () => {

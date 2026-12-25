@@ -15,6 +15,7 @@ import { AccountStateService, requireAccountState } from '../../account/account-
 import { SignupPolicyService, type CreationChallenge } from '../../common/signup/signup-policy.service';
 import { TELEGRAM_PROVIDER } from '../telegram/contracts/telegram-provider';
 import { logAccountCreated, type SignupDoor } from '../../common/signup/account-created';
+import { refusal } from '../../common/problem/refusal';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -99,7 +100,7 @@ export class FederationService {
     const cfg = this.providers.resolveConfig(providerId);
 
     if (query.error) {
-      throw new UnauthorizedException(`Provider returned error: ${query.error}`);
+      throw refusal(new UnauthorizedException(`Provider returned error: ${query.error}`), 'unauthenticated', 'provider_refused');
     }
     if (!query.code || !query.state) {
       throw new BadRequestException('Missing code or state');
@@ -108,11 +109,11 @@ export class FederationService {
     const raw = await this.redis.getDel(STATE_KEY(query.state));
     if (!raw) {
       // Unknown/expired/replayed state — CSRF protection.
-      throw new UnauthorizedException('Invalid or expired state');
+      throw refusal(new UnauthorizedException('Invalid or expired state'), 'unauthenticated', 'state_mismatch');
     }
     const stateData: FederationState = JSON.parse(raw);
     if (stateData.provider !== cfg.id) {
-      throw new UnauthorizedException('State/provider mismatch');
+      throw refusal(new UnauthorizedException('State/provider mismatch'), 'unauthenticated', 'state_mismatch');
     }
 
     const endpoints = await this.providers.getEndpoints(cfg);

@@ -4,6 +4,7 @@ import { SAML, SamlConfig, Profile, ValidateInResponseTo } from '@node-saml/node
 import { ResolvedSamlConnection } from './saml-connection.store';
 import { NormalizedProfile } from '../federation/contracts/normalized-profile';
 import { SettingsService } from '../../common/settings/settings.service';
+import { refusal } from '../../common/problem/refusal';
 
 /** Common SAML attribute OIDs/URIs we look at for a display name. */
 const DISPLAY_NAME_ATTRS = [
@@ -72,7 +73,7 @@ export class SamlService {
       SAMLResponse: samlResponse,
     });
     if (!profile) {
-      throw new UnauthorizedException('SAML response carried no assertion');
+      throw refusal(new UnauthorizedException('SAML response carried no assertion'), 'unauthenticated', 'provider_refused');
     }
     return profile;
   }

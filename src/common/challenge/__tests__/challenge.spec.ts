@@ -1,5 +1,7 @@
 import { ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { problemDocument } from '../../problem/problem';
+import { refusalMark } from '../../problem/refusal';
 import { fakeSettings } from '../../settings/settings.test-fixture';
 import { settingDef } from '../../settings/settings.registry';
 import {
@@ -329,6 +331,36 @@ describe('the guard on a door', () => {
       outcome: 'failure',
       reason: 'challenge_unavailable',
       details: { letThrough: false, verifier: 'timeout' },
+    });
+  });
+
+  it('both refusals name their problem code and keep the members they always had', async () => {
+    const failed: unknown = await guardOf(build(ON, { success: false, 'error-codes': ['invalid-input-response'] }).service)
+      .canActivate(at('register', 'Bad.Token.Value'))
+      .catch((e: unknown) => e);
+    expect(refusalMark(failed)).toEqual({ code: 'challenge_failed', reason: 'challenge_failed' });
+    expect(problemDocument(failed)).toMatchObject({
+      status: 403,
+      body: {
+        code: 'challenge_failed',
+        statusCode: 403,
+        error: 'challenge_failed',
+        message: 'The verification challenge was not completed. Complete it and try again.',
+      },
+    });
+
+    const unchecked: unknown = await guardOf(build(ON, 'timeout').service)
+      .canActivate(at('register', 'tok-1'))
+      .catch((e: unknown) => e);
+    expect(refusalMark(unchecked)).toEqual({ code: 'challenge_unavailable', reason: 'challenge_unavailable' });
+    expect(problemDocument(unchecked)).toMatchObject({
+      status: 503,
+      body: {
+        code: 'challenge_unavailable',
+        statusCode: 503,
+        error: 'challenge_unavailable',
+        message: 'The verification challenge could not be checked right now. Try again in a moment.',
+      },
     });
   });
 

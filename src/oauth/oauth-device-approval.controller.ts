@@ -12,6 +12,7 @@ import { DEVICE_TICKET_TTL_SECONDS, DeviceApprovalTicketService } from './device
 import { DeviceFlowService } from './device-flow.service';
 import { DeviceRequestGuard } from './device-request-guard.service';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * Device verification by the person (RFC 8628 §3.3), in two steps like the
@@ -44,7 +45,7 @@ export class OAuthDeviceApprovalController {
   async request(@Req() req: Request, @Body() body: { user_code?: string }) {
     const holder = browserSessionHolder(req);
     if (typeof body?.user_code !== 'string' || !body.user_code) {
-      throw new BadRequestException('user_code is required');
+      throw refusal(new BadRequestException('user_code is required'), 'validation_failed');
     }
     // RFC 8628 §5.1: the short code is only safe with a cap on guesses.
     const ip = clientIp(req);
@@ -52,7 +53,7 @@ export class OAuthDeviceApprovalController {
     const row = await this.deviceFlow.findByUserCode(body.user_code);
     if (!row || row.status !== 'pending') {
       if (!row) await this.deviceGuard.noteMiss(ip);
-      throw new BadRequestException('Invalid or expired user_code');
+      throw refusal(new BadRequestException('Invalid or expired user_code'), 'invalid_code');
     }
     const client = await this.clientRegistry.validateClient(row.clientId).catch(() => null);
     return {
@@ -82,7 +83,7 @@ export class OAuthDeviceApprovalController {
   async approve(@Req() req: Request, @Body() body: { ticket?: string; decision?: string }) {
     const holder = browserSessionHolder(req);
     if (body?.decision !== 'approve' && body?.decision !== 'deny') {
-      throw new BadRequestException('decision must be approve or deny');
+      throw refusal(new BadRequestException('decision must be approve or deny'), 'validation_failed');
     }
     const userCode = await this.tickets.consume(body.ticket, holder);
     if (body.decision === 'deny') {

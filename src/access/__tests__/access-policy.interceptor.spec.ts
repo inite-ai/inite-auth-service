@@ -1,5 +1,7 @@
 import { Controller, Get, type ExecutionContext } from '@nestjs/common';
 import { lastValueFrom, of } from 'rxjs';
+import { problemDocument } from '../../common/problem/problem';
+import { refusalMark } from '../../common/problem/refusal';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { Access } from '../access.decorator';
 import { AccessObservationsService } from '../access-observations.service';
@@ -73,6 +75,42 @@ describe('the route declaration is compared with the caller', () => {
     });
     expect(record).toHaveBeenCalledTimes(1);
     await expect(run('mine', { user: sessionToken })).resolves.toBe('handled');
+  });
+
+  it('both refusals name their problem code and keep the members they always had', async () => {
+    const denied: unknown = await setup('enforce')
+      .run('mine', { user: accessToken })
+      .catch((e: unknown) => e);
+    expect(refusalMark(denied)).toEqual({ code: 'forbidden', reason: 'forbidden' });
+    expect(problemDocument(denied)).toMatchObject({
+      status: 403,
+      body: {
+        code: 'forbidden',
+        statusCode: 403,
+        error: 'access_policy_denied',
+        message: 'This credential is not accepted on this route',
+        reason: 'wrong_audience',
+      },
+    });
+
+    const broken = {
+      get user(): never {
+        throw new Error('unreadable');
+      },
+    };
+    const unchecked: unknown = await setup('enforce')
+      .run('mine', broken)
+      .catch((e: unknown) => e);
+    expect(refusalMark(unchecked)).toEqual({ code: 'unavailable', reason: 'unavailable' });
+    expect(problemDocument(unchecked)).toMatchObject({
+      status: 503,
+      body: {
+        code: 'unavailable',
+        statusCode: 503,
+        error: 'access_policy_unavailable',
+        message: 'Access to this route could not be checked; try again',
+      },
+    });
   });
 
   it('off looks at nothing', async () => {

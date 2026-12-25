@@ -1,3 +1,4 @@
+import { sessionSecret } from '../common/session-secret';
 import { AcceptsAuthResourceToken } from './token-use';
 import {
   Controller,
@@ -55,10 +56,7 @@ export class PasskeyController {
     @Optional() private readonly notice?: PasskeyNoticeService,
   ) {
     this.logger.setContext('PasskeyController');
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   // ==================== Passkey Auth (WebAuthn) ====================

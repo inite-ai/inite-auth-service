@@ -44,10 +44,6 @@ export function redirectUriProblem(uri: unknown): string | null {
   return 'must be https, or http on a loopback address';
 }
 
-export function isRegistrableRedirectUri(uri: unknown): boolean {
-  return redirectUriProblem(uri) === null;
-}
-
 /** A logo, privacy-policy or terms URI the consent screen may render: https only. */
 export function isDisplayUri(uri: unknown): boolean {
   const url = parse(uri);

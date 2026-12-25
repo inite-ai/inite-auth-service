@@ -7,6 +7,7 @@ import { AdminService } from './admin.service';
 import { AdminClientsService } from './admin-clients.service';
 import { ApiKeysAdminController } from './api-keys-admin.controller';
 import { SettingsAdminController } from './settings-admin.controller';
+import { SignupListAdminController } from './signup-list-admin.controller';
 import { SettingsAdminService } from './settings-admin.service';
 import { OperatorPasskeyGate } from './operator-passkey-gate.service';
 import { OAuthModule } from '../oauth/oauth.module';
@@ -25,6 +26,7 @@ import { ClientSuspensionService } from './client-suspension.service';
     ClientSuspensionAdminController,
     ApiKeysAdminController,
     SettingsAdminController,
+    SignupListAdminController,
     SecurityEventsAdminController,
   ],
   providers: [

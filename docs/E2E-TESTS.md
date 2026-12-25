@@ -52,7 +52,12 @@ These are read by the test setup only. The application has no new variable.
 4. Starts a mail sink on loopback: a minimal SMTP server the application
    delivers to, and an HTTP endpoint the tests read it through. The
    verification link a test follows is the one that was mailed.
-5. Boots the application by importing `src/main.ts`, in production mode
+5. Stores a small list of disposable-mail domains in `signup_domain_lists`,
+   as a refresh a moment ago would have left it. The application loads it at
+   start and, nothing being due, asks no source: a run reaches no network.
+   Fetching itself is covered by unit tests against a loopback HTTP stub
+   (`src/common/signup/__tests__/disposable-list.service.spec.ts`).
+6. Boots the application by importing `src/main.ts`, in production mode
    (RS256, production env checks), on a free port, and waits for `/health`.
    Signing keys and secrets are generated for the run and never written down.
    The boot happens from an empty working directory, so a developer's `.env`

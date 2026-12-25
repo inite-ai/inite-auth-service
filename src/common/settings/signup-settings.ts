@@ -1,12 +1,20 @@
 import type { SettingDef } from './settings.registry';
 
 /**
- * Domains this deployment treats as ordinary mail whatever the vendored list
+ * Domains this deployment treats as ordinary mail whatever the fetched list
  * says of them, now or after a refresh. Held as the default of the exceptions
- * setting, so taking the upstream list changes nothing for them and an
- * operator can still remove one.
+ * setting, so a list from upstream changes nothing for them and an operator
+ * can still remove one.
  */
 const SIGNUP_ALLOWED_EMAIL_DOMAINS_DEFAULT = 'maigz.com,hastana.com,raghim.com,mail.grokbot.com';
+
+/**
+ * The blocklist of the disposable-email-domains project
+ * (https://github.com/disposable-email-domains/disposable-email-domains,
+ * CC0 1.0 Universal), as its repository serves it.
+ */
+export const DISPOSABLE_LIST_SOURCE_DEFAULT =
+  'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf';
 
 /** The Sign-up protection group of SETTINGS_REGISTRY (settings.registry.ts). */
 export const SIGNUP_SETTINGS: readonly SettingDef[] = [
@@ -26,13 +34,36 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     key: 'SIGNUP_DISPOSABLE_LIST_ENABLED',
     type: 'flag',
     group: 'Sign-up protection',
-    label: 'Bundled list of disposable-mail domains',
+    label: 'List of disposable-mail domains',
     description:
-      'No new account is created on, and no account takes as its address, a domain of the ' +
-      'bundled list of disposable-mail providers (a snapshot of the disposable-email-domains ' +
-      'project, src/common/signup/data, plus the entries kept in this repository). Off = only ' +
-      'SIGNUP_BLOCKED_EMAIL_DOMAINS is applied. Accounts that already exist keep signing in.',
+      'No new account is created on, and no account takes as its address, a domain of the list ' +
+      'of disposable-mail providers: the one this server fetches from ' +
+      'SIGNUP_DISPOSABLE_LIST_SOURCES and keeps in its database, plus a short list kept in the ' +
+      'code. Off = only SIGNUP_BLOCKED_EMAIL_DOMAINS is applied and nothing is fetched. ' +
+      'Accounts that already exist keep signing in.',
     default: 'true',
+  },
+  {
+    key: 'SIGNUP_DISPOSABLE_LIST_SOURCES',
+    type: 'text',
+    group: 'Sign-up protection',
+    label: 'Sources of the disposable-mail list',
+    description:
+      'Where this server fetches the list from: https URLs, separated by commas or new lines, ' +
+      'each a plain text file with one domain per line. Fetched without credentials; nothing ' +
+      'about this server\'s users is sent. A source whose answer is not a list, or is more than ' +
+      'a fifth shorter than the one held, is refused and the list held is kept.',
+    default: DISPOSABLE_LIST_SOURCE_DEFAULT,
+  },
+  {
+    key: 'SIGNUP_DISPOSABLE_LIST_REFRESH_HOURS',
+    type: 'text',
+    group: 'Sign-up protection',
+    label: 'Disposable-mail list: hours between refreshes',
+    description:
+      'How often each source is asked again. A whole number of hours, at least 1. ' +
+      'A source that failed is tried again within the hour.',
+    default: '24',
   },
   {
     key: 'SIGNUP_BLOCKED_EMAIL_DOMAINS',
@@ -40,8 +71,10 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     group: 'Sign-up protection',
     label: 'Extra blocked e-mail domains',
     description:
-      'Domains no new account may be created on, in addition to the bundled list of ' +
-      'disposable-mail providers. Subdomains match. Accounts that already exist keep signing in.',
+      'Domains no new account may be created on, in addition to the fetched list of ' +
+      'disposable-mail providers. Subdomains match. Accounts that already exist keep signing ' +
+      'in. The value replaces the default as a whole.',
+    default: 'mail.cx',
   },
   {
     key: 'SIGNUP_ALLOWED_EMAIL_DOMAINS',
@@ -49,7 +82,7 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     group: 'Sign-up protection',
     label: 'Allowed e-mail domains (exceptions)',
     description:
-      'Domains exempt from the disposable-mail block: an entry here wins over the bundled ' +
+      'Domains exempt from the disposable-mail block: an entry here wins over the fetched ' +
       'list and over the extra blocked domains. Subdomains match. The value replaces the ' +
       'default as a whole: keep the default entries in it unless they are meant to be blocked ' +
       '(for no exceptions at all, set a placeholder such as none.invalid).',

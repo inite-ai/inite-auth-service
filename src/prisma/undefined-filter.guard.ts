@@ -50,6 +50,7 @@ const IDENTIFYING_NAMES = new Set([
   'provider',
   'providerSubject',
   'slug',
+  'sourceUrl',
   'token',
   'tokenHash',
   'tokenLookup',

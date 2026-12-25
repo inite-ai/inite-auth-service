@@ -27,11 +27,13 @@ async function refusals(domain: string, door: string): Promise<Array<Record<stri
 }
 
 /**
- * The bundled list of disposable-mail domains at each door that creates an
- * account or gives one a new address. `mailto.plus` and `fexpost.com` are in
- * the vendored snapshot; `mailinator.com` is an entry kept in this repository.
+ * The list of disposable-mail domains at each door that creates an account
+ * or gives one a new address. The list is data the service fetched and keeps
+ * in its database: the suite's setup stores one (`mailto.plus`, `fexpost.com`
+ * and others) and the app loads it at start, as it does after a refresh.
+ * `mailinator.com` is an entry of the short list kept in the code.
  */
-describe('no account is created on a domain of the bundled disposable-mail list', () => {
+describe('no account is created on a domain of the disposable-mail list', () => {
   it('password sign-up: refused with the one generic answer, nothing stored, nothing mailed', async () => {
     const local = unique();
     const email = `${local}@mailto.plus`;
@@ -41,7 +43,7 @@ describe('no account is created on a domain of the bundled disposable-mail list'
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Registration is not available for this email address');
 
-    // The same answer for an entry kept in this repository and for a subdomain.
+    // The same answer for an entry kept in the code and for a subdomain.
     for (const other of [`${local}@mailinator.com`, `${local}@mx.${unique()}.mailto.plus`]) {
       const again = await new Visitor().post('/v1/auth/password/register', {
         json: { email: other, password: password() },
@@ -117,7 +119,7 @@ describe('no account is created on a domain of the bundled disposable-mail list'
     expect(typeof token).toBe('string');
   });
 
-  it('a default exception is let through although the snapshot names it', async () => {
+  it('a default exception is let through although the list names it', async () => {
     const email = `${unique()}@hastana.com`;
     const res = await new Visitor().post('/v1/auth/password/register', {
       json: { email, password: password() },

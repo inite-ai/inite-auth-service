@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { SkeletonRow } from '@/components/ui'
 import SettingRow from './setting-row'
 import SecretPanel from './secret-panel'
+import DisposableListPanel from './disposable-list-panel'
 import { SettingView } from './types'
 
 /** Preserve the registry order the API returns, but list groups in this order. */
@@ -76,6 +77,7 @@ export default function SettingsSection({ accessToken }: { accessToken: string }
             </h3>
           </div>
           <div className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-lg">
+            {group === 'Sign-up protection' && <DisposableListPanel config={config} />}
             {items.map((s) => (
               <SettingRow
                 key={s.key}

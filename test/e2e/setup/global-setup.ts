@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createWriteStream, mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -17,6 +17,7 @@ import {
   ISSUER,
   RESOURCE_SERVER,
 } from '../support/env';
+import { E2E_DISPOSABLE_SOURCE } from '../support/env';
 import { startMailSink } from '../support/mail-sink';
 import { settingDef } from '../../../src/common/settings/settings.registry';
 
@@ -57,7 +58,13 @@ async function forgetEarlierSignUps(): Promise<void> {
     const counters = await redis.keys('mail:unproven:*');
     // And the new verified accounts counted per mail domain (signup-quota.service.ts).
     const verified = await redis.keys('signup:verified:*');
-    await redis.del('signup:global', 'mail:unproven:h', 'mail:unproven:d', ...counters, ...verified);
+    await redis.del(
+      'signup:global',
+      'mail:unproven:h',
+      'mail:unproven:d',
+      ...counters,
+      ...verified,
+    );
   } finally {
     redis.disconnect();
   }
@@ -136,10 +143,45 @@ function appEnvironment(port: number, smtpPort: number): Record<string, string> 
     SIGNUP_SHARED_MAIL_DOMAINS: `${settingDef('SIGNUP_SHARED_MAIL_DOMAINS')?.default},e2e.test`,
     // No name the suite uses exists in DNS, and the suite asks no resolver.
     SIGNUP_MAIL_DOMAIN_LOOKUP_ENABLED: 'false',
+    // The list of disposable-mail domains is data the service fetches. The
+    // suite reaches no network: the table is filled below as a refresh
+    // would have left it a moment ago, for this source, so nothing is due.
+    SIGNUP_DISPOSABLE_LIST_SOURCES: E2E_DISPOSABLE_SOURCE,
     OTEL_SDK_DISABLED: 'true',
     // dotenv (src/main.ts) reads this path instead of a developer's .env.
     DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),
   };
+}
+
+/** What the suite's sign-ups are refused on (signup-disposable.e2e-spec.ts), and one default exception. */
+const E2E_DISPOSABLE_DOMAINS = [
+  'fexbox.org',
+  'fexpost.com',
+  'hastana.com',
+  'mailto.plus',
+  'merepost.com',
+];
+
+/** The fetched list as a refresh stores it, checked just now: the app loads it at start and asks no source. */
+async function storeDisposableList(): Promise<void> {
+  const db = new Client({ connectionString: E2E_DATABASE_URL });
+  await db.connect();
+  try {
+    const domains = E2E_DISPOSABLE_DOMAINS.join('\n');
+    await db.query(
+      `INSERT INTO signup_domain_lists
+         ("sourceUrl", "domains", "domainCount", "hash", "fetchedAt", "checkedAt", "attemptedAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, now(), now(), now(), now())`,
+      [
+        E2E_DISPOSABLE_SOURCE,
+        domains,
+        E2E_DISPOSABLE_DOMAINS.length,
+        createHash('sha256').update(domains).digest('hex'),
+      ],
+    );
+  } finally {
+    await db.end();
+  }
 }
 
 /**
@@ -198,6 +240,8 @@ export default async function globalSetup(): Promise<void> {
     ],
     { ...childEnv, DEMO_ORG_SEED: '1', TS_NODE_TRANSPILE_ONLY: '1' },
   );
+
+  await storeDisposableList();
 
   Object.assign(process.env, env);
   process.env.E2E_BASE_URL = `http://127.0.0.1:${port}`;

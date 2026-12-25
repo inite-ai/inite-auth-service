@@ -828,3 +828,31 @@ model MailSuppression {
   @@index([expiresAt], map: "mail_suppressions_expiresAt_idx")
   @@map("mail_suppressions")
 }
+
+/// One row per source of disposable e-mail domains the service fetches by
+/// itself (SIGNUP_DISPOSABLE_LIST_SOURCES; src/common/signup/disposable-list.service.ts).
+/// The whole list of a source is one value: it is read as a whole into
+/// memory at start and after a refresh, and replaced as a whole.
+model SignupDomainList {
+  /// The URL the list was fetched from.
+  sourceUrl   String    @id @map("sourceUrl")
+  /// The domains, lower-case, sorted, one per line. Empty until a first fetch succeeds.
+  domains     String    @default("") @db.Text
+  domainCount Int       @default(0) @map("domainCount")
+  /// SHA-256 of `domains`: instances compare it to know whether to reload.
+  hash        String    @default("")
+  /// The source's ETag, sent back as If-None-Match.
+  etag        String?
+  /// When `domains` last changed.
+  fetchedAt   DateTime? @map("fetchedAt")
+  /// When the source last answered with a usable list or "not modified".
+  checkedAt   DateTime? @map("checkedAt")
+  /// When a fetch was last tried, whatever came of it.
+  attemptedAt DateTime? @map("attemptedAt")
+  /// A stable code of the last failure; null after a success.
+  lastError   String?   @map("lastError")
+  lastErrorAt DateTime? @map("lastErrorAt")
+  updatedAt   DateTime  @updatedAt @map("updatedAt")
+
+  @@map("signup_domain_lists")
+}

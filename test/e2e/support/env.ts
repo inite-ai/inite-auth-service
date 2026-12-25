@@ -37,3 +37,9 @@ export function assertThrowawayDatabase(url: string): void {
     );
   }
 }
+
+/**
+ * The one source of disposable-mail domains the suite's app is configured
+ * with. Nothing answers there: the setup stores its list as already fetched.
+ */
+export const E2E_DISPOSABLE_SOURCE = 'https://lists.e2e.test/disposable.conf';

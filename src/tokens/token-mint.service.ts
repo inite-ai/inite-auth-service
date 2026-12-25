@@ -10,7 +10,7 @@ import { accessTokenClaims } from './access-token-claims';
 import { clientTokenClaims } from './client-token-claims';
 import { delegatedTokenClaims } from './delegated-token-claims';
 import { demoTokenClaims } from './demo-token-claims';
-import { EVENT_TOKEN_HEADER, eventTokenClaims, normalizePem } from './event-token';
+import { eventTokenClaims, eventTokenHeader, normalizePem } from './event-token';
 import { idTokenClaims } from './id-token-claims';
 import { tokenIssuer } from './issuer';
 import { LOGOUT_TOKEN_TTL_S, logoutTokenClaims } from './logout-token-claims';
@@ -147,8 +147,9 @@ export class TokenMintService {
 
   /**
    * A signed Security Event Token (RFC 8417) for a CAEP/RISC event
-   * (event-token.ts). Signed with the active RS256 signing key, so receivers
-   * verify against the same /.well-known/jwks.json as normal tokens. Null in
+   * (event-token.ts). Signed with the active RS256 signing key and carrying
+   * its `kid`, so receivers verify against the same /.well-known/jwks.json as
+   * normal tokens. Null in
    * HS256/dev mode: without a private key no event token is signed.
    */
   async event(request: EventTokenRequest): Promise<{ jwt: string; jti: string } | null> {
@@ -160,7 +161,7 @@ export class TokenMintService {
     const key = await jose.importPKCS8(normalizePem(privateKeyPem), 'RS256');
 
     const jwt = await new jose.SignJWT(eventTokenClaims(request, issuer))
-      .setProtectedHeader(EVENT_TOKEN_HEADER)
+      .setProtectedHeader(eventTokenHeader(this.config))
       .setIssuer(issuer)
       .setSubject(request.subject)
       .setAudience(request.audience)

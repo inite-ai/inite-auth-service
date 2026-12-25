@@ -18,7 +18,7 @@
 #             :latest) with the file's own postgres and redis, and the
 #             migration as the swap's one-off step.
 # Needs docker, a compose CLI (COMPOSE=... to choose), node 20+, curl,
-# openssl (REAL=1). Ports 18443 and 18080 on loopback. Everything it starts
+# openssl. Ports 18443 and 18080 on loopback. Everything it starts
 # is removed on exit (KEEP=1 leaves it).
 set -euo pipefail
 
@@ -146,6 +146,13 @@ fi
 # The host's Traefik: same major.minor, same provider settings, same access
 # log. It is limited to this reproduction's project so that other containers
 # on this machine stay out of it.
+# A certificate for the two host names, served by this Traefik and trusted by
+# the load and the probes (nothing skips certificate validation).
+mkdir -p tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout tls/key.pem -out tls/cert.pem \
+  -subj "/CN=auth.inite.ai" -addext "subjectAltName=DNS:auth.inite.ai,DNS:auth-api.inite.ai" 2>/dev/null
+chmod 644 tls/key.pem
+printf 'tls:\n  certificates:\n    - certFile: /tls/cert.pem\n      keyFile: /tls/key.pem\n' > tls/tls.yml
 ENDPOINT=()
 engine_major=$(docker version -f '{{.Server.Version}}' | cut -d. -f1)
 if [ "${engine_major:-0}" -ge 29 ]; then
@@ -157,8 +164,8 @@ if [ "${engine_major:-0}" -ge 29 ]; then
 fi
 docker run -d --name "$TRAEFIK" --network traefik-global \
   -p 127.0.0.1:18443:443 -p 127.0.0.1:18080:80 \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  "${TRAEFIK_IMAGE:-traefik:v3.0}" \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro -v "$WORK/tls:/tls:ro" \
+  "${TRAEFIK_IMAGE:-traefik:v3.0}" --providers.file.directory=/tls \
   --accesslog=true --accesslog.filepath=/tmp/access.log --accesslog.format=json --accesslog.bufferingsize=100 \
   --log.level=INFO --providers.docker=true --providers.docker.exposedbydefault=false \
   '--providers.docker.constraints=Label(`com.docker.compose.project`,`swaprepro`)' \
@@ -166,7 +173,7 @@ docker run -d --name "$TRAEFIK" --network traefik-global \
   --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 >/dev/null
 
 # The curl of the swap's probes reaches this Traefik under the real host names.
-export PROBE_CURL_ARGS="-k --resolve auth-api.inite.ai:18443:127.0.0.1 --resolve auth.inite.ai:18443:127.0.0.1"
+export PROBE_CURL_ARGS="--cacert $WORK/tls/cert.pem --resolve auth-api.inite.ai:18443:127.0.0.1 --resolve auth.inite.ai:18443:127.0.0.1"
 swap_one() { # service name image
   DEPLOY_REV=$REV "$SWAP" --service "$1" --name "$2" --project-dir "$WORK" \
     --traefik "$TRAEFIK" --health-timeout 180 --settle "${SETTLE:-3}" "${@:3}"
@@ -215,7 +222,7 @@ TARGETS=$(cat <<JSON
 ]
 JSON
 )
-TARGETS="$TARGETS" OUT="$OUT/edge.json" node "$HERE/load.mjs" > /dev/null &
+TARGETS="$TARGETS" CA_FILE="$WORK/tls/cert.pem" OUT="$OUT/edge.json" node "$HERE/load.mjs" > /dev/null &
 LOAD_PID=$!
 # A caller inside the docker network that reaches the API by its container
 # name, a new connection per request (in place: by its compose alias).
@@ -239,8 +246,7 @@ echo "== result ($MODE, $ROUNDS deploys, $RPS requests/s per target)"
 node -e '
   const fs = require("fs");
   for (const f of ["edge.json", "internal.json"]) {
-    const { summary } = JSON.parse(fs.readFileSync(process.argv[1] + "/" + f, "utf8"));
-    for (const [name, s] of Object.entries(summary)) {
-      console.log(`${name}: sent ${s.sent}, failed ${s.failed} ${JSON.stringify({ ...s.status, ...s.errors })}`);
+    for (const s of JSON.parse(fs.readFileSync(process.argv[1] + "/" + f, "utf8")).summary) {
+      console.log(`${s.name}: sent ${s.sent}, failed ${s.failed} ${s.counts.map(([k, v]) => `${k}:${v}`).join(" ")}`);
     }
   }' "$OUT"

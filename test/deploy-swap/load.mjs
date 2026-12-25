@@ -6,7 +6,7 @@
 //   OUT=summary.json node load.mjs
 import http from 'node:http';
 import https from 'node:https';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const targets = JSON.parse(process.env.TARGETS);
 // SPREAD_CLIENTS=1: each request names one of ~760 documentation addresses as
@@ -16,15 +16,18 @@ const spread = process.env.SPREAD_CLIENTS === '1';
 const nets = ['192.0.2', '198.51.100', '203.0.113'];
 const client = () =>
   `${nets[Math.floor(Math.random() * 3)]}.${1 + Math.floor(Math.random() * 254)}`;
-const stats = {};
+// Maps, not objects: the keys are status codes and error names from the wire.
+const stats = new Map();
 const failures = [];
+// CA_FILE: the certificate the reproduction's Traefik serves (run.sh makes it).
+const ca = process.env.CA_FILE ? readFileSync(process.env.CA_FILE) : undefined;
 const agents = {
   'http:': new http.Agent({ keepAlive: true, maxSockets: 64 }),
-  'https:': new https.Agent({ keepAlive: true, maxSockets: 64, rejectUnauthorized: false }),
+  'https:': new https.Agent({ keepAlive: true, maxSockets: 64, ca }),
 };
 
 function fire(t) {
-  const s = stats[t.name];
+  const s = stats.get(t.name);
   const url = new URL(t.url);
   const lib = url.protocol === 'https:' ? https : http;
   // keepAlive:false opens a connection (and resolves the name) per request,
@@ -36,7 +39,7 @@ function fire(t) {
     {
       method: t.method || 'GET',
       agent,
-      rejectUnauthorized: false,
+      ca,
       servername: t.host,
       headers: {
         ...(t.host ? { host: t.host } : {}),
@@ -48,7 +51,7 @@ function fire(t) {
       res.resume();
       res.on('end', () => {
         const code = String(res.statusCode);
-        s.status[code] = (s.status[code] || 0) + 1;
+        s.status.set(code, (s.status.get(code) || 0) + 1);
         if (res.statusCode >= 400 && !(t.allow || []).includes(res.statusCode)) note(t, code);
       });
       res.on('error', (e) => fail(t, e));
@@ -61,7 +64,8 @@ function fire(t) {
 
 function fail(t, e) {
   const key = e.code || e.message;
-  stats[t.name].errors[key] = (stats[t.name].errors[key] || 0) + 1;
+  const errors = stats.get(t.name).errors;
+  errors.set(key, (errors.get(key) || 0) + 1);
   note(t, key);
 }
 
@@ -72,9 +76,9 @@ function note(t, what) {
 const timers = [];
 // `allow`: statuses of a target that are an answer of the app, not a failure
 // of the deploy (429: one caller, the app's own rate limit).
-const allowed = Object.fromEntries(targets.map((t) => [t.name, t.allow]));
+const allowed = new Map(targets.map((t) => [t.name, t.allow]));
 for (const t of targets) {
-  stats[t.name] = { sent: 0, status: {}, errors: {} };
+  stats.set(t.name, { sent: 0, status: new Map(), errors: new Map() });
   timers.push(setInterval(() => fire(t), 1000 / (t.rps || 50)));
 }
 
@@ -82,21 +86,18 @@ function done() {
   timers.forEach(clearInterval);
   // Let the answers in flight land before counting.
   setTimeout(() => {
-    const summary = {};
-    for (const [name, s] of Object.entries(stats)) {
-      const fine = (c) => c < '400' || (allowed[name] || []).includes(Number(c));
-      const ok = Object.entries(s.status)
-        .filter(([c]) => fine(c))
-        .reduce((n, [, v]) => n + v, 0);
-      const answered = Object.values(s.status).reduce((n, v) => n + v, 0);
-      const errors = Object.values(s.errors).reduce((n, v) => n + v, 0);
-      summary[name] = {
+    const summary = [];
+    for (const [name, s] of stats) {
+      const fine = (c) => c < '400' || (allowed.get(name) || []).includes(Number(c));
+      const sum = (entries) => entries.reduce((n, [, v]) => n + v, 0);
+      const ok = sum([...s.status].filter(([c]) => fine(c)));
+      summary.push({
+        name,
         sent: s.sent,
         ok,
-        failed: answered - ok + errors,
-        status: s.status,
-        errors: s.errors,
-      };
+        failed: sum([...s.status]) - ok + sum([...s.errors]),
+        counts: [...s.status, ...s.errors],
+      });
     }
     const out = JSON.stringify({ summary, firstFailures: failures.slice(0, 20) }, null, 2);
     if (process.env.OUT) writeFileSync(process.env.OUT, out);

@@ -12,5 +12,42 @@
     "name": "OAUTH_CLIENT_SECRET"
   },
   "customerLane": true,
-  "customerLanePrefix": "food-"
+  "customerLanePrefix": "food-",
+  "demoPersonas": [
+    {
+      "key": "owner",
+      "orgRole": "owner",
+      "name": "Ana Demo"
+    },
+    {
+      "key": "manager",
+      "orgRole": "admin",
+      "name": "Bruno Demo"
+    },
+    {
+      "key": "staff",
+      "orgRole": "member",
+      "name": "Carla Demo"
+    },
+    {
+      "key": "kitchen",
+      "orgRole": "member",
+      "name": "Diego Demo"
+    },
+    {
+      "key": "host",
+      "orgRole": "member",
+      "name": "Elisa Demo"
+    },
+    {
+      "key": "courier",
+      "orgRole": "member",
+      "name": "Fábio Demo"
+    },
+    {
+      "key": "investor",
+      "orgRole": "viewer",
+      "name": "Gabriela Demo"
+    }
+  ]
 }

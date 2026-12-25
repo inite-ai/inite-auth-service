@@ -7,6 +7,7 @@ import { mustNameResource } from '../resource-registry';
 import { DeviceFlowService } from '../device-flow.service';
 import { OAuthService } from '../oauth.service';
 import { OAuthController } from '../oauth.controller';
+import { AuthorizeRequestResolver } from '../authorize-request-resolver.service';
 import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { ConsentService } from '../consent.service';
@@ -74,19 +75,23 @@ describe('mustNameResource', () => {
 describe('/authorize refuses a dcr or metadata-document client that names no resource', () => {
   const authorize = async (client: OAuthClient, resource?: string) => {
     const res = { redirect: jest.fn() };
+    const oauthService = {
+      normalizeScope: (s: string) => s,
+      customerLaneOrg: jest.fn().mockResolvedValue(null),
+    } as unknown as OAuthService;
     const controller = new OAuthController(
-      {
-        normalizeScope: (s: string) => s,
-        customerLaneOrg: jest.fn().mockResolvedValue(null),
-      } as unknown as OAuthService,
-      {
-        validateClient: jest.fn().mockResolvedValue(client),
-        validateRedirectUri: jest.fn().mockReturnValue(true),
-        validateGrantType: jest.fn(),
-      } as unknown as OAuthClientRegistryService,
-      { consume: jest.fn() } as unknown as ParService,
+      oauthService,
+      new AuthorizeRequestResolver(
+        oauthService,
+        {
+          validateClient: jest.fn().mockResolvedValue(client),
+          validateRedirectUri: jest.fn().mockReturnValue(true),
+          validateGrantType: jest.fn(),
+        } as unknown as OAuthClientRegistryService,
+        { consume: jest.fn() } as unknown as ParService,
+        { resolve: jest.fn() } as unknown as RequestObjectService,
+      ),
       { isSatisfied: jest.fn().mockReturnValue(true) } as unknown as StepUpService,
-      { resolve: jest.fn() } as unknown as RequestObjectService,
       { isRequired: jest.fn().mockResolvedValue(true) } as unknown as ConsentService,
     );
     const query: AuthorizeQuery = {

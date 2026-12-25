@@ -13,6 +13,7 @@ import {
 import { OAuthService } from '../oauth.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { OAuthController } from '../oauth.controller';
+import { AuthorizeRequestResolver } from '../authorize-request-resolver.service';
 import { OtpService } from '../../auth/otp/otp.service';
 import { OtpController } from '../../auth/otp/otp.controller';
 import { AuthController } from '../../auth/auth.controller';
@@ -617,10 +618,8 @@ describe('customer lane: /authorize', () => {
     const consent = { isRequired: async () => false };
     const c = new OAuthController(
       s.oauth,
-      registry as never,
-      {} as never,
+      new AuthorizeRequestResolver(s.oauth, registry as never, {} as never, {} as never),
       stepUp as never,
-      {} as never,
       consent as never,
     );
     return { c, createAuthorizationCode };

@@ -41,9 +41,13 @@ export interface SecurityStatus {
 /** GET /auth/passkey/list */
 export interface Passkey {
   id: string
+  /** Where it was made ("Safari on iOS"); null for one added before that was kept. */
   name?: string | null
+  /** `multiDevice` (synced) or `singleDevice`, as the authenticator reported. */
   deviceType?: string | null
+  synced?: boolean | null
   createdAt: string
+  /** null: nobody has signed in with it yet. */
   lastUsedAt?: string | null
 }
 

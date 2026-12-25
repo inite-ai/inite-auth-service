@@ -5,6 +5,7 @@ import { Fingerprint, Plus, Trash2, Smartphone, Laptop } from 'lucide-react'
 import { startRegistration } from '@simplewebauthn/browser'
 import toast from 'react-hot-toast'
 import api from '@/lib/api'
+import { passkeyFailureMessage } from '@/lib/passkey-messages'
 import { useT } from '@/lib/i18n'
 import { Button, Card, CardHeader, ConfirmDialog } from '@/components/ui'
 import { Row, EmptyState, formatRelativeDays } from './shared'
@@ -38,7 +39,7 @@ export default function PasskeysSection({
         {},
         auth,
       )
-      const response = await startRegistration(options)
+      const response = await startRegistration({ optionsJSON: options })
       // The server reads the expected challenge from Redis (where /options
       // stored it) — the client is never trusted to supply it.
       await api.post('/auth/passkey/registration/verify', { response }, auth)
@@ -47,8 +48,11 @@ export default function PasskeysSection({
     } catch (error: any) {
       if (error.name === 'NotAllowedError') {
         toast.error(t('account.passkeys.cancelled'))
+      } else if (error.name === 'InvalidStateError') {
+        toast.error(t('account.passkeys.exists'))
       } else {
-        toast.error(error.response?.data?.message || t('error.network'))
+        const message = passkeyFailureMessage(error, 'create')
+        if (message) toast.error(message)
       }
     } finally {
       setAdding(false)
@@ -64,7 +68,9 @@ export default function PasskeysSection({
       setPendingRemoval(null)
       onUpdate()
     } catch (error: any) {
-      toast.error(error.response?.data?.message || t('error.network'))
+      toast.error(
+        error.response ? passkeyFailureMessage(error, 'confirm') || t('error.network') : t('error.network'),
+      )
     } finally {
       setRemoving(false)
     }
@@ -82,9 +88,9 @@ export default function PasskeysSection({
     </Button>
   )
 
-  // Removing the only passwordless method is reversible but consequential —
+  // Removing the last passkey changes how the person signs in next time —
   // worth naming before the confirmation rather than after.
-  const isLastPasskey = passkeys.length === 1 && hasPassword
+  const isLastPasskey = passkeys.length === 1
 
   return (
     <>
@@ -109,21 +115,33 @@ export default function PasskeysSection({
               <Row
                 key={passkey.id}
                 icon={
-                  /phone|mobile|android|ios/i.test(passkey.deviceType ?? '') ? (
+                  /phone|mobile|android|ios/i.test(passkey.name ?? '') ? (
                     <Smartphone className="h-4 w-4" aria-hidden="true" />
                   ) : (
                     <Laptop className="h-4 w-4" aria-hidden="true" />
                   )
                 }
-                title={passkey.name || t('account.passkeys.title')}
-                description={
-                  <span className="flex flex-wrap gap-x-2">
-                    <span>{formatRelativeDays(passkey.createdAt)}</span>
-                    {passkey.lastUsedAt && (
-                      <span className="text-[var(--text-faint)]">
-                        · {formatRelativeDays(passkey.lastUsedAt)}
+                title={
+                  <>
+                    {passkey.name || t('account.passkeys.unnamed')}
+                    {passkey.synced != null && (
+                      <span className="ml-2 text-xs font-normal text-[var(--text-faint)]">
+                        {t(passkey.synced ? 'account.passkeys.synced' : 'account.passkeys.oneDevice')}
                       </span>
                     )}
+                  </>
+                }
+                description={
+                  <span className="flex flex-wrap gap-x-2">
+                    <span>
+                      {t('account.passkeys.addedOn')} {formatRelativeDays(passkey.createdAt)}
+                    </span>
+                    <span className="text-[var(--text-faint)]">
+                      ·{' '}
+                      {passkey.lastUsedAt
+                        ? `${t('account.passkeys.lastUsed')} ${formatRelativeDays(passkey.lastUsedAt)}`
+                        : t('account.passkeys.neverUsed')}
+                    </span>
                   </span>
                 }
                 action={
@@ -152,7 +170,7 @@ export default function PasskeysSection({
             {t('account.passkeys.remove.confirm')}
             {isLastPasskey && (
               <span className="mt-1.5 block text-[color:var(--warning)]">
-                {t('account.passkeys.lastOne')}
+                {t(hasPassword ? 'account.passkeys.lastOne' : 'account.passkeys.lastOne.noPassword')}
               </span>
             )}
           </>

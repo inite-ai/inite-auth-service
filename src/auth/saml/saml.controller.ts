@@ -1,4 +1,3 @@
-import { SESSION_COOKIE } from '../../common/session-cookie';
 import {
   Controller,
   Get,
@@ -15,13 +14,12 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
-import * as signature from 'cookie-signature';
 import { SamlEnabledGuard } from './saml-enabled.guard';
 import { SamlConnectionStore } from './saml-connection.store';
 import { SamlService } from './saml.service';
 import { SamlAccountService } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
-import { stampSession } from '../session/session-cutoff';
+import { establishSession } from '../session/establish-session';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
 
@@ -126,28 +124,7 @@ export class SamlController {
     res: Response,
     userId: string,
   ): Promise<void> {
-    const session = req.session;
-    if (!session) return;
-    await new Promise<void>((resolve, reject) => {
-      session.regenerate((err) => {
-        if (err) return reject(err);
-        session.userId = userId;
-        stampSession(session);
-        session.amr = ['federated', 'saml'];
-        session.save((saveErr) => {
-          if (saveErr) return reject(saveErr);
-          const signed = 's:' + signature.sign(session.id, this.sessionSecret);
-          res.cookie(SESSION_COOKIE, signed, {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000,
-            path: '/',
-          });
-          resolve();
-        });
-      });
-    });
+    await establishSession(req, res, { sessionSecret: this.sessionSecret, userId, amr: ['federated', 'saml'] });
   }
 
   /**

@@ -1,4 +1,3 @@
-import { SESSION_COOKIE } from '../../common/session-cookie';
 import {
   Controller,
   Get,
@@ -11,12 +10,11 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
-import * as signature from 'cookie-signature';
 import { FederationService } from './federation.service';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
-import { stampSession } from '../session/session-cutoff';
+import { establishSession } from '../session/establish-session';
 import { sameState, STATE_COOKIE } from './federation-state-cookie';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
@@ -136,30 +134,9 @@ export class FederationController {
     res: Response,
     userId: string,
   ): Promise<void> {
-    const session = req.session;
-    if (!session) return;
-    await new Promise<void>((resolve, reject) => {
-      session.regenerate((err) => {
-        if (err) return reject(err);
-        session.userId = userId;
-        stampSession(session);
-        // RFC 8176 has no dedicated "federated" value; reflect that the
-        // assertion came from an external IdP.
-        session.amr = ['federated'];
-        session.save((saveErr) => {
-          if (saveErr) return reject(saveErr);
-          const signed = 's:' + signature.sign(session.id, this.sessionSecret);
-          res.cookie(SESSION_COOKIE, signed, {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'lax',
-            maxAge: 7 * 24 * 60 * 60 * 1000,
-            path: '/',
-          });
-          resolve();
-        });
-      });
-    });
+    // RFC 8176 has no dedicated "federated" value; the assertion came from
+    // an external IdP.
+    await establishSession(req, res, { sessionSecret: this.sessionSecret, userId, amr: ['federated'] });
   }
 
 

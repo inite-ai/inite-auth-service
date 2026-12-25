@@ -144,6 +144,16 @@ export const esAccount: Partial<Dict> = {
   'account.passkeys.removed': 'Llave de acceso eliminada',
   'account.passkeys.lastOne':
     'Es tu único método para entrar sin contraseña. Si la eliminas, solo podrás entrar con tu contraseña.',
+  'account.passkeys.unnamed': 'Llave de acceso',
+  'account.passkeys.synced': 'sincronizada entre tus dispositivos',
+  'account.passkeys.oneDevice': 'en un dispositivo',
+  'account.passkeys.addedOn': 'Añadida',
+  'account.passkeys.lastUsed': 'Último uso',
+  'account.passkeys.neverUsed': 'Aún sin usar',
+  'account.passkeys.exists':
+    'Este dispositivo ya tiene una llave de acceso para esta cuenta',
+  'account.passkeys.lastOne.noPassword':
+    'Es tu última llave de acceso. Si la eliminas, entrarás con un código o enlace enviado a tu correo.',
 
   // Wallets
   'account.wallets.title': 'Billeteras vinculadas',

@@ -1,19 +1,17 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Fingerprint, CheckCircle } from 'lucide-react'
-import {
-  startAuthentication,
-  startRegistration,
-  browserSupportsWebAuthnAutofill,
-} from '@simplewebauthn/browser'
+import { startRegistration } from '@simplewebauthn/browser'
 import toast from 'react-hot-toast'
 import { useRouter } from 'next/navigation'
 import { useChallenge } from '@/components/Challenge'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
+import { passkeyFailureMessage } from '@/lib/passkey-messages'
+import { usePasskeySignIn } from '@/components/passkey/use-passkey-sign-in'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 
 interface PasskeyAuthProps {
@@ -34,31 +32,6 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
   const challenge = useChallenge('signup', 'email_code')
   const signedInToken = useRef<string | null>(null)
   const router = useRouter()
-  // Guards the conditional-UI ceremony so React Strict Mode's double-invoke
-  // (and mode toggles) don't kick off two concurrent autofill requests.
-  const conditionalStarted = useRef(false)
-
-  // Verify a WebAuthn assertion and complete the login. The challenge is
-  // intentionally NOT sent — the server stored it in Redis when /options was
-  // called and reads it back from there to prevent replay (older builds
-  // trusted the client-supplied challenge, which defeated WebAuthn). Shared by
-  // the explicit "Authenticate" button and the conditional-UI autofill path.
-  const completeAuthentication = async (
-    response: Awaited<ReturnType<typeof startAuthentication>>,
-  ) => {
-    const { data } = await api.post('/auth/passkey/authentication/verify', {
-      response,
-    })
-
-    toast.success('Authenticated successfully!')
-    authStorage.save({
-      accessToken: data.access_token,
-      userId: data.user?.id,
-    })
-
-    proceed()
-  }
-
   // window.location.href for OAuth to force a full reload + session check.
   const proceed = () => {
     if (isOAuthFlow(oauthParams)) {
@@ -68,67 +41,19 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     }
   }
 
-  // Conditional UI / passkey autofill. When the browser supports it, we open a
-  // discoverable-credential ceremony with mediation:'conditional' (via
-  // useBrowserAutofill) that stays dormant until the user selects a passkey
-  // from the browser's autofill dropdown on the username field. It's
-  // best-effort: any rejection (unsupported, dismissed, or aborted because the
-  // user started an explicit flow) is swallowed. simplewebauthn's internal
-  // abort service cancels this ceremony when startAuthentication/Registration
-  // is called again, so the explicit buttons take over cleanly.
-  useEffect(() => {
-    if (mode !== 'login' || conditionalStarted.current) return
-    let cancelled = false
-    void (async () => {
-      try {
-        if (!(await browserSupportsWebAuthnAutofill())) return
-        conditionalStarted.current = true
-        const { data: options } = await api.post(
-          '/auth/passkey/authentication/options',
-          {},
-        )
-        const response = await startAuthentication({
-          optionsJSON: options,
-          useBrowserAutofill: true,
-        })
-        if (!cancelled) await completeAuthentication(response)
-      } catch (error) {
-        if (!cancelled) console.debug('Conditional passkey UI ended:', error)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode])
-
-  const handlePasskeyLogin = async () => {
-    setLoading(true)
-    try {
-      // Discoverable-credential challenge: the authenticator offers the
-      // passkeys it holds for this site. The server no longer scopes by email.
-      const { data: options } = await api.post('/auth/passkey/authentication/options', {})
-
-      // Start WebAuthn authentication (v13 signature: { optionsJSON }).
-      const response = await startAuthentication({ optionsJSON: options })
-      await completeAuthentication(response)
-    } catch (error: any) {
-      console.error('Passkey auth error:', error)
-      const message = error.response?.data?.message || 'Authentication failed'
-
-      // Not switching to registration here: for someone who already has an
-      // account that only led to "already exists" and back again.
-      if (message.includes('not found')) {
-        toast.error(
-          'This passkey is not registered here. Sign in with an email code, then add a passkey.',
-        )
-      } else {
-        toast.error(message)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
+  // Sign-in: the passkeys the browser suggests on the address field, and the
+  // button (components/passkey/use-passkey-sign-in.ts). After it, the same
+  // continuation as every other method: the consent page of the OAuth request
+  // in flight, or the account page.
+  const passkey = usePasskeySignIn({
+    active: mode === 'login',
+    onSignedIn: (data) => {
+      toast.success('Authenticated successfully!')
+      authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
+      proceed()
+    },
+    onError: (message) => toast.error(message),
+  })
 
   const requestCode = async () => {
     if (!email) {
@@ -183,8 +108,8 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     try {
       await createPasskey(signedInToken.current!)
     } catch (error: any) {
-      console.error('Passkey registration error:', error)
-      toast.error(error.response?.data?.message || 'The passkey was not created')
+      const message = passkeyFailureMessage(error, 'create')
+      if (message) toast.error(message)
       setStep('failed')
     } finally {
       setLoading(false)
@@ -197,7 +122,8 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     try {
       await createPasskey(signedInToken.current)
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'The passkey was not created')
+      const message = passkeyFailureMessage(error, 'create')
+      if (message) toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -228,8 +154,7 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
               type="email"
               name="username"
               // "username webauthn" lets supporting browsers surface saved
-              // passkeys in the autofill dropdown for this field, driving the
-              // conditional-UI ceremony started on mount. Nothing typed here
+              // passkeys in the suggestions for this field. Nothing typed here
               // is sent: the browser offers the passkeys it has for this site.
               autoComplete="username webauthn"
               label="Email"
@@ -237,9 +162,12 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
               onChange={(e) => setEmail(e.target.value)}
               placeholder="your@email.com"
             />
-            <Button onClick={handlePasskeyLogin} loading={loading} icon={<Fingerprint className="w-5 h-5" />}>
-              {loading ? 'Authenticating...' : 'Sign in with a passkey'}
+            <Button onClick={passkey.signIn} loading={passkey.loading} icon={<Fingerprint className="w-5 h-5" />}>
+              {passkey.loading ? 'Authenticating...' : 'Sign in with a passkey'}
             </Button>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Your browser offers the passkeys saved for this site. No passkey on this device? Sign in with an email code, then add one in account settings.
+            </p>
           </>
         )}
 

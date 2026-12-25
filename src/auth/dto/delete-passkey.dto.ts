@@ -1,7 +1,7 @@
-import { IsString } from 'class-validator';
+import { IsUUID } from 'class-validator';
 
 /** Body for POST /v1/auth/passkey/delete. */
 export class DeletePasskeyDto {
-  @IsString()
+  @IsUUID()
   passkeyId!: string;
 }

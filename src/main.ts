@@ -26,6 +26,7 @@ import { RedisStore } from 'connect-redis';
 import { AppModule } from './app.module';
 import { OAuthOriginsService } from './oauth/oauth-origins.service';
 import { createLogger } from './common/logger.service';
+import { configureIdentifierHashKeyFromEnv } from './common/identifier-hash';
 import { AppLogger } from './common/app-logger';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { SettingsService } from './common/settings/settings.service';
@@ -41,6 +42,9 @@ export let sessionSecret: string;
 const logger = createLogger('Bootstrap');
 
 async function bootstrap() {
+  // Identifiers in log lines are hashed under a key derived from a secret of
+  // this deployment (common/identifier-hash.ts), from the first line on.
+  configureIdentifierHashKeyFromEnv(process.env);
   // In production every `new Logger(X.name)` line and Nest's own start-up
   // lines are written by the same writer as `createLogger` (one JSON object
   // per line, log-writer.ts). Elsewhere Nest's console output stays as it is.

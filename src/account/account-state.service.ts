@@ -260,7 +260,14 @@ export class AccountStateService {
           event: 'account.disabled',
           subjectUserId: userId,
           actor: by.cause ? { kind: 'system' } : { kind: 'operator', userId: by.actor ?? null },
-          details: { sub: user.did, reason: by.reason ?? null, cause: by.cause ?? null, ...ended },
+          details: {
+            sub: user.did,
+            from: user.disabledAt ? 'disabled' : 'active',
+            to: 'disabled',
+            reason: by.reason ?? null,
+            cause: by.cause ?? null,
+            ...ended,
+          },
         },
         ...(by.also ?? []),
       ],
@@ -300,7 +307,7 @@ export class AccountStateService {
         event: 'account.enabled',
         subjectUserId: userId,
         actor: { kind: 'operator', userId: by.actor ?? null },
-        details: { sub: user.did, reason: by.reason ?? null, ...was },
+        details: { sub: user.did, from: 'disabled', to: 'active', reason: by.reason ?? null, ...was },
       }),
     );
     await this.signal(CAEP_EVENTS.accountEnabled, user.did, 'admin_enable');

@@ -1,3 +1,4 @@
+import { emitSecurityEvent } from '../security-events/emit';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
@@ -87,6 +88,12 @@ export class LoginSecurityService {
 
     if (lockoutUntil) {
       this.metrics.accountLockouts.inc();
+      emitSecurityEvent({
+        event: 'account.locked',
+        subjectUserId: userId,
+        reason: 'account_locked',
+        details: { failedCount: next, lockoutUntil: lockoutUntil.toISOString() },
+      });
       this.logger.auth('Account locked after failed login', {
         userId,
         failedCount: next,

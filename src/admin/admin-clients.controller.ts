@@ -1,3 +1,4 @@
+import { clientChange } from './client-change';
 import { MachineScope } from './machine-operator';
 import { OperatorClientGate } from './operator-client-gate.service';
 import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards } from '@nestjs/common';
@@ -117,6 +118,7 @@ export class AdminClientsController {
     @Req() req: Request,
   ) {
     await this.operatorClients.beforeWrite(clientId, body, req.user as AuthenticatedUser);
+    const before = await this.adminService.getOAuthClientById(clientId);
     const result = await this.adminService.updateOAuthClient(clientId, body);
     const ctx = adminContext(req);
     await this.audit.record({
@@ -128,7 +130,7 @@ export class AdminClientsController {
       ip: ctx.ip,
       userAgent: ctx.userAgent,
       success: result !== null,
-      metadata: { changedFields: Object.keys(body) },
+      metadata: { changedFields: Object.keys(body), ...clientChange(before, body) },
     });
     return result;
   }

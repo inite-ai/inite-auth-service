@@ -108,6 +108,14 @@ const suffix = (name: string, prefix: string): string => name.slice(prefix.lengt
 function tokenEvent(entry: AuditEntry): SecurityEvent | null {
   const name = entry.event;
   const base = common(entry);
+  if (name === 'token.failed.refresh_reuse') {
+    return {
+      ...base,
+      event: 'token.refresh.reuse_detected',
+      reason: 'refresh_reuse',
+      details: { ...base.details, familyRevoked: true },
+    };
+  }
   if (name.startsWith('token.issued.'))
     return { ...base, event: 'token.issued', grant: suffix(name, 'token.issued.') };
   if (name === 'token.refreshed' || name.startsWith('token.refreshed.')) {
@@ -164,20 +172,103 @@ function passkeyEvent(entry: AuditEntry): SecurityEvent | null {
   };
 }
 
+/** Audit names of an operator's action on a client that have a catalogue event of the same meaning. */
+const CLIENT_EVENTS = {
+  'client.updated': 'client.updated',
+  'client.deactivated': 'client.updated',
+  'client.secret_rotated': 'client.secret_rotated',
+  'client.deleted': 'client.deleted',
+  'client.suspended': 'client.suspended',
+  'client.resumed': 'client.resumed',
+} as const;
+
+/** Application-organisation audit names (app-orgs), whatever prefix they carry. */
+const MEMBERSHIP_EVENTS = {
+  member_upsert: 'membership.role_changed',
+  member_accept: 'membership.added',
+  member_remove: 'membership.removed',
+  owner_transfer: 'org.owner_transferred',
+  'membership.customer.created': 'membership.added',
+} as const;
+
+const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1);
+
+type Base = ReturnType<typeof common>;
+
+function clientEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
+  const event = CLIENT_EVENTS[entry.event as keyof typeof CLIENT_EVENTS];
+  if (!event || !entry.clientId) return null;
+  return {
+    ...base,
+    event,
+    clientId: entry.clientId,
+    failed: !entry.success,
+    actor: operator(entry),
+    targetType: 'client',
+    targetId: entry.clientId,
+  };
+}
+
+function issuedOrRevoked(entry: AuditEntry, base: Base): SecurityEvent | null {
+  const name = entry.event;
+  if (name !== 'api_key.created' && name !== 'api_key.revoked') return null;
+  return {
+    ...base,
+    event: name,
+    failed: !entry.success,
+    actor: operator(entry),
+    targetType: 'api_key',
+    targetId: text(entry.metadata?.keyId) ?? text(entry.metadata?.id) ?? base.subjectUserId,
+  };
+}
+
+function membershipEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
+  const event =
+    MEMBERSHIP_EVENTS[entry.event as keyof typeof MEMBERSHIP_EVENTS] ??
+    MEMBERSHIP_EVENTS[lastPart(entry.event) as keyof typeof MEMBERSHIP_EVENTS];
+  if (!event) return null;
+  return {
+    ...base,
+    event,
+    failed: !entry.success,
+    targetType: 'organization',
+    targetId: text(entry.metadata?.orgId) ?? text(entry.metadata?.slug),
+  };
+}
+
+function removedEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
+  if (entry.event !== 'account.unverified.removed') return null;
+  return { ...base, event: 'account.deleted', details: { ...base.details, cause: 'unverified_expired' } };
+}
+
+/** The catalogue's own event for an audited change to an account, a client, an API key or a membership. */
+function changeEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
+  return (
+    accountEvent(entry) ??
+    clientEvent(entry, base) ??
+    issuedOrRevoked(entry, base) ??
+    membershipEvent(entry, base) ??
+    removedEvent(entry, base)
+  );
+}
+
 /**
  * The security event an existing audit call stands for. Every audited action
  * reaches the emitter through here without its call site changing, and under
  * the catalogue's name: `token.issued.authorization_code` is `token.issued`
  * with `grant: authorization_code`, `token.failed.*` is `token.refused` with
- * the reason, an operator's action is `admin.action`. What has no entry of
- * its own yet is kept under its audit name as `audit.recorded`.
+ * the reason, a change to a client, an API key or a membership is the
+ * catalogue's event for it (`client.updated`, `api_key.revoked`,
+ * `membership.removed`). Any other operator action is `admin.action`, and
+ * what has no entry of its own yet is kept under its audit name as
+ * `audit.recorded`.
  */
 export function securityEventFromAudit(entry: AuditEntry): SecurityEvent | null {
   const name = entry.event;
   if (EMITTED_ELSEWHERE.has(name)) return null;
-  const mapped = tokenEvent(entry) ?? accountEvent(entry);
-  if (mapped) return mapped;
   const base = common(entry);
+  const mapped = tokenEvent(entry) ?? changeEvent(entry, base);
+  if (mapped) return mapped;
   if (name.startsWith('auth.flood.')) return floodEvent(entry, base);
   if (name === 'client.created' && entry.clientId) {
     return {

@@ -19,7 +19,13 @@ import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { AccountStateService } from '../account/account-state.service';
 import { changeWithSecurityEvents } from '../security-events/must-write';
-import { rolesOf, userAction, userUpdated } from './admin-user-events';
+import {
+  accountDeleted,
+  rolesChanged,
+  rolesOf,
+  sessionsRevoked,
+  userUpdated,
+} from './admin-user-events';
 
 const tierOf = (u: { metadata: unknown }) =>
   adminTier(u.metadata as Record<string, unknown> | null);
@@ -157,12 +163,7 @@ export class AdminService {
             } as Prisma.InputJsonValue,
           },
         }),
-      () =>
-        userAction(
-          'admin.user.roles_updated',
-          { userId, actor },
-          { sub: user.did, old: rolesOf(user.metadata), new: roles },
-        ),
+      () => rolesChanged({ userId, actor }, { sub: user.did, old: rolesOf(user.metadata), new: roles }),
     );
     return stripUserSecrets(updated);
   }
@@ -179,7 +180,7 @@ export class AdminService {
     await changeWithSecurityEvents(
       this.prisma,
       (tx) => tx.user.delete({ where: { id: userId } }),
-      () => userAction('admin.user.deleted', { userId, actor }, { sub: user?.did }),
+      () => accountDeleted({ userId, actor }, user?.did),
     );
     if (user?.did) {
       await this.ssf?.emit({
@@ -255,8 +256,7 @@ export class AdminService {
         return tokens;
       },
       (tokens) =>
-        userAction(
-          'admin.user.sessions_revoked',
+        sessionsRevoked(
           { userId, actor: opts.actor },
           {
             sub: user.did,

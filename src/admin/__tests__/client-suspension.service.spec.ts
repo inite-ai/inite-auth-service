@@ -41,6 +41,16 @@ function build(seed: Row[]) {
     refreshToken: {
       updateMany: jest.fn(async () => ({ count: 7 })),
       deleteMany: jest.fn(async () => ({ count: 0 })),
+      findMany: jest.fn(async () => [{ userId: 'u1' }, { userId: 'u2' }]),
+    },
+    agent: {
+      findMany: jest.fn(async () => [{ userId: 'u2' }, { userId: 'u3' }]),
+      updateMany: jest.fn(async () => ({ count: 2 })),
+    },
+    user: {
+      findMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.map((id) => ({ did: `did:key:${id}` })),
+      ),
     },
     authorizationCode: { deleteMany: jest.fn(async () => ({ count: 3 })) },
   });
@@ -256,5 +266,90 @@ describe('the suspend and resume routes', () => {
     expect(await problems({ clientId: 'partner-app', reason: 'x'.repeat(501) })).toEqual([
       'reason',
     ]);
+  });
+});
+
+/**
+ * The kill switch reaches what a refresh token is not: the client's agents,
+ * and the relying parties that hold a session for each person.
+ */
+describe('suspending a client ends its agents and tells the relying parties', () => {
+  const SESSION_REVOKED = 'https://schemas.openid.net/secevent/caep/event-type/session-revoked';
+
+  function withSignals(seed: Row[]) {
+    const built = build(seed);
+    const ssf = { emit: jest.fn(async (_signal: Record<string, unknown>) => undefined) };
+    const service = new ClientSuspensionService(
+      built.prisma as unknown as PrismaService,
+      built.audit as unknown as OAuthAuditService,
+      ssf as never,
+    );
+    return { ...built, service, ssf };
+  }
+
+  it('revokes every live agent of the client, and only of that client, in the same transaction', async () => {
+    const { service, prisma } = withSignals([client()]);
+    const result = await service.suspend('partner-app', OPERATOR);
+
+    expect(prisma.agent.updateMany).toHaveBeenCalledWith({
+      where: { clientId: 'partner-app', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ agentsRevoked: 2, subjectsAffected: 3 });
+  });
+
+  it('signals session-revoked once per person who had a session or an agent there', async () => {
+    const { service, ssf } = withSignals([client({ companyId: 'tenant-1' })]);
+    await service.suspend('partner-app', OPERATOR);
+
+    expect(ssf.emit.mock.calls.map(([signal]) => signal)).toEqual(
+      ['u1', 'u2', 'u3'].map((id) => ({
+        eventType: SESSION_REVOKED,
+        subject: `did:key:${id}`,
+        companyId: 'tenant-1',
+        claims: { reason: 'client_suspended', client_id: 'partner-app' },
+      })),
+    );
+  });
+
+  it('the signal carries neither the operator nor their words', async () => {
+    const { service, ssf } = withSignals([client()]);
+    await service.suspend('partner-app', OPERATOR);
+    expect(JSON.stringify(ssf.emit.mock.calls)).not.toMatch(/operator|reported by two tenants/);
+  });
+
+  it('the security event counts the agents and the people', async () => {
+    const { service, prisma } = withSignals([client()]);
+    await service.suspend('partner-app', OPERATOR);
+    expect(prisma.securityEvent.create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        clientId: 'partner-app',
+        details: expect.objectContaining({ agentsRevoked: 2, subjectsAffected: 3 }),
+      },
+    });
+  });
+
+  it('a signal that cannot be queued does not undo or fail the suspension', async () => {
+    const { service, ssf, rows } = withSignals([client()]);
+    ssf.emit.mockRejectedValue(new Error('stream store away'));
+    await expect(service.suspend('partner-app', OPERATOR)).resolves.toMatchObject({ agentsRevoked: 2 });
+    expect(rows.get('partner-app')).toMatchObject({ suspendedAt: expect.any(Date) });
+  });
+
+  it('a client nobody used signals nobody', async () => {
+    const { service, ssf, prisma } = withSignals([client()]);
+    prisma.refreshToken.findMany.mockResolvedValue([]);
+    prisma.agent.findMany.mockResolvedValue([]);
+    await service.suspend('partner-app', OPERATOR);
+    expect(ssf.emit).not.toHaveBeenCalled();
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('resuming gives no agent back and signals nothing', async () => {
+    const { service, ssf, prisma } = withSignals([client({ suspendedAt: new Date() })]);
+    await service.resume('partner-app', OPERATOR);
+    expect(prisma.agent.updateMany).not.toHaveBeenCalled();
+    expect(ssf.emit).not.toHaveBeenCalled();
   });
 });

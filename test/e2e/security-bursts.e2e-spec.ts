@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import Redis from 'ioredis';
 import { fakeSettings } from '../../src/common/settings/settings.test-fixture';
 import { RedisService } from '../../src/common/redis.service';
@@ -27,7 +28,7 @@ type Rows = Array<Record<string, unknown>>;
 const rowsOf = (reply: Reply): Rows => (reply.body as { rows: Rows }).rows;
 
 /** A person whose own row says what an admin guard reads, signed in again so the token is fresh. */
-async function personWith(metadata: Record<string, unknown>): Promise<string> {
+async function personWith(metadata: Prisma.InputJsonObject): Promise<string> {
   const person = await signedInPerson(new Visitor());
   await db().user.update({ where: { id: person.userId }, data: { metadata } });
   return login(new Visitor(), person);

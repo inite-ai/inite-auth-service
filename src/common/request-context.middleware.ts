@@ -1,7 +1,7 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { requestContext } from './request-context';
+import { requestContext, traceIdOf } from './request-context';
 
 /**
  * Stamp every request with a correlation ID stored in
@@ -29,6 +29,8 @@ export class RequestContextMiddleware implements NestMiddleware {
     const userAgent =
       (req.headers['user-agent'] as string | undefined) ?? '';
 
-    requestContext.run({ requestId, ip, userAgent }, () => next());
+    const traceId = traceIdOf(req.headers.traceparent);
+
+    requestContext.run({ requestId, ip, userAgent, ...(traceId ? { traceId } : {}) }, () => next());
   }
 }

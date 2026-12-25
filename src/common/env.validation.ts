@@ -8,6 +8,10 @@
  */
 
 import { SETTINGS_REGISTRY, validateSettingValue } from './settings/settings.registry';
+import { writeLog } from './log-writer';
+
+/** A boot-time warning, in the same line shape as every other log record. */
+const warn = (msg: string): void => writeLog({ level: 'warn', context: 'Env', msg });
 
 function present(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -56,7 +60,7 @@ function checkProduction(
     if (!present(config[key])) {
       // Non-fatal: warn but let the app boot. The dependent feature fails
       // safe at point-of-use if it's ever exercised without the key.
-      console.warn(`[env] ${key} is not set in production (${why})`);
+      warn(`${key} is not set in production (${why})`);
     }
   }
 }
@@ -82,7 +86,7 @@ function checkSettings(config: Record<string, unknown>, errors: string[]): void 
       continue;
     }
     const fallback = def.default ?? (def.type === 'flag' ? 'false' : undefined);
-    console.warn(`[env] ${def.key} ${problem}; using ${fallback ?? 'the code default'}`);
+    warn(`${def.key} ${problem}; using ${fallback ?? 'the code default'}`);
     if (fallback !== undefined) config[def.key] = fallback;
   }
 }
@@ -108,8 +112,8 @@ export function validateEnv(
     config.MTLS_ENABLED === 'true' &&
     !present(config.MTLS_TRUSTED_CA_CERT)
   ) {
-    console.warn(
-      '[env] MTLS_ENABLED is true but MTLS_TRUSTED_CA_CERT is not set — ' +
+    warn(
+      'MTLS_ENABLED is true but MTLS_TRUSTED_CA_CERT is not set — ' +
         'tls_client_auth (PKI) clients cannot be validated; ' +
         'self_signed_tls_client_auth still works',
     );

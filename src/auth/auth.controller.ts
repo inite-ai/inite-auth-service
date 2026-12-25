@@ -174,9 +174,7 @@ export class AuthController {
                 path: '/',
               });
 
-              this.logger.session('Cookie set', {
-                cookiePrefix: signedSessionId.substring(0, 20)
-              });
+              this.logger.session('Cookie set');
               resolve();
             }
           });

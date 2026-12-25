@@ -12,6 +12,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  */
 export interface RequestData {
   requestId: string;
+  /** The W3C trace id of an inbound `traceparent`, when the caller sent a well-formed one. */
+  traceId?: string;
   ip?: string;
   userAgent?: string;
 }
@@ -30,3 +32,10 @@ export const requestContext = {
     return storage.getStore()?.requestId;
   },
 };
+
+const TRACEPARENT = /^(?!ff)[0-9a-f]{2}-(?!0{32})([0-9a-f]{32})-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+/** The trace id of a W3C `traceparent` header value; undefined for anything malformed. */
+export function traceIdOf(traceparent: unknown): string | undefined {
+  return typeof traceparent === 'string' ? TRACEPARENT.exec(traceparent.trim())?.[1] : undefined;
+}

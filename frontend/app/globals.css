@@ -75,8 +75,7 @@ body {
   color: var(--text);
 }
 
-/* Single focus ring source — applied to all interactive elements via
-   the design-tokens `focusRing` helper. */
+/* Single focus ring source, for all interactive elements. */
 *:focus-visible {
   outline: 2px solid var(--accent-ring);
   outline-offset: 2px;

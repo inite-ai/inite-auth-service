@@ -18,6 +18,7 @@ import { SiweChallengeDto } from './dto/siwe-challenge.dto';
 import { SiweVerifyDto } from './dto/siwe-verify.dto';
 import { Access } from '../../access/access.decorator';
 import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
+import { challengeTokenOf } from '../../common/challenge/challenge-enforce';
 
 /**
  * Sign-In With Ethereum (EIP-4361) LOGIN endpoints — unauthenticated.
@@ -72,10 +73,12 @@ export class WalletAuthController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const { user, isNewUser } = await this.wallet.verifySiweLogin(
-      body.message,
-      body.signature,
-    );
+    // The challenge token, when the page sent one: used only if this
+    // sign-in creates an account (SignupPolicyService.admitWithoutEmail).
+    const { user, isNewUser } = await this.wallet.verifySiweLogin(body.message, body.signature, {
+      token: challengeTokenOf(req.headers),
+      route: 'POST /v1/auth/wallet/siwe/verify',
+    });
 
     await establishSession(req, res, {
       sessionSecret: this.sessionSecret,

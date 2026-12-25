@@ -36,4 +36,41 @@ export const esMail: Partial<Dict> = {
   'mail.notMe.failed.title': 'Este enlace ya no es válido',
   'mail.notMe.failed.body': 'Ya se usó o caducó. Puedes ignorar el correo: nada ocurre sin ti.',
   'mail.notMe.missing': 'Este enlace está incompleto. Ábrelo de nuevo desde el correo.',
+  // The step that adds an address to an account created without one (app/attach-email).
+  'attach.title':
+    'Añade tu dirección de correo',
+  'attach.body':
+    'Esta cuenta aún no tiene dirección de correo. Añade una y confírmala para continuar: con ella recuperas la cuenta si pierdes el acceso a tu billetera o a Telegram.',
+  'attach.email.label':
+    'Dirección de correo',
+  'attach.cta':
+    'Enviar enlace de confirmación',
+  'attach.cta.loading':
+    'Enviando…',
+  'attach.sent.title':
+    'Revisa tu correo',
+  'attach.sent.body':
+    'Si {email} se puede usar, ya va en camino un enlace para confirmarla. Abre el enlace en este navegador. Si la dirección ya tiene una cuenta, el correo lo dice: inicia sesión en esa cuenta.',
+  'attach.sent.waiting':
+    'Esta página continúa sola en cuanto se confirme la dirección.',
+  'attach.sent.again':
+    'Usar otra dirección o enviar de nuevo',
+  'attach.other.text':
+    '¿Ya tienes una cuenta con dirección de correo?',
+  'attach.other.link':
+    'Inicia sesión en ella',
+  'attach.error.refused':
+    'Esta dirección no se puede usar. Prueba con otra.',
+  'attach.error.later':
+    'Demasiadas solicitudes. Inténtalo más tarde.',
+  'attach.error.failed':
+    'No se pudo enviar el enlace. Inténtalo de nuevo.',
+  'attach.challenge.required':
+    'Completa la verificación de abajo y vuelve a iniciar sesión con Telegram.',
+  'mail.verify.done.attached':
+    'Tu dirección está confirmada y añadida a tu cuenta.',
+  'mail.verify.continue':
+    'Continuar',
+  'mail.verify.failed.attach':
+    'Abre el enlace en el navegador donde iniciaste sesión con tu billetera o Telegram, mientras la sesión siga abierta. También puede haber caducado: inicia sesión y pide uno nuevo.',
 }

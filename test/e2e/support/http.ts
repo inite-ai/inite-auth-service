@@ -33,6 +33,9 @@ const CHALLENGE_ACTIONS: Record<string, string> = {
   '/v1/auth/password/reset-request': 'password_reset',
   '/v1/auth/email/send-magic-link': 'magic_link',
   '/v1/auth/otp/request': 'email_code',
+  // Asked only when the sign-in creates an account (signup-policy.service.ts).
+  '/v1/auth/wallet/siwe/verify': 'wallet_signup',
+  '/v1/auth/identity/email/attach': 'email_attach',
 };
 
 /** A token the suite's verifier accepts for this action, once (support/challenge-stub.ts). */

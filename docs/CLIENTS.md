@@ -147,7 +147,13 @@ Two ways in, both ending in an ordinary INITE session and token:
 
 - **Mini App** (`POST /v1/auth/telegram/webapp`): the product's own page
   inside Telegram sends `initData`. Nothing to set in BotFather beyond the
-  Mini App itself.
+  Mini App itself. A Mini App has no screen of this server's, so an account
+  it creates has no e-mail address: with `SIGNUP_REQUIRE_EMAIL_FOR_TOKENS` on
+  (the default) such an account gets `access_denied` instead of a code until
+  the person signs in once on auth.inite.ai and adds an address there.
+  Accounts created before `SIGNUP_REQUIRE_EMAIL_SINCE`, and accounts that
+  have an address, are issued codes as before. With the Turnstile challenge
+  on, a Mini App cannot create an account at all (SECURITY.md).
 - **Login Widget on auth.inite.ai/login**: shown when the `/authorize` in
   flight is for a client with a bound bot (`GET /v1/auth/telegram/bots`). The
   page and the widget's callback are both on auth.inite.ai, so in BotFather:

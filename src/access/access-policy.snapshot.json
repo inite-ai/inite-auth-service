@@ -299,6 +299,11 @@
     "access": "person audience=auth",
     "guards": "person audience=auth"
   },
+  "GET /v1/auth/identity/email/attach": {
+    "handler": "EmailAttachController.status",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
   "GET /v1/auth/identity/export": {
     "handler": "IdentityController.exportData",
     "access": "person audience=auth",
@@ -596,6 +601,11 @@
   },
   "POST /v1/auth/identity/change-password": {
     "handler": "IdentityController.changePassword",
+    "access": "person audience=auth",
+    "guards": "person audience=auth"
+  },
+  "POST /v1/auth/identity/email/attach": {
+    "handler": "EmailAttachController.request",
     "access": "person audience=auth",
     "guards": "person audience=auth"
   },

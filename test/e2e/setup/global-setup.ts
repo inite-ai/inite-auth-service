@@ -65,6 +65,8 @@ async function forgetEarlierSignUps(): Promise<void> {
     const verified = await redis.keys('signup:verified:*');
     await redis.del(
       'signup:global',
+      // The hour's count of accounts created without an e-mail address.
+      'signup:no-email',
       'mail:unproven:h',
       'mail:unproven:d',
       ...counters,

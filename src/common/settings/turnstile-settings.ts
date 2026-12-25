@@ -45,7 +45,9 @@ export const TURNSTILE_SETTINGS: readonly SettingDef[] = [
     label: 'Turnstile: which doors',
     description:
       '`signup` = the doors that create an account or mail an address nobody has proven: ' +
-      'password sign-up, the sign-in link and the e-mail code. `all` = also password sign-in ' +
+      'password sign-up, the sign-in link, the e-mail code, adding an address to an account ' +
+      'that has none, and a wallet or Telegram sign-in that would create an account (a wallet ' +
+      'or Telegram user already linked is not asked). `all` = also password sign-in ' +
       'and the password-reset request. OAuth token endpoints are never challenged.',
     default: 'signup',
   },

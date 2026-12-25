@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { OAuthParams, buildPassthroughHref } from '@/lib/oauthHelpers'
 import { useLocale } from '@/lib/i18n'
+import { useChallenge } from '@/components/Challenge'
 import {
   TELEGRAM_WIDGET_SRC,
   TelegramStart,
@@ -27,7 +28,14 @@ export default function TelegramLogin({ oauthParams, onAvailable }: TelegramLogi
   const { locale } = useLocale()
   const box = useRef<HTMLDivElement>(null)
   const [start, setStart] = useState<TelegramStart | null>(null)
+  const [hasBot, setHasBot] = useState(false)
   const clientId = oauthParams.clientId
+  // A first Telegram sign-in creates an account, and Telegram's redirect
+  // cannot carry a token: the page's challenge is solved before the widget is
+  // asked for, and the server remembers it with the state.
+  const challenge = useChallenge('signup', 'telegram_signup')
+  const token = challenge.headers()
+  const ready = !challenge.pending
 
   useEffect(() => {
     let cancelled = false
@@ -46,10 +54,16 @@ export default function TelegramLogin({ oauthParams, onAvailable }: TelegramLogi
           if (!cancelled) onAvailable?.(false)
           return
         }
+        if (!cancelled) setHasBot(true)
+        if (!ready) {
+          if (!cancelled) onAvailable?.(true)
+          return
+        }
         const href = buildPassthroughHref('/v1/auth/telegram/start', oauthParams)
         const sep = href.includes('?') ? '&' : '?'
         const res = await fetch(`${href}${sep}bot=${encodeURIComponent(bot.name)}`, {
           credentials: 'include',
+          headers: token,
         })
         const data = res.ok ? ((await res.json()) as TelegramStart) : null
         if (cancelled) return
@@ -66,9 +80,10 @@ export default function TelegramLogin({ oauthParams, onAvailable }: TelegramLogi
     return () => {
       cancelled = true
     }
-    // The authorize params do not change while the page is open.
+    // The authorize params do not change while the page is open; the widget
+    // is asked for once the challenge, when there is one, is solved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId])
+  }, [clientId, ready])
 
   useEffect(() => {
     const el = box.current
@@ -85,6 +100,6 @@ export default function TelegramLogin({ oauthParams, onAvailable }: TelegramLogi
     }
   }, [start, locale])
 
-  if (!start) return null
+  if (!start) return hasBot ? <div data-testid="telegram-challenge">{challenge.widget}</div> : null
   return <div ref={box} className="flex justify-center min-h-[40px]" data-testid="telegram-login" />
 }

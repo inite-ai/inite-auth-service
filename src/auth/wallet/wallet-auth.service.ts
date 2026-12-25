@@ -15,7 +15,7 @@ import { LoggerService } from '../../common/logger.service';
 import { EvmSignatureService } from '../../common/evm-signature.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { assertAccountActive } from '../../account/account-state';
-import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { SignupPolicyService, type CreationChallenge } from '../../common/signup/signup-policy.service';
 import { logAccountCreated } from '../../common/signup/account-created';
 import { refusal } from '../../common/problem/refusal';
 import { noteAttempt } from '../../security-events/attempt';
@@ -111,10 +111,16 @@ export class WalletAuthService {
     return { message, nonce };
   }
 
-  /** Verify a signed challenge and resolve (or JIT-create) the wallet's user. */
+  /**
+   * Verify a signed challenge and resolve (or JIT-create) the wallet's user.
+   * `creation` is what the request brought for the challenge a new account
+   * needs; it is looked at only after the signature is proven and no account
+   * holds the wallet.
+   */
   async verifySiweLogin(
     message: string,
     signature: string,
+    creation?: CreationChallenge,
   ): Promise<{ user: User; isNewUser: boolean }> {
     const nonce = message.match(/Nonce: (\S+)/)?.[1];
     if (!nonce) throw refusal(new BadRequestException('Missing nonce'), 'validation_failed');
@@ -137,7 +143,7 @@ export class WalletAuthService {
       throw refusal(new UnauthorizedException('Invalid signature'), 'proof_failed');
     }
 
-    return this.resolveOrCreateWalletUser(boundAddr, message, signature);
+    return this.resolveOrCreateWalletUser(boundAddr, { message, signature }, creation);
   }
 
   /** Build the EIP-4361 sign-IN message (distinct from wallet linking). */
@@ -163,8 +169,8 @@ Issued At: ${issuedAt}`;
    */
   private async resolveOrCreateWalletUser(
     recovered: string,
-    message: string,
-    signature: string,
+    proof: { message: string; signature: string },
+    creation?: CreationChallenge,
   ): Promise<{ user: User; isNewUser: boolean }> {
     // Store + look up lowercased to match the existing wallet-linking path
     // (identity.linkWallet uses address.toLowerCase()). The Wallet.address
@@ -183,10 +189,11 @@ Issued At: ${issuedAt}`;
     }
 
     // Nobody holds this wallet: whether it gets an account is the operator's
-    // choice (WALLET_SIGNUP_ENABLED), refused before anything is written,
-    // and a new account counts against the sign-up limits like any other.
+    // choice (WALLET_SIGNUP_ENABLED), refused before anything is written.
+    // A new account answers the challenge when one is on, and counts against
+    // the sign-up limits and the ceiling for accounts without an address.
     if (!this.settings.flag(WALLET_SIGNUP_ENABLED)) throw walletSignupDisabled();
-    await this.signupPolicy?.countSignup('wallet');
+    await this.signupPolicy?.admitWithoutEmail('wallet', creation);
     const user = await this.identityService.createIdentity();
     logAccountCreated({ door: 'wallet', userId: user.id, contactProven: false });
     await this.prisma.wallet.create({
@@ -194,8 +201,8 @@ Issued At: ${issuedAt}`;
         userId: user.id,
         address,
         chain: 'eip155:1',
-        signature,
-        message,
+        signature: proof.signature,
+        message: proof.message,
       },
     });
     return { user, isNewUser: true };

@@ -237,6 +237,43 @@ of it is an env var.
   `TELEGRAM_SIGNUP_ENABLED`, `FEDERATION_SIGNUP_ENABLED`. Off, the unknown
   caller gets a 403 (`signup_disabled`) and nothing is written; an account
   that exists signs in as before.
+- **An account without an e-mail address is held until it adds one.** A
+  first sign-in by wallet or Telegram, or through a provider that vouches for
+  no address, creates an account nobody can be reached at. With
+  `SIGNUP_REQUIRE_EMAIL_FOR_TOKENS` on (the default) such an account is a
+  sign-in at this server only, like a password account with an unverified
+  address: no authorization code, consent, device approval or token pair,
+  and a refresh token it holds buys nothing, until it adds an address and
+  verifies it. The refusal is `access_denied` (403 at `/authorize` and the
+  consent and device screens, 400 at the token endpoint), recorded as a
+  `token.refused` security event with the reason `email_missing`.
+  - *Who is not held.* An account created before
+    `SIGNUP_REQUIRE_EMAIL_SINCE`: the server writes that moment the first time
+    it runs with the rule on, so turning the rule on takes nothing from an
+    account that exists; an operator moves the line by editing the setting.
+    And an account an organisation's own SAML connection signs in.
+  - *Adding the address.* The hosted pages send such an account to
+    `/attach-email` before the consent screen. The address typed answers to
+    the rules of a password sign-up: the disposable-mail list and blocked
+    domains, the mail-host lookup, the room for unconfirmed requests per
+    domain (`SIGNUP_PENDING_PER_DOMAIN_LIMIT`: an older request's link stops
+    working, the account stays), the budget for mail to unproven addresses,
+    and, when the link is followed, the per-domain and per-mail-host share of
+    new verified accounts. The answer is the same whether or not another
+    account has the address; nothing is merged, and a verified owner is told
+    by mail, as at sign-up. The link completes only in a browser signed in to
+    the account that asked, so the person at the mailbox and the holder of
+    the account are the same person.
+  - *A ceiling of their own.* `SIGNUP_NO_EMAIL_HOURLY_LIMIT` (default 5, `0` =
+    off) is how many such accounts everyone together may create in one hour,
+    on top of the two limits above; past it the sign-in is a 429
+    (`signup_rate_limited`) with an `auth.flood.signup_ceiling.no_email`
+    audit row.
+  - *Cleaning up.* The hourly run that removes unverified e-mail accounts
+    (`UNVERIFIED_ACCOUNT_PRUNE_ENABLED`, off by default, same TTL) also
+    counts, and when on removes, held accounts that never added an address
+    and have nothing on them but the wallet or sign-in they were created by.
+    It logs `account.unattached.prune`.
 - **One log line per account.** Every creation logs
   `account.created {"door","userId","clientId","contactProven"}`: which door
   (`password`, `email-code`, `magic-link`, `wallet`, `telegram`,
@@ -254,7 +291,7 @@ what applies from `GET /v1/auth/challenge`, not from a build variable.
 | `TURNSTILE_ENABLED` | off | the switch |
 | `TURNSTILE_SITE_KEY` | unset | public; the browser reads it |
 | `TURNSTILE_SECRET_KEY` | unset | a secret setting: stored like the others, never shown by the admin API or panel |
-| `TURNSTILE_MODE` | `signup` | `signup`: password sign-up, the sign-in link, the e-mail code. `all`: also password sign-in and the password-reset request |
+| `TURNSTILE_MODE` | `signup` | `signup`: password sign-up, the sign-in link, the e-mail code, adding an address to an account that has none, and a wallet or Telegram sign-in that creates an account. `all`: also password sign-in and the password-reset request |
 | `TURNSTILE_FAIL_OPEN` | off | off: a verifier that cannot be reached is a retryable 503. On: the request is let through and recorded |
 | `TURNSTILE_VERIFY_URL` | Cloudflare's `siteverify` | for a deployment that reaches Cloudflare through its own proxy |
 
@@ -265,6 +302,18 @@ what applies from `GET /v1/auth/challenge`, not from a build variable.
   before (a 10-minute mark in Redis, besides Cloudflare's own single use).
   A refusal is a 403 `challenge_failed`; nothing is created and nothing is
   mailed.
+- **Wallet and Telegram: asked only when an account is created.** A wallet
+  or Telegram user who already has an account is never asked. The server
+  cannot know which it is before the signature (or Telegram's signed answer)
+  is verified, so the hosted page shows the widget for these doors whenever
+  the challenge is on and always sends the token; the server looks at it only
+  after the proof is verified and nobody is linked. A caller that cannot
+  prove control of the wallet or Telegram account is answered the same
+  either way; whether an account exists shows only to the one who proved it
+  is theirs. The Telegram widget's redirect carries no header: the token is
+  verified when the page asks for the widget (`/v1/auth/telegram/start`) and
+  remembered with the one-use state; a first sign-in without it returns to
+  the page to solve it.
 - **What OAuth clients see.** Nothing: the OAuth endpoints (`/oauth/token`,
   `/oauth/authorize`, `/oauth/register`, the device flow), the proof of a
   mailed link or code, and everything a signed-in person does. A client's
@@ -274,7 +323,12 @@ what applies from `GET /v1/auth/challenge`, not from a build variable.
   cannot show the widget on the sign-in pages' own hostname: a script, or
   the SDK's `registerWithPassword` and `sendMagicLink` called from another
   site (and `loginWithPassword` in `all` mode). Those callers are meant to
-  use the hosted pages through OAuth.
+  use the hosted pages through OAuth. Likewise a first sign-in that would
+  create an account by `POST /v1/auth/wallet/siwe/verify` from another site
+  or a script, and by a Telegram Mini App (`POST /v1/auth/telegram/webapp`
+  with `create_user` not `false`): they cannot carry a token solved on the
+  sign-in pages. Sign-ins of wallets and Telegram users already linked are
+  not affected.
 - **Content-Security-Policy.** `https://challenges.cloudflare.com` is in
   `script-src` and `frame-src` statically (`frontend/next.config.js`): the
   header is fixed at build time and the switch is not. With the switch off

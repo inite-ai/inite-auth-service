@@ -40,6 +40,7 @@ import { refreshTokenLife, type LifetimeClient } from './refresh-lifetime';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import { refuseUnverifiedToken } from '../auth/verified-email';
+import { refuseTokenWithoutEmail } from '../auth/email-required';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 import { emitSecurityEvent } from '../security-events/emit';
 import { TokenMintService } from '../tokens/token-mint.service';
@@ -160,6 +161,8 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // The same valve for a password account with an unverified address: a code
     // or refresh token it got earlier buys nothing (verified-email.ts).
     refuseUnverifiedToken(this.settings, asked.user);
+    // And for an account created without an address, until it adds one (email-required.ts).
+    await refuseTokenWithoutEmail(this.prisma, this.settings, asked.user);
     // Operator power needs a recent passkey: an operator's grant without one
     // is issued as an ordinary user's, here, for every claim below.
     const grantContext = await operatorGrantContext(this.prisma, asked);

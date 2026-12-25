@@ -8,6 +8,31 @@ import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
 import { SignupQuotaService } from './signup-quota.service';
 import { refusal } from '../../common/problem/refusal';
+import { ChallengeService } from '../challenge/challenge.service';
+import { enforceChallenge } from '../challenge/challenge-enforce';
+
+/**
+ * What a sign-in that may create an account brought for the challenge. The
+ * door reads it from the request; it is looked at only when an account is
+ * about to be created.
+ */
+export interface CreationChallenge {
+  /** The token the hosted page sent with the sign-in, if any. */
+  token?: string;
+  /** A token already verified earlier in the same sign-in (the Telegram widget's start). */
+  passed?: boolean;
+  /** The route, for the security event of a refusal. */
+  route: string;
+}
+
+/** The Turnstile action of each door that asks only on creation. */
+const CREATION_ACTION: Partial<Record<SignupDoor, string>> = {
+  wallet: 'wallet_signup',
+  telegram: 'telegram_signup',
+};
+
+/** The action the hosted page renders the widget with for a door (and the server checks). */
+export const creationChallengeAction = (door: 'wallet' | 'telegram'): string => CREATION_ACTION[door]!;
 
 /**
  * The one answer a refused registration gets, whatever the reason behind it,
@@ -37,12 +62,15 @@ const DOOR_SWITCH: Partial<Record<SignupDoor, string>> = {
  */
 @Injectable()
 export class SignupPolicyService {
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly settings: SettingsService,
     private readonly subnets: SubnetRateLimiter,
     // Optional: unit fixtures build the policy without it, and then no
     // domain is looked up and no proof is counted.
     @Optional() private readonly quota?: SignupQuotaService,
+    // Optional for the same reason: without it no door asks for a challenge.
+    @Optional() private readonly challenge?: ChallengeService,
   ) {}
 
   /**
@@ -140,5 +168,67 @@ export class SignupPolicyService {
   async admit(door: SignupDoor): Promise<void> {
     this.assertDoorOpen(door);
     await this.countSignup(door);
+  }
+
+  /**
+   * For a door that creates an account with no e-mail address (wallet,
+   * Telegram): the switch, the challenge, then the limits, with the
+   * narrower ceiling for such accounts counted first
+   * (SIGNUP_NO_EMAIL_HOURLY_LIMIT). Called only once the sign-in is proven
+   * and nobody is linked, right before the account is created.
+   *
+   * The challenge is asked here and not by a guard on the route, so a wallet
+   * or Telegram user who already has an account is never asked. Whether one
+   * exists is therefore visible in the answer only to a caller who has
+   * already proven control of that wallet or Telegram account, which is the
+   * person it belongs to.
+   */
+  async admitWithoutEmail(door: SignupDoor, creation?: CreationChallenge): Promise<void> {
+    this.assertDoorOpen(door);
+    await this.requireCreationChallenge(door, creation);
+    await this.countWithoutEmail(door);
+  }
+
+  /** Both ceilings and the network limit, for an account created without an address by any door. */
+  async countWithoutEmail(door: SignupDoor): Promise<void> {
+    await this.subnets.consumeNoEmailSignup(door);
+    await this.countSignup(door);
+  }
+
+  /** Whether a sign-in of this scope that would create an account needs a solved challenge now. */
+  creationChallengeApplies(): boolean {
+    return this.challenge?.applies('signup') ?? false;
+  }
+
+  /**
+   * Verify a token handed over before it is known whether an account will
+   * be created (the Telegram widget's start). False when none was sent or it
+   * did not verify: the sign-in goes on, and is refused only if it turns out
+   * to create an account.
+   */
+  async passesCreationChallenge(door: 'wallet' | 'telegram', creation: CreationChallenge): Promise<boolean> {
+    if (!this.challenge || !this.creationChallengeApplies() || !creation.token) return false;
+    try {
+      await enforceChallenge(this.challenge, {
+        token: creation.token,
+        action: creationChallengeAction(door),
+        route: creation.route,
+        ip: requestContext.get()?.ip,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async requireCreationChallenge(door: SignupDoor, creation?: CreationChallenge): Promise<void> {
+    const action = CREATION_ACTION[door];
+    if (!action || !this.challenge || !this.creationChallengeApplies() || creation?.passed) return;
+    await enforceChallenge(this.challenge, {
+      token: creation?.token,
+      action,
+      route: creation?.route ?? `signup ${door}`,
+      ip: requestContext.get()?.ip,
+    });
   }
 }

@@ -30,3 +30,30 @@ export async function ageSession(visitor: Visitor, seconds: number): Promise<voi
     redis.disconnect();
   }
 }
+
+/** Run `read` against the Redis the application keeps its sessions in. */
+export async function withSessionStore<T>(read: (redis: Redis) => Promise<T>): Promise<T> {
+  const redis = new Redis({
+    host: E2E_REDIS_HOST,
+    port: Number(E2E_REDIS_PORT),
+    password: E2E_REDIS_PASSWORD || undefined,
+    lazyConnect: true,
+    maxRetriesPerRequest: 1,
+  });
+  try {
+    await redis.connect();
+    return await read(redis);
+  } finally {
+    redis.disconnect();
+  }
+}
+
+/** Every session key in the store, with the seconds it has left (-1: no expiry). */
+export function sessionKeys(): Promise<Map<string, number>> {
+  return withSessionStore(async (redis) => {
+    const keys = await redis.keys('sess:*');
+    const found = new Map<string, number>();
+    for (const key of keys) found.set(key, await redis.ttl(key));
+    return found;
+  });
+}

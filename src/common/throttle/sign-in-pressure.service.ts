@@ -8,7 +8,7 @@ import {
   SIGNIN_MANY_ADDRESSES_THRESHOLD,
   SIGNIN_MANY_ADDRESSES_WINDOW,
 } from '../settings/sign-in-pressure-settings';
-import { durationSeconds } from '../../oauth/token-expiry';
+import { durationSeconds } from '../duration';
 
 /** The sign-in methods that are counted, each on its own. */
 export const SIGN_IN_DOORS = [

@@ -1,0 +1,92 @@
+{
+  "about": "What src/common/__tests__/dependency-direction.spec.ts lets through. Cut on 2026-12-25; entries are only ever removed. eslint.config.mjs reads commonToFeature for the files its src/common zone leaves out.",
+  "commonToFeature": {
+    "common/all-exceptions.filter.ts -> security-events/http-refusal": {
+      "since": "2026-12-25",
+      "reason": "The exception filter reports a refused request as a security event. Goes when the filter takes a reporter it is given instead of importing one."
+    },
+    "common/challenge/challenge.guard.ts -> security-events/emit": {
+      "since": "2026-12-25",
+      "reason": "The challenge guard records a failed challenge. Goes when security events sit below common, or the guard moves to a feature folder."
+    },
+    "common/health.controller.ts -> access/access.decorator": {
+      "since": "2026-12-25",
+      "reason": "The discovery and health routes declare their access like every other route. Goes when the controller moves out of common."
+    },
+    "common/health.controller.ts -> oauth/authorization-details.config": {
+      "since": "2026-12-25",
+      "reason": "The discovery document lists what the OAuth module supports. Goes when discovery is served from the OAuth module."
+    },
+    "common/health.controller.ts -> oauth/client-metadata-policy": {
+      "since": "2026-12-25",
+      "reason": "The discovery document lists what the OAuth module supports. Goes when discovery is served from the OAuth module."
+    },
+    "common/health.controller.ts -> oauth/dpop.service": {
+      "since": "2026-12-25",
+      "reason": "The discovery document lists what the OAuth module supports. Goes when discovery is served from the OAuth module."
+    },
+    "common/health.controller.ts -> oauth/oauth-scopes.registry": {
+      "since": "2026-12-25",
+      "reason": "The discovery document lists what the OAuth module supports. Goes when discovery is served from the OAuth module."
+    },
+    "common/metrics-scrape.guard.ts -> auth/authenticated-user": {
+      "since": "2026-12-25",
+      "reason": "The metrics guard is built on the token guard. Goes when the guard moves next to the other guards."
+    },
+    "common/metrics-scrape.guard.ts -> auth/guards/jwt-auth.guard": {
+      "since": "2026-12-25",
+      "reason": "The metrics guard is built on the token guard. Goes when the guard moves next to the other guards."
+    },
+    "common/metrics-scrape.guard.ts -> oauth/oauth-scopes.registry": {
+      "since": "2026-12-25",
+      "reason": "The metrics guard is built on the token guard. Goes when the guard moves next to the other guards."
+    },
+    "common/settings/organisation-settings.ts -> oauth/scope-entitlement": {
+      "since": "2026-12-25",
+      "reason": "The default of SCOPES_WITHOUT_ORGANISATION is computed from the scope registries. Goes when the scope registries sit below the features, or a feature registers its own settings."
+    },
+    "common/signup/account-created.ts -> security-events/catalogue": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/account-created.ts -> security-events/emit": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/disposable-list.service.ts -> audit/oauth-audit.service": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy writes to the audit log. Goes when common/signup becomes a feature folder."
+    },
+    "common/signup/signup-policy.service.ts -> security-events/catalogue": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/signup-policy.service.ts -> security-events/emit": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/signup-quota.service.ts -> security-events/catalogue": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/signup-quota.service.ts -> security-events/emit": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy records security events. Goes when common/signup becomes a feature folder, or security events sit below common."
+    },
+    "common/signup/subnet-rate-limiter.service.ts -> audit/oauth-audit.service": {
+      "since": "2026-12-25",
+      "reason": "Sign-up policy writes to the audit log. Goes when common/signup becomes a feature folder."
+    }
+  },
+  "moduleCycles": {},
+  "forwardRefs": {
+    "AdminModule -> OAuthModule": {
+      "since": "2026-12-25",
+      "reason": "OAuthModule does not import AdminModule, so this closes no module cycle. Goes when the import is written plainly and the application still boots."
+    },
+    "OAuthModule -> AuthModule": {
+      "since": "2026-12-25",
+      "reason": "AuthModule does not import OAuthModule, so this closes no module cycle. Goes when the import is written plainly and the application still boots."
+    }
+  }
+}

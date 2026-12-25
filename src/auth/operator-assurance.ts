@@ -1,7 +1,7 @@
 import type { User } from '@prisma/client';
 import { resolveAdminScope } from '../admin/admin-scope';
 import type { SettingsService } from '../common/settings/settings.service';
-import { durationSeconds } from '../oauth/token-expiry';
+import { durationSeconds } from '../common/duration';
 
 /**
  * Operator power needs a recent passkey (issue #363).

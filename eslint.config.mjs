@@ -4,6 +4,7 @@ import eslintPluginPrettier from 'eslint-plugin-prettier/recommended';
 import sonarjs from 'eslint-plugin-sonarjs';
 import importPlugin from 'eslint-plugin-import-x';
 import globals from 'globals';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /**
  * ESLint config — Nest backend (mirrors inite-brain-service).
@@ -26,7 +27,8 @@ import globals from 'globals';
  *   - sonarjs/cognitive-complexity (30) — readability-weighted variant.
  *   - sonarjs/no-identical-functions / no-duplicated-branches — DRY.
  *   - import-x/no-restricted-paths — controllers must not import the DB
- *     layer (src/prisma) directly; business logic lives in services.
+ *     layer (src/prisma) directly; business logic lives in services. And
+ *     src/common must not import a feature folder: it sits below them.
  *
  * Test files are exempt from size/complexity gates (Arrange/Act/Assert
  * legitimately inflates length and duplication).
@@ -43,6 +45,43 @@ const sizeGates = {
   complexity: ['error', 12],
   'sonarjs/cognitive-complexity': ['error', 30],
 };
+
+// Controllers MUST NOT import the DB layer directly. A controller
+// is HTTP plumbing; queries belong in a service so the next caller
+// (cron / MCP / another controller) can reuse them.
+const controllerZone = {
+  target: './src/**/*.controller.ts',
+  from: './src/prisma',
+  message:
+    'Controllers MUST NOT import from src/prisma directly. Move the query into a service and inject the service instead.',
+};
+
+// src/common is below the features: it may import itself, src/prisma and
+// src/types, and nothing else under src. The feature folders are read from
+// the tree, so a new one is covered the day it is added.
+const BELOW_FEATURES = ['common', 'prisma', 'types'];
+const featureFolders = readdirSync(new URL('./src', import.meta.url), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && !BELOW_FEATURES.includes(entry.name))
+  .map((entry) => `./src/${entry.name}`);
+const commonZone = {
+  target: './src/common',
+  from: featureFolders,
+  message:
+    'src/common MUST NOT import a feature folder. Move the shared piece down into src/common, or pass it in.',
+};
+
+// The files under src/common that still import a feature. The list is the
+// baseline of src/common/__tests__/dependency-direction.spec.ts, which names
+// each import with its reason and fails when an entry is added; a file leaves
+// this list when its last entry leaves that one.
+const commonBaseline = JSON.parse(
+  readFileSync(new URL('./src/common/dependency-direction.baseline.json', import.meta.url), 'utf8'),
+);
+const commonFilesStillImportingFeatures = [
+  ...new Set(
+    Object.keys(commonBaseline.commonToFeature).map((edge) => `src/${edge.split(' -> ')[0]}`),
+  ),
+];
 
 export default tseslint.config(
   {
@@ -93,23 +132,7 @@ export default tseslint.config(
       'prettier/prettier': 'off', // formatting handled by `npm run format`
 
       // ── Clean architecture / DRY hard gates ──────────────────────
-      // Controllers MUST NOT import the DB layer directly. A controller
-      // is HTTP plumbing; queries belong in a service so the next caller
-      // (cron / MCP / another controller) can reuse them. Existing
-      // violations carry a per-line disable + TODO.
-      'import-x/no-restricted-paths': [
-        'error',
-        {
-          zones: [
-            {
-              target: './src/**/*.controller.ts',
-              from: './src/prisma',
-              message:
-                'Controllers MUST NOT import from src/prisma directly. Move the query into a service and inject the service instead.',
-            },
-          ],
-        },
-      ],
+      'import-x/no-restricted-paths': ['error', { zones: [controllerZone, commonZone] }],
       'sonarjs/no-identical-functions': 'error',
       'sonarjs/no-duplicated-branches': 'error',
 
@@ -121,6 +144,20 @@ export default tseslint.config(
       '@typescript-eslint/no-misused-promises': 'error',
 
       ...sizeGates,
+    },
+  },
+  {
+    // The direction rule is about what ships: a test or a fixture under
+    // src/common may build the feature it exercises. So may the files the
+    // baseline still excuses.
+    files: [
+      'src/common/**/__tests__/**',
+      'src/common/**/*.spec.ts',
+      'src/common/**/*.test-fixture.ts',
+      ...commonFilesStillImportingFeatures,
+    ],
+    rules: {
+      'import-x/no-restricted-paths': ['error', { zones: [controllerZone] }],
     },
   },
   {

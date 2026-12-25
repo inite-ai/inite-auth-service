@@ -13,8 +13,8 @@ import {
   personalWorkspaceSlug,
   requestsProvisioningVertical,
   parseClientList,
-  DEFAULT_PERSONAL_WORKSPACE_CLIENTS,
 } from '../personal-workspace';
+import { DEFAULT_PERSONAL_WORKSPACE_CLIENTS } from '../../common/settings/organisation-settings';
 
 const DID = 'did:inite:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK';
 

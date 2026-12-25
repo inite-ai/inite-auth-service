@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../common/settings/settings.service';
+import { DEFAULT_PERSONAL_WORKSPACE_CLIENTS } from '../common/settings/organisation-settings';
 import {
-  DEFAULT_PERSONAL_WORKSPACE_CLIENTS,
   parseClientList,
   personalWorkspaceCompanyId,
   personalWorkspaceSlug,

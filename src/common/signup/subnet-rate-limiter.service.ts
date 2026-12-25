@@ -2,7 +2,7 @@ import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { RedisService } from '../redis.service';
 import { SettingsService } from '../settings/settings.service';
 import { settingDef } from '../settings/settings.registry';
-import { durationSeconds } from '../../oauth/token-expiry';
+import { durationSeconds } from '../duration';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { subnetOf } from '../ip-subnet';
 

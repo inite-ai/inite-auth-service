@@ -1,5 +1,5 @@
 import type { SettingsService } from '../common/settings/settings.service';
-import { durationSeconds } from './token-expiry';
+import { durationSeconds } from '../common/duration';
 import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**

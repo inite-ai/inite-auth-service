@@ -1,7 +1,9 @@
 import { Injectable, ExecutionContext } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import type { Request } from 'express';
 import type { AuthenticatedUser } from '../authenticated-user';
 import { assertTokenAcceptedHere } from '../token-use';
+import { attachPrincipal } from '../../access/principal';
 
 /**
  * A bearer token that is a sign-in at this server: Auth's own first-party
@@ -15,8 +17,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
   override async canActivate(context: ExecutionContext): Promise<boolean> {
     if (!(await super.canActivate(context))) return false;
-    const user = context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>().user;
-    assertTokenAcceptedHere(context, user, { machines: this.acceptsMachines });
+    const request = context.switchToHttp().getRequest<Request>();
+    assertTokenAcceptedHere(context, request.user as AuthenticatedUser | undefined, {
+      machines: this.acceptsMachines,
+    });
+    // The caller as one typed value, beside `req.user` (access/principal.ts).
+    attachPrincipal(request);
     return true;
   }
 }

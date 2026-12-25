@@ -1,4 +1,4 @@
-import { requirePersonId } from './require-person';
+import { principalOfRequest, requirePerson } from '../access/current-principal.decorator';
 import {
   Controller,
   ForbiddenException,
@@ -66,8 +66,8 @@ export class PasskeyStepUpController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    // JwtOrSessionGuard guarantees req.user carries a userId.
-    const userId = requirePersonId(req.user);
+    // JwtOrSessionGuard admitted a person; the resolved principal says which.
+    const userId = requirePerson(principalOfRequest(req)).userId;
     // The challenge is read from Redis and consumed (see PasskeyController).
     const result = await this.passkeyService.verifyAuthenticationResponse(
       body.response as unknown as AuthenticationResponseJSON,

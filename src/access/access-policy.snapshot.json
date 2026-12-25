@@ -164,6 +164,11 @@
     "access": "machine scope=scim:read",
     "guards": "machine scope=scim:read"
   },
+  "GET /v1/admin/access/would-deny": {
+    "handler": "AccessPolicyAdminController.wouldDeny",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
   "GET /v1/admin/api-keys": {
     "handler": "ApiKeysAdminController.list",
     "access": "operator tenant",

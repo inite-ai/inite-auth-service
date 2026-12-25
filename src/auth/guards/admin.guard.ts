@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { attachPrincipal } from '../../access/principal';
 import type { AuthenticatedUser, UserPrincipal } from '../authenticated-user';
 import { resolveAdminScope } from '../../admin/admin-scope';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -81,6 +82,8 @@ export class AdminGuard extends JwtAuthGuard implements CanActivate {
 
     if (user.kind === 'user') this.assertOperatorPasskey(context, user);
 
+    // Again, now that a machine operator's client row has been read.
+    attachPrincipal(request);
     return true;
   }
 

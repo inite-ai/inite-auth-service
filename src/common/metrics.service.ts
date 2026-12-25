@@ -35,8 +35,16 @@ export class MetricsService implements OnModuleInit {
   readonly securityEventWriteFailures: Counter<string>;
   readonly signIns: Counter<string>;
   readonly challengeVerifications: Counter<string>;
+  readonly accessPolicyWouldDeny: Counter<string>;
 
   constructor() {
+    this.accessPolicyWouldDeny = new Counter({
+      name: 'auth_access_policy_would_deny_total',
+      help: 'Requests their guards admitted that the route\'s @Access declaration would refuse',
+      labelNames: ['mode', 'policy', 'principal', 'reason'] as const,
+      registers: [this.registry],
+    });
+
     this.tokensIssued = new Counter({
       name: 'oauth_tokens_issued_total',
       help: 'Successful token issuances by grant type',

@@ -7,6 +7,7 @@
  */
 
 import { durationSeconds } from '../duration';
+import { ACCESS_POLICY_SETTINGS } from './access-policy-settings';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
 import { PROBLEM_SETTINGS } from './problem-settings';
@@ -45,6 +46,8 @@ export interface SettingDef {
   secret?: boolean;
   /** `duration` only: the longest value an operator may set, in seconds. */
   maxSeconds?: number;
+  /** `text` only: the values an operator may set. */
+  options?: readonly string[];
 }
 
 export const SETTINGS_REGISTRY: readonly SettingDef[] = [
@@ -65,6 +68,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...PROBLEM_SETTINGS,
   ...SECURITY_EVENTS_SETTINGS,
   ...SENSITIVE_ACTION_SETTINGS,
+  ...ACCESS_POLICY_SETTINGS,
   ...EMAIL_CODE_SETTINGS,
   ...M2M_TOKEN_SETTINGS,
   ...RAR_SETTINGS,
@@ -102,6 +106,9 @@ export function validateSettingValue(def: SettingDef, value: string): string | n
         ? null
         : 'must be a non-empty comma-separated list';
     case 'text':
+      if (def.options && !def.options.includes(value)) {
+        return `must be one of: ${def.options.join(', ')}`;
+      }
       return value.length > 0 ? null : 'must not be empty';
     default:
       return 'unknown setting type';

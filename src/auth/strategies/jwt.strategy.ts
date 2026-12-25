@@ -153,6 +153,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       passkeyAt: passkeyAtFromClaims(payload),
       tokenUse,
       authResource: tokenUse === 'access' ? await this.isAuthResourceToken(payload) : undefined,
+      actor: actorOf(payload.act),
     };
   }
 
@@ -204,6 +205,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // A suspended client's tokens are no credential here (oauth/client-suspension.ts).
     return client?.active === true && client.firstParty === true && !client.suspendedAt;
   }
+}
+
+/** The acting party a person's token names (RFC 8693 `act`), for access/principal.ts. */
+function actorOf(act: unknown): { sub: string | null; clientId: string | null } | null {
+  if (!act || typeof act !== 'object') return null;
+  const { sub, client_id: clientId } = act as { sub?: unknown; client_id?: unknown };
+  return {
+    sub: typeof sub === 'string' ? sub : null,
+    clientId: typeof clientId === 'string' ? clientId : null,
+  };
 }
 
 function machinePrincipal(payload: JwtPayload) {

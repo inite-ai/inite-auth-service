@@ -184,6 +184,16 @@ Where to add things:
   (`UPDATE_ACCESS_SNAPSHOT=1 npm test -- access-policy` rewrites it, and the
   change is part of your PR). Nothing is added to
   `src/access/access-policy.baseline.json`.
+  Who is calling is read in one place: `src/access/principal.ts` resolves a
+  typed `Principal` (person / agent / machine / anonymous) from what the
+  guards admitted, and leaves it on `req.principal`. A handler takes it with
+  `@CurrentPrincipal()` or `@CurrentPerson()`
+  (`src/access/current-principal.decorator.ts`) instead of casting `req.user`.
+  Every admitted request is also compared with its route's declaration
+  (`src/access/access-policy.interceptor.ts`); the runtime setting
+  `ACCESS_POLICY_MODE` (`off` / `observe` / `enforce`, default `observe`)
+  says what happens when the declaration would refuse it, and
+  `GET /v1/admin/access/would-deny` shows what was counted.
 - **New setting / feature flag** — an entry in `SETTINGS_REGISTRY` (types
   `flag` / `duration` / `csv` / `text`), read through the global
   `SettingsService`: `settings.flag('X_ENABLED')`,

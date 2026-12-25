@@ -30,3 +30,10 @@ declare module 'express-session' {
 
 
 
+
+declare module 'express-serve-static-core' {
+  interface Request {
+    /** The caller as access/principal.ts resolved it, set by the guard that admitted the request. */
+    principal?: import('../access/principal').Principal;
+  }
+}

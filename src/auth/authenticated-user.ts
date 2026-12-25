@@ -29,6 +29,12 @@ export interface UserPrincipal {
   tokenUse: 'session' | 'access';
   /** Access token only: its audience includes this issuer and its client is first-party. */
   authResource?: boolean;
+  /**
+   * The party the token says is acting for this person (RFC 8693 `act`): an
+   * agent of a third-party client. Read by access/principal.ts only; the
+   * guards' decisions do not depend on it.
+   */
+  actor?: { sub: string | null; clientId: string | null } | null;
 }
 
 export interface MachinePrincipal {

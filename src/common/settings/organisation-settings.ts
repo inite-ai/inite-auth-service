@@ -1,6 +1,17 @@
-import { DEFAULT_PERSONAL_WORKSPACE_CLIENTS } from '../../oauth/personal-workspace';
 import { DEFAULT_SCOPES_WITHOUT_ORGANISATION } from '../../oauth/scope-entitlement';
 import type { SettingDef } from './settings.registry';
+
+/**
+ * The OAuth clients whose sign-in provisions a workspace by default: the
+ * family products that sell a plan to an organisation (billing subscriber
+ * `org:<org_id>`, owner decision 31.10.2026). Their sign-in asks for plain
+ * OIDC scopes, so the brain-scope test (oauth/personal-workspace.ts) never
+ * fires for them, and a brand-new customer would reach checkout with no org
+ * and be refused.
+ * Operators override the list with PERSONAL_WORKSPACE_CLIENTS.
+ */
+export const DEFAULT_PERSONAL_WORKSPACE_CLIENTS =
+  'inite-rent,inite-education,inite-ai,ideaudit-dashboard';
 
 /**
  * The Tokens settings about the organisation a person's token names: the
@@ -14,7 +25,7 @@ export const ORGANISATION_SETTINGS: readonly SettingDef[] = [
     group: 'Tokens',
     label: 'Public clients always ask for product scopes',
     description:
-      "An own (first-party) application skips the consent screen only when it is confidential. A public " +
+      'An own (first-party) application skips the consent screen only when it is confidential. A public ' +
       'client (no secret: a CLI, a native or browser app) cannot prove it is itself, so a request through ' +
       'it for anything beyond openid, profile, email and offline_access shows the consent screen, and the ' +
       'approval is remembered per person and client. Off = every first-party client skips the screen.',

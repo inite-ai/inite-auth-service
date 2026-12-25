@@ -162,6 +162,10 @@ Commit, CI green.**
 - `src/admin/`, `src/rbac/`, `src/organizations/` — admin API and RBAC.
   `src/scim/` — SCIM 2.0. `src/ssf/` — CAEP / Shared Signals.
   `src/audit/` — audit log + webhook. `src/email/` — SMTP + templates.
+- `src/common/` is below the features: it imports itself, `src/prisma` and
+  `src/types` only, and the Nest modules import each other without a cycle
+  (lint, and `src/common/__tests__/dependency-direction.spec.ts` with its
+  shrink-only baseline).
 - Operator-tunable flags (`*_ENABLED`, TTLs) are declared in
   `src/common/settings/settings.registry.ts` (env value, overridable from
   Admin → Settings). Boot-time env checks live in `src/common/env.validation.ts`.

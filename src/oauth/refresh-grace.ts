@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { SettingsService } from '../common/settings/settings.service';
 import { FieldCrypto } from '../common/field-crypto';
 import type { IssuedTokens } from './token-support';
-import { durationSeconds } from './token-expiry';
+import { durationSeconds } from '../common/duration';
 
 /**
  * Refresh reuse grace (RFC 9700 §4.14.2: a short grace for concurrent

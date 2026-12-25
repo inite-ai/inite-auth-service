@@ -32,17 +32,6 @@ export function isPersonalWorkspace(companyId: string): boolean {
   return companyId.startsWith(PERSONAL_WORKSPACE_PREFIX);
 }
 
-/**
- * The OAuth clients whose sign-in provisions a workspace by default: the
- * family products that sell a plan to an organisation (billing subscriber
- * `org:<org_id>`, owner decision 31.10.2026). Their sign-in asks for plain
- * OIDC scopes, so the brain-scope test below never fires for them, and a
- * brand-new customer would reach checkout with no org and be refused.
- * Operators override the list with PERSONAL_WORKSPACE_CLIENTS.
- */
-export const DEFAULT_PERSONAL_WORKSPACE_CLIENTS =
-  'inite-rent,inite-education,inite-ai,ideaudit-dashboard';
-
 /** Parse a comma-separated client list (blank entries dropped). */
 export function parseClientList(csv: string | undefined): string[] {
   return (csv ?? '')

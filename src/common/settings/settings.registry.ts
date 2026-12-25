@@ -6,7 +6,7 @@
  * are intentionally absent — they stay env-only).
  */
 
-import { durationSeconds } from '../../oauth/token-expiry';
+import { durationSeconds } from '../duration';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
 import { PROBLEM_SETTINGS } from './problem-settings';

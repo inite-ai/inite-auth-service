@@ -75,6 +75,14 @@ re-deploy, so edits are invisible in prod. Add a new numbered migration instead.
 If your change alters a column type or drops a field, note in the PR description
 whether existing rows need backfilling and how.
 
+A deploy applies the migration while the previous release is still serving and
+keeps that release running for about a minute after (the containers are
+swapped side by side, [docs/DEPLOY.md](docs/DEPLOY.md)). So a migration must
+leave the previous release working: add, don't drop or rename, in one step
+([docs/MIGRATIONS.md](docs/MIGRATIONS.md#a-migration-runs-under-the-previous-release)).
+The same holds for the code: a scheduled job may run in two instances at
+once, and nothing a request needs may live in one process's memory.
+
 ### 3. No new dependencies without justification
 
 A new top-level dep needs a one-sentence reason in the PR description and a

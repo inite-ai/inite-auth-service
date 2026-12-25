@@ -1,47 +1,68 @@
+# Production compose for auth.inite.ai. deploy.yml copies this file to the
+# host and replaces the two app containers with deploy/gapless-swap.sh: the
+# new container starts beside the old one and takes over once it is healthy
+# (docs/DEPLOY.md). That is why auth-service and auth-frontend have
+#   - no container_name and no host port: two of each exist during a swap.
+#     The live one is named inite-auth-service / inite-auth-frontend by the
+#     swap, so `docker exec inite-auth-service ...` and other containers that
+#     call http://inite-auth-service:3002 work as before;
+#   - router and service names that end in -${SWAP_ID} and a priority that
+#     grows with it (the swap sets SWAP_ID, the start time in seconds): the
+#     new container's routers outrank the old one's, so the old one gets no
+#     request by the time it is stopped. The leading digit of a priority is
+#     the order among this file's own routers on one host: 3 the API paths,
+#     2 the legacy redirect, 1 the pages. Keep it when adding a router, and
+#     give a new router and a new service the suffix.
+# A middleware whose settings change needs a new name too: for the length of
+# a swap the old and the new container both define it.
 services:
   auth-service:
-    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-service:latest
-    container_name: inite-auth-service
+    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-service:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # SIGTERM, then this long for requests in flight (main.ts enables Nest's
+    # shutdown hooks) before SIGKILL.
+    stop_grace_period: 30s
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-global"
       # Backend API на отдельном домене (для обратной совместимости)
-      - "traefik.http.routers.auth-api.rule=Host(`auth-api.inite.ai`)"
-      - "traefik.http.routers.auth-api.entrypoints=websecure"
-      - "traefik.http.routers.auth-api.tls=true"
-      - "traefik.http.routers.auth-api.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.auth-api.service=auth-api-service"
-      - "traefik.http.services.auth-api-service.loadbalancer.server.port=3002"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.rule=Host(`auth-api.inite.ai`)"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.entrypoints=websecure"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.tls=true"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.priority=1${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-${SWAP_ID:-0}.service=auth-api-service-${SWAP_ID:-0}"
+      - "traefik.http.services.auth-api-service-${SWAP_ID:-0}.loadbalancer.server.port=3002"
       # Backend API через path routing на основном домене (для SSO).
       # /v1            — все версионированные endpoints (auth/oauth/admin/...)
       # /.well-known   — OIDC discovery + JWKS + apple-app-site-association
       # /health /ready — orchestrator health probes
       # /metrics is not routed: it is scraped on the docker network only.
-      - "traefik.http.routers.auth-api-path.rule=Host(`auth.inite.ai`) && (PathPrefix(`/v1`) || PathPrefix(`/.well-known`) || PathPrefix(`/health`) || PathPrefix(`/ready`))"
-      - "traefik.http.routers.auth-api-path.entrypoints=websecure"
-      - "traefik.http.routers.auth-api-path.tls=true"
-      - "traefik.http.routers.auth-api-path.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.auth-api-path.priority=100"
-      - "traefik.http.routers.auth-api-path.service=auth-api-service"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.rule=Host(`auth.inite.ai`) && (PathPrefix(`/v1`) || PathPrefix(`/.well-known`) || PathPrefix(`/health`) || PathPrefix(`/ready`))"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.entrypoints=websecure"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.tls=true"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.priority=3${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-path-${SWAP_ID:-0}.service=auth-api-service-${SWAP_ID:-0}"
       # Legacy-path 308 redirect: /oauth/* /auth/* /identity/* /session/* → /v1/<same>.
       # After URI versioning these paths no longer exist on backend; serve a
       # permanent redirect so third-party clients on old SDKs get pointed at
       # the right URL instead of seeing a 404 from the Next.js frontend.
-      - "traefik.http.routers.auth-api-legacy-redirect.rule=Host(`auth.inite.ai`) && (PathPrefix(`/oauth`) || PathPrefix(`/auth`) || PathPrefix(`/identity`) || PathPrefix(`/session`))"
-      - "traefik.http.routers.auth-api-legacy-redirect.entrypoints=websecure"
-      - "traefik.http.routers.auth-api-legacy-redirect.tls=true"
-      - "traefik.http.routers.auth-api-legacy-redirect.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.auth-api-legacy-redirect.priority=90"
-      - "traefik.http.routers.auth-api-legacy-redirect.middlewares=legacy-v1-redirect"
-      - "traefik.http.routers.auth-api-legacy-redirect.service=auth-api-service"
-      - "traefik.http.middlewares.legacy-v1-redirect.redirectregex.regex=^https?://([^/]+)/(oauth|auth|identity|session)(/.*|$$)"
-      - "traefik.http.middlewares.legacy-v1-redirect.redirectregex.replacement=https://$${1}/v1/$${2}$${3}"
-      - "traefik.http.middlewares.legacy-v1-redirect.redirectregex.permanent=true"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.rule=Host(`auth.inite.ai`) && (PathPrefix(`/oauth`) || PathPrefix(`/auth`) || PathPrefix(`/identity`) || PathPrefix(`/session`))"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.entrypoints=websecure"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.tls=true"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.priority=2${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.middlewares=legacy-v1-redirect-${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-legacy-redirect-${SWAP_ID:-0}.service=auth-api-service-${SWAP_ID:-0}"
+      - "traefik.http.middlewares.legacy-v1-redirect-${SWAP_ID:-0}.redirectregex.regex=^https?://([^/]+)/(oauth|auth|identity|session)(/.*|$$)"
+      - "traefik.http.middlewares.legacy-v1-redirect-${SWAP_ID:-0}.redirectregex.replacement=https://$${1}/v1/$${2}$${3}"
+      - "traefik.http.middlewares.legacy-v1-redirect-${SWAP_ID:-0}.redirectregex.permanent=true"
       # HTTP to HTTPS redirect для API
-      - "traefik.http.routers.auth-api-http.rule=Host(`auth-api.inite.ai`)"
-      - "traefik.http.routers.auth-api-http.entrypoints=web"
-      - "traefik.http.routers.auth-api-http.middlewares=redirect-to-https"
+      - "traefik.http.routers.auth-api-http-${SWAP_ID:-0}.rule=Host(`auth-api.inite.ai`)"
+      - "traefik.http.routers.auth-api-http-${SWAP_ID:-0}.entrypoints=web"
+      - "traefik.http.routers.auth-api-http-${SWAP_ID:-0}.middlewares=redirect-to-https"
+      - "traefik.http.routers.auth-api-http-${SWAP_ID:-0}.priority=1${SWAP_ID:-0}"
       # The RFC 8705 mTLS host (mtls-auth-api.inite.ai) has its router in
       # deploy/docker-compose.mtls.yml, added only when the edge is set up
       # (repository variable MTLS_EDGE=true, see deploy/MTLS-SETUP.md).
@@ -112,12 +133,9 @@ services:
       - TELEGRAM_BOT_TOKEN_FLORIPA=${TELEGRAM_BOT_TOKEN_FLORIPA:-}
       - TELEGRAM_BOT_TOKEN_INITEAI=${TELEGRAM_BOT_TOKEN_INITEAI:-}
       - TELEGRAM_BOT_TOKEN_DIGITAL=${TELEGRAM_BOT_TOKEN_DIGITAL:-}
-    # Loopback only. Docker writes its own iptables rules, so a plain
-    # "PORT:PORT" is open to the internet whatever ufw says; Traefik and the
-    # frontend reach this container over the docker networks, not the host
-    # port. Host-local tools (an ssh tunnel, a backup on the host) still work.
-    ports:
-      - "127.0.0.1:3002:3002"
+    # No host port: two containers of this service run during a swap and only
+    # one could bind it. Traefik and the frontend reach the container over the
+    # docker networks; from the host use `docker exec inite-auth-service ...`.
     depends_on:
       - postgres
       - redis
@@ -130,23 +148,28 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
+      # While starting, ask every 2 s: Traefik admits the container when this
+      # first passes, and the swap waits for exactly that.
+      start_interval: 2s
 
   auth-frontend:
-    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-frontend:latest
-    container_name: inite-auth-frontend
+    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-frontend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    stop_grace_period: 30s
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-global"
-      - "traefik.http.routers.auth-frontend.rule=Host(`auth.inite.ai`)"
-      - "traefik.http.routers.auth-frontend.entrypoints=websecure"
-      - "traefik.http.routers.auth-frontend.tls=true"
-      - "traefik.http.routers.auth-frontend.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.auth-frontend.priority=10"
-      - "traefik.http.services.auth-frontend.loadbalancer.server.port=3003"
-      - "traefik.http.routers.auth-frontend-http.rule=Host(`auth.inite.ai`)"
-      - "traefik.http.routers.auth-frontend-http.entrypoints=web"
-      - "traefik.http.routers.auth-frontend-http.middlewares=redirect-to-https"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.rule=Host(`auth.inite.ai`)"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.entrypoints=websecure"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.tls=true"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.priority=1${SWAP_ID:-0}"
+      - "traefik.http.services.auth-frontend-${SWAP_ID:-0}.loadbalancer.server.port=3003"
+      - "traefik.http.routers.auth-frontend-http-${SWAP_ID:-0}.rule=Host(`auth.inite.ai`)"
+      - "traefik.http.routers.auth-frontend-http-${SWAP_ID:-0}.entrypoints=web"
+      - "traefik.http.routers.auth-frontend-http-${SWAP_ID:-0}.middlewares=redirect-to-https"
+      - "traefik.http.routers.auth-frontend-http-${SWAP_ID:-0}.priority=1${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-frontend-${SWAP_ID:-0}.service=auth-frontend-${SWAP_ID:-0}"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
       - "traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true"
     environment:
@@ -162,6 +185,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 40s
+      start_interval: 2s
 
   postgres:
     image: postgres:15-alpine

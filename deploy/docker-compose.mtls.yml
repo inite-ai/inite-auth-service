@@ -19,13 +19,13 @@
 services:
   auth-service:
     labels:
-      - "traefik.http.routers.auth-api-mtls.rule=Host(`mtls-auth-api.inite.ai`)"
-      - "traefik.http.routers.auth-api-mtls.entrypoints=websecure"
-      - "traefik.http.routers.auth-api-mtls.tls=true"
-      - "traefik.http.routers.auth-api-mtls.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.auth-api-mtls.tls.options=mtls-client-auth@file"
-      - "traefik.http.routers.auth-api-mtls.priority=100"
-      - "traefik.http.routers.auth-api-mtls.middlewares=pass-client-cert"
-      - "traefik.http.routers.auth-api-mtls.service=auth-api-service"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.rule=Host(`mtls-auth-api.inite.ai`)"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.entrypoints=websecure"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.tls=true"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.tls.options=mtls-client-auth@file"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.priority=3${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.middlewares=pass-client-cert-${SWAP_ID:-0}"
+      - "traefik.http.routers.auth-api-mtls-${SWAP_ID:-0}.service=auth-api-service-${SWAP_ID:-0}"
       # Forward the verified client certificate (full PEM) to the backend.
-      - "traefik.http.middlewares.pass-client-cert.passtlsclientcert.pem=true"
+      - "traefik.http.middlewares.pass-client-cert-${SWAP_ID:-0}.passtlsclientcert.pem=true"

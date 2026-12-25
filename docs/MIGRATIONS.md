@@ -14,7 +14,7 @@ node scripts/migrate.js        # or: npm run migrate
 You normally never type it. The container runs it before starting the app
 (`Dockerfile` CMD: `node scripts/migrate.js && exec node dist/main`), and the
 production deploy runs it once before bringing the app up
-(`.github/workflows/deploy.yml`). `./start.sh` and `docker compose up` need no
+(`.github/workflows/deploy.yml`, `docs/DEPLOY.md`). `./start.sh` and `docker compose up` need no
 migration step.
 
 Underneath it is `prisma migrate deploy`, run with the prisma CLI the lockfile
@@ -31,6 +31,28 @@ It is idempotent: on an up-to-date database it records nothing and
 `migrate deploy` reports `No pending migrations to apply`. Concurrent runs
 (several replicas booting together) are serialised by a Postgres advisory
 lock. `SKIP_DB_MIGRATE=1` skips it, for operators who migrate out of band.
+
+## A migration runs under the previous release
+
+The production deploy applies migrations first and then swaps the containers
+one beside the other (`docs/DEPLOY.md`). From the moment the migration is
+applied until the old container retires, about a minute, **the previous
+release serves requests on the new schema**. A migration has to leave it
+working:
+
+| Fine in one release | Needs more than one release |
+|---|---|
+| a new table, a new index | dropping or renaming a column or a table |
+| a new nullable column, or one with a default | a new `NOT NULL` column without a default |
+| widening a type | narrowing a type, changing what stored values mean |
+
+For the right-hand column: one release adds the new shape and writes both,
+the next stops reading the old one, a third drops it. If a migration cannot
+be made compatible, say so in the PR: it then deploys with the service
+stopped, by hand, not through the workflow.
+
+A failed migration stops the deploy before any container is touched; the
+running release keeps serving.
 
 ## The history
 

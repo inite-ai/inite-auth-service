@@ -3,8 +3,10 @@ import { Prisma } from '@prisma/client';
 /**
  * Writes to `users.metadata` from flows an account triggers itself.
  *
- * The blob also holds what makes an account an operator (`isSuperadmin`,
- * `isAdmin`, `companyId`, `roles`) and what marks a demo persona (`isDemo`).
+ * The blob also holds what makes an account an operator (`roles`, `isAdmin`,
+ * `companyId`) and what marks a demo persona (`isDemo`). `isSuperadmin` is
+ * no longer read (admin-scope.ts) and stays on the list: a release that is
+ * rolled back to would read it.
  * A flow that read the blob, changed its own key and wrote the whole object
  * back could restore a privilege an operator removed in between. So no
  * account-triggered flow writes the object: it sets ONE key it owns, in the

@@ -215,13 +215,22 @@ jobs:
         # fails nothing is started. The old container keeps running on the
         # migrated schema until the swap ends, so a migration must be one the
         # previous release can work with (docs/MIGRATIONS.md).
+        #
+        # After the migration the same one-off asks whether anybody can still
+        # reach the admin console (scripts/superadmin.ts check, read-only):
+        # superadmin comes only from the explicit role, so a build started
+        # while no verified, enabled account holds it would lock every
+        # operator out. If nobody does, nothing is started and the running
+        # release keeps serving (ADMIN-SETUP.md says how to grant the role).
+        # --quiet prints counts only: this log is public, account ids and
+        # addresses are not.
         SWAP="$GITHUB_WORKSPACE/deploy/gapless-swap.sh"
         export COMPOSE=docker-compose
 
         echo "🚀 Swapping auth-service..."
         "$SWAP" --service auth-service --name inite-auth-service \
           --image "${{ secrets.DOCKERHUB_USERNAME }}/inite-auth-service:${{ github.sha }}" \
-          --pre 'node scripts/migrate.js' \
+          --pre 'node scripts/migrate.js && node dist/cli/scripts/superadmin.js check --quiet' \
           --health-timeout 180 --stop-grace 30 \
           --traefik traefik-global \
           --probe-url "https://${{ env.API_DOMAIN }}/health" \

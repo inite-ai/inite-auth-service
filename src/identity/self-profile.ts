@@ -9,7 +9,7 @@ import { readPendingEmailChange, type PendingEmailChange } from './pending-email
  * feature parks there — so it is never returned as it is: only the keys
  * below leave it, each because the account UI reads it.
  */
-const METADATA_ALLOWED = ['didPublicKey', 'isAdmin', 'isSuperadmin', 'roles', 'companyId'] as const;
+const METADATA_ALLOWED = ['didPublicKey', 'isAdmin', 'roles', 'companyId'] as const;
 
 export interface SelfProfile {
   id: string;

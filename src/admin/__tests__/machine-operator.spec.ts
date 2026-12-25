@@ -299,7 +299,7 @@ describe('writing a client row from the admin API', () => {
 });
 
 describe('an operator’s power travels only through a marked client', () => {
-  const op = { metadata: { roles: ['user', 'admin', 'superadmin'], isSuperadmin: true } };
+  const op = { metadata: { roles: ['user', 'admin', 'superadmin'] } };
   const isOperator = (u: { metadata?: unknown }) =>
     Array.isArray((u.metadata as { roles?: string[] })?.roles) &&
     (u.metadata as { roles: string[] }).roles.includes('superadmin');

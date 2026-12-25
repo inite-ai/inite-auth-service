@@ -69,7 +69,7 @@ describe('/metrics is answered to a machine holding metrics:read', () => {
       kind: 'user',
       userId: 'u1',
       tokenUse: 'session',
-      metadata: { isSuperadmin: true },
+      metadata: { roles: ['superadmin'] },
       scope: new Set([METRICS_SCOPE, 'admin']),
     };
     await expect(scrape(operator).answer).rejects.toMatchObject({ status: 403 });
@@ -116,7 +116,7 @@ describe('who can be issued metrics:read', () => {
 
   it('never a person, and it is neither advertised nor open to self-registration', () => {
     expect(MACHINE_ONLY_SCOPES).toContain(METRICS_SCOPE);
-    const operator = { user: { metadata: { isSuperadmin: true } }, orgRole: 'owner' };
+    const operator = { user: { metadata: { roles: ['superadmin'] } }, orgRole: 'owner' };
     expect(userScope(`openid ${METRICS_SCOPE}`, operator).split(' ')).not.toContain(METRICS_SCOPE);
     expect(supportedScopes()).not.toContain(METRICS_SCOPE);
     expect(dcrSupportedScopes()).not.toContain(METRICS_SCOPE);

@@ -82,7 +82,7 @@ describe('a passkey added or removed is audited and mailed', () => {
 describe('Telegram import door', () => {
   it('does not attach a Telegram account to an admin or a disabled account, and is audited', async () => {
     const rows: Record<string, unknown> = {
-      'did:key:admin': { id: 'a', metadata: { isSuperadmin: true }, disabledAt: null },
+      'did:key:admin': { id: 'a', metadata: { roles: ['superadmin'] }, disabledAt: null },
       'did:key:off': { id: 'o', metadata: null, disabledAt: new Date() },
       'did:key:user': { id: 'u', metadata: null, disabledAt: null },
     };

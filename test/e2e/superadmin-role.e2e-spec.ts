@@ -13,10 +13,16 @@ import { Visitor } from './support/http';
 afterAll(closeDb);
 
 const ROOT = resolve(__dirname, '../..');
-const BACKFILL = readFileSync(
-  resolve(ROOT, 'prisma/migrations/0046_superadmin_role_backfill/migration.sql'),
-  'utf8',
-);
+const migration = (name: string): string =>
+  readFileSync(resolve(ROOT, 'prisma/migrations', name, 'migration.sql'), 'utf8');
+/** Both run the same statement: 0046 a release ahead, 0047 with the build that stops reading the flag. */
+const BACKFILLS = [migration('0046_superadmin_role_backfill'), migration('0047_superadmin_role_only')];
+const BACKFILL = BACKFILLS[1] as string;
+
+/** How a superadmin was read before this release: the role, or the flag (admin-scope.ts as it was). */
+function wasSuperadmin(metadata: Record<string, unknown>): boolean {
+  return metadata.isSuperadmin === true || hasSuperadminRole(metadata);
+}
 
 type Metadata = Record<string, unknown> | unknown[] | null;
 
@@ -47,12 +53,14 @@ async function personWith(metadata: Prisma.InputJsonObject) {
 }
 
 /**
- * Migration 0046 gives the superadmin role to every account that is a
- * superadmin by the `isSuperadmin` flag alone. It must change nobody's
- * access: the same accounts are superadmins before and after, by the
- * service's own reading of each row.
+ * This release reads a superadmin from the `superadmin` role alone. Before
+ * it, `isSuperadmin: true` made one as well. Migrations 0046 and 0047 give
+ * the role to every account that had only the flag, so the release must
+ * take the console from nobody: every account that was a superadmin by the
+ * old reading is one by the new reading once the migration has run, and
+ * nobody else becomes one.
  */
-describe('migration 0046: the superadmin role for accounts that have only the flag', () => {
+describe('migrations 0046 and 0047: the superadmin role for accounts that have only the flag', () => {
   // [what the row is, its metadata, the roles it must have afterwards (undefined: the row is untouched)]
   const ROWS: Array<[string, Metadata | undefined, unknown[] | undefined]> = [
     ['the flag alone', { isSuperadmin: true }, ['superadmin']],
@@ -83,12 +91,15 @@ describe('migration 0046: the superadmin role for accounts that have only the fl
     ['no metadata at all', undefined, undefined],
   ];
 
-  it('gives the role to those rows only, changes no scope, and matches nothing on a second run', async () => {
+  it.each([
+    ['0046', BACKFILLS[0] as string],
+    ['0047', BACKFILLS[1] as string],
+  ])('%s gives the role to those rows only, locks nobody out, and matches nothing on a second run', async (_name, sql) => {
     const before = new Map<string, Awaited<ReturnType<typeof account>>>();
     for (const [label, metadata] of ROWS) before.set(label, await account(metadata));
 
-    const touched = await db().$executeRawUnsafe(BACKFILL);
-    const again = await db().$executeRawUnsafe(BACKFILL);
+    const touched = await db().$executeRawUnsafe(sql);
+    const again = await db().$executeRawUnsafe(sql);
 
     const expectedToChange = ROWS.filter(([, , roles]) => roles !== undefined).length;
     expect(touched).toBeGreaterThanOrEqual(expectedToChange);
@@ -98,15 +109,11 @@ describe('migration 0046: the superadmin role for accounts that have only the fl
       const was = before.get(label);
       if (!was) throw new Error(`no row for ${label}`);
       const now = await db().user.findUniqueOrThrow({ where: { id: was.id } });
-      const scopeBefore = resolveAdminScope({ metadata: object(was.metadata) });
+      const superadminBefore = wasSuperadmin(object(was.metadata));
       const scopeAfter = resolveAdminScope({ metadata: object(now.metadata) });
 
-      // Nobody's access changes, in either direction.
-      expect([label, scopeAfter]).toEqual([label, scopeBefore]);
-      // Every superadmin now holds the role itself.
-      if (scopeBefore?.kind === 'superadmin') {
-        expect([label, hasSuperadminRole(object(now.metadata))]).toEqual([label, true]);
-      }
+      // Nobody loses the console, and nobody is handed it.
+      expect([label, scopeAfter?.kind === 'superadmin']).toEqual([label, superadminBefore]);
       if (roles === undefined) {
         expect([label, now.metadata]).toEqual([label, was.metadata]);
       } else {
@@ -115,20 +122,22 @@ describe('migration 0046: the superadmin role for accounts that have only the fl
     }
   });
 
+  it('the two migrations are the same statement', () => {
+    const statement = (sql: string) => sql.slice(sql.indexOf('UPDATE')).replace(/\s*--.*$/gm, '');
+    expect(statement(BACKFILLS[1] as string)).toBe(statement(BACKFILLS[0] as string));
+  });
+
   const STATS = '/v1/admin/stats';
   const statsFor = async (bearer: string) => (await new Visitor().get(STATS, { bearer })).status;
 
-  it('an operator who had only the flag keeps the console, and is listed with the role', async () => {
-    const operator = await personWith({ isSuperadmin: true, isAdmin: true, roles: ['user', 'admin'] });
-    expect(await statsFor(operator.accessToken)).toBe(200);
-    const flagged = await new Visitor().get(`/v1/admin/users/${operator.userId}`, {
-      bearer: operator.accessToken,
-    });
-    expect(flagged.body.adminTier).toBe('superadmin_by_flag');
+  const ME = '/v1/auth/identity/me';
 
+  it('an operator who had only the flag keeps the console across the release', async () => {
+    // The row as the previous release left it; what the deploy does next is the migration.
+    const operator = await personWith({ isSuperadmin: true, isAdmin: true, roles: ['user', 'admin'] });
     await db().$executeRawUnsafe(BACKFILL);
 
-    // The guard reads the row at every request: the same token, and a new sign-in.
+    // The guard reads the row at every request: the token from before, and a new sign-in.
     expect(await statsFor(operator.accessToken)).toBe(200);
     const fresh = await login(new Visitor(), operator);
     const row = await new Visitor().get(`/v1/admin/users/${operator.userId}`, { bearer: fresh });
@@ -137,15 +146,28 @@ describe('migration 0046: the superadmin role for accounts that have only the fl
     expect(row.body.metadata.roles).toEqual(['user', 'admin', 'superadmin']);
   });
 
-  // The one row that gains something, stated so that it is a decision and not a surprise.
-  // (platformRoleClaim already answers superadmin for it: platform-role-claim.spec.ts.)
-  it('the flag with no admin mark: a platform operator to the products already, now admitted to the console too', async () => {
-    const operator = await personWith({ isSuperadmin: true });
-    expect(await statsFor(operator.accessToken)).toBe(403);
+  it('the flag set after the migration opens nothing, and the console says why', async () => {
+    const marked = await personWith({ isSuperadmin: true, isAdmin: true, roles: ['user', 'admin'] });
+    const refused = await new Visitor().get(STATS, { bearer: marked.accessToken });
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).toContain('no company and no superadmin role');
 
-    await db().$executeRawUnsafe(BACKFILL);
+    const flagOnly = await personWith({ isSuperadmin: true });
+    const plain = await new Visitor().get(STATS, { bearer: flagOnly.accessToken });
+    expect(plain.status).toBe(403);
+    expect(JSON.stringify(plain.body)).not.toContain('no company');
 
-    expect(await statsFor(operator.accessToken)).toBe(200);
+    // What the account is shown about itself no longer carries the flag.
+    const me = await new Visitor().get(ME, { bearer: flagOnly.accessToken });
+    expect(me.status).toBe(200);
+    expect(me.body.metadata.isSuperadmin).toBeUndefined();
+
+    // A superadmin sees the first one marked in the users list.
+    const operator = await personWith({ roles: ['superadmin'] });
+    const row = await new Visitor().get(`/v1/admin/users/${marked.userId}`, {
+      bearer: operator.accessToken,
+    });
+    expect(row.body.adminTier).toBe('unscoped');
   });
 });
 
@@ -232,11 +254,11 @@ describe('scripts/superadmin.ts', () => {
     const target = await account({ roles: ['user'], theme: 'dark' });
     const email = target.email as string;
     const unverified = await account({ roles: ['user'] }, { emailVerified: false });
-    const flagOnly = await account({ isSuperadmin: true });
+    const flagOnly = await account({ isSuperadmin: true, isAdmin: true });
 
     const listed = cli('list');
     expect(listed.status).toBe(0);
-    expect(listed.text).toMatch(/superadmin by the isSuperadmin flag only, without the role: [1-9]/);
+    expect(listed.text).toMatch(/marked admin with neither the role nor a company \(no access\): [1-9]/);
     expect(listed.text).toContain(flagOnly.id);
     expect(listed.text).not.toContain(target.id);
 
@@ -273,5 +295,12 @@ describe('scripts/superadmin.ts', () => {
     const check = cli('check');
     expect(check.status).toBe(0);
     expect(check.text).toContain(target.id);
+
+    // What the deploy log gets: counts, no account.
+    const quiet = cli('check', '--quiet');
+    expect(quiet.status).toBe(0);
+    expect(quiet.text).toMatch(/superadmin role, verified and not disabled: [1-9]/);
+    expect(quiet.text).not.toContain(target.id);
+    expect(quiet.text).not.toContain('@');
   }, 120_000);
 });

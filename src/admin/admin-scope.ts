@@ -3,15 +3,18 @@
  *
  * Two admin tiers, distinguished by JWT metadata:
  *
- *   - **Superadmin**: `metadata.roles` includes `"superadmin"`, OR
- *     `metadata.isSuperadmin === true`. Sees all tenants. This is the one
- *     platform signal: nothing else in this file ever resolves to it.
+ *   - **Superadmin**: `metadata.roles` includes `"superadmin"`, and nothing
+ *     else makes one. Sees all tenants. The role is what the console shows
+ *     and edits, so being a superadmin is a decision somebody can see.
  *   - **Scoped admin**: regular admin (`metadata.isAdmin` or
  *     `metadata.roles: ["admin"]`) with `metadata.companyId` set. Only
  *     sees that company.
  *   - **Neither**: `admin` with no `companyId` is no scope at all. It used
  *     to be read as superadmin "for back-compat", which made the word for a
- *     company's admin the word for the platform's operator.
+ *     company's admin the word for the platform's operator. So was
+ *     `metadata.isSuperadmin: true`, a flag the console never showed and a
+ *     change of roles never removed; migration 0047 turned each one into
+ *     the role before this stopped reading it.
  *
  * Returning `{ companyId: undefined }` means "no filter" (superadmin).
  * Returning `{ companyId: string }` means scoped admin.
@@ -74,14 +77,8 @@ function resolveUserScope(
   user: AdminScopePrincipal | null | undefined,
 ): AdminScope | null {
   const metadata: Record<string, unknown> = user?.metadata ?? {};
-  const roles: string[] = Array.isArray(metadata.roles) ? metadata.roles : [];
-
-  const isSuperadmin =
-    metadata.isSuperadmin === true || roles.includes('superadmin');
-  if (isSuperadmin) return { kind: 'superadmin' };
-
-  const isAdmin = metadata.isAdmin === true || roles.includes('admin');
-  if (!isAdmin) return null;
+  if (hasSuperadminRole(metadata)) return { kind: 'superadmin' };
+  if (!isMarkedAdmin(metadata)) return null;
 
   if (typeof metadata.companyId === 'string' && metadata.companyId.length > 0) {
     return { kind: 'scoped', companyId: metadata.companyId };
@@ -91,31 +88,34 @@ function resolveUserScope(
   return null;
 }
 
+function isMarkedAdmin(metadata: Record<string, unknown>): boolean {
+  return (
+    metadata.isAdmin === true ||
+    (Array.isArray(metadata.roles) && metadata.roles.includes('admin'))
+  );
+}
+
 export const SUPERADMIN_ROLE = 'superadmin';
 
-/** Whether the account carries the role itself, whatever else implies it. */
+/** Whether the account carries the role itself. */
 export function hasSuperadminRole(metadata: Record<string, unknown> | null | undefined): boolean {
   return Array.isArray(metadata?.roles) && metadata.roles.includes(SUPERADMIN_ROLE);
 }
 
 /**
  * What an account's metadata makes it in the console, for operators to see:
- *   superadmin          the explicit role
- *   superadmin_by_flag  a superadmin by `isSuperadmin` alone, without the role
- *   company             admin of one company
- *   unscoped            marked an admin, but with no scope: no access
- *   null                not an admin
+ *   superadmin  the explicit role
+ *   company     admin of one company
+ *   unscoped    marked an admin, but with no scope: no access
+ *   null        not an admin
  */
-export type AdminTier = 'superadmin' | 'superadmin_by_flag' | 'company' | 'unscoped';
+export type AdminTier = 'superadmin' | 'company' | 'unscoped';
 
 export function adminTier(metadata: Record<string, unknown> | null | undefined): AdminTier | null {
   const scope = resolveUserScope({ metadata });
   if (scope?.kind === 'scoped') return 'company';
-  if (scope) return hasSuperadminRole(metadata) ? 'superadmin' : 'superadmin_by_flag';
-  const marked =
-    metadata?.isAdmin === true ||
-    (Array.isArray(metadata?.roles) && metadata.roles.includes('admin'));
-  return marked ? 'unscoped' : null;
+  if (scope) return 'superadmin';
+  return isMarkedAdmin(metadata ?? {}) ? 'unscoped' : null;
 }
 
 /**

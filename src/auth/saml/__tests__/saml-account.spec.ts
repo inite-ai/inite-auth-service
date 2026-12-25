@@ -51,7 +51,7 @@ describe('a tenant SAML connection reaches its own tenant only', () => {
     );
   });
 
-  it.each([{ isSuperadmin: true }, { isAdmin: true, companyId: 'other' }])('an account that administers (%j) is refused even as a member', async (metadata) => {
+  it.each([{ roles: ['superadmin'] }, { isAdmin: true, companyId: 'other' }])('an account that administers (%j) is refused even as a member', async (metadata) => {
     const operator = { id: 'op', metadata, ...active };
     const byEmail = build({ byEmail: operator, membership: { status: 'active' } });
     await expect(byEmail.service.resolve({ companyId: 'acme' }, profile)).rejects.toThrow(REFUSED);

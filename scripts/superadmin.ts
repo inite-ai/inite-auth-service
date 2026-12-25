@@ -4,6 +4,7 @@
  *
  *   node dist/cli/scripts/superadmin.js list      # read-only
  *   node dist/cli/scripts/superadmin.js check     # read-only; exit 1 while nobody can use the role
+ *   node dist/cli/scripts/superadmin.js check --quiet   # the same, counts only (for a deploy log)
  *   node dist/cli/scripts/superadmin.js grant --id <uuid> --email <address>           # dry run
  *   node dist/cli/scripts/superadmin.js grant --id <uuid> --email <address> --apply
  *
@@ -27,15 +28,16 @@ function show(r: SuperadminRow): string {
   return `  ${r.id}  ${r.email ?? '(no email)'}${notes ? ` (${notes})` : ''}`;
 }
 
+const quiet = args.includes('--quiet');
+
 function section(title: string, rows: SuperadminRow[]): void {
   console.log(`${title}: ${rows.length}`);
-  rows.forEach((r) => console.log(show(r)));
+  if (!quiet) rows.forEach((r) => console.log(show(r)));
 }
 
 function list(rows: SuperadminRow[]): boolean {
-  const { ok, holders, byFlagOnly, idle, unscoped } = preflight(rows);
+  const { ok, holders, idle, unscoped } = preflight(rows);
   section('superadmin role, verified and not disabled', holders);
-  section('superadmin by the isSuperadmin flag only, without the role', byFlagOnly);
   section('superadmin role on an unverified or disabled account', idle);
   section('marked admin with neither the role nor a company (no access)', unscoped);
   return ok;

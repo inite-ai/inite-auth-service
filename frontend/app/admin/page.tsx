@@ -119,7 +119,10 @@ export default function AdminPage() {
       if (problemOfError(error).code === 'passkey_step_up_required') {
         setNeedsPasskey(true)
       } else if (error.response?.status === 403) {
-        toast.error('Access denied: admin privileges required')
+        // The server says why when the account is an admin with no scope.
+        toast.error(problemOfError(error).detail ?? 'Access denied: admin privileges required', {
+          duration: 10000,
+        })
         router.push('/account')
       } else if (error.response?.status === 401) {
         authStorage.clear()

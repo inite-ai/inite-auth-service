@@ -364,7 +364,7 @@ describe('partner role door: the next token carries the roles (rule 6)', () => {
       // A platform operator: only theirs is an `admin` the issuer still stamps.
       {
         email: 'ana@example.com',
-        metadata: { roles: ['user', 'admin'], isAdmin: true, isSuperadmin: true },
+        metadata: { roles: ['user', 'admin', 'superadmin'], isAdmin: true },
       },
     ]);
     await svc.apply(INITE, grant);
@@ -386,6 +386,6 @@ describe('partner role door: the next token carries the roles (rule 6)', () => {
       scope: 'openid',
     } as never);
 
-    expect(signed[0]!.roles).toEqual(['user', 'admin', 'partner', 'partner:ana']);
+    expect(signed[0]!.roles).toEqual(['user', 'admin', 'superadmin', 'partner', 'partner:ana']);
   });
 });

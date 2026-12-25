@@ -53,10 +53,7 @@ export class OperatorPasskeyGate {
     const withPasskey = await this.prisma.user.count({
       where: {
         passkeys: { some: {} },
-        OR: [
-          { metadata: { path: ['isSuperadmin'], equals: true } },
-          { metadata: { path: ['roles'], array_contains: ['superadmin'] } },
-        ],
+        metadata: { path: ['roles'], array_contains: ['superadmin'] },
       },
     });
     if (withPasskey < 1) {

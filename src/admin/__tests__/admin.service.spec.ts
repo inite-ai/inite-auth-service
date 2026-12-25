@@ -361,7 +361,7 @@ describe('AdminService', () => {
       'superadmin',
       'company',
       null,
-      'superadmin_by_flag',
+      null,
       'unscoped',
     ]);
   });

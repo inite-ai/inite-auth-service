@@ -26,7 +26,7 @@ const BEARER = { headers: { authorization: 'Bearer t' } } as never;
  * account is; a machine is one by a positive mark, never by a missing field.
  */
 const ISSUER = 'https://auth.example';
-const operator = { id: 'u1', did: 'did:x:u1', email: 'op@x', metadata: { isSuperadmin: true } };
+const operator = { id: 'u1', did: 'did:x:u1', email: 'op@x', metadata: { roles: ['superadmin'] } };
 const config = {
   get: (k: string, d?: string) =>
     ({ JWT_SECRET: 'test-only-secret', JWT_ISSUER: ISSUER, NODE_ENV: 'test' } as Record<string, string>)[k] ?? d,

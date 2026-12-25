@@ -1,7 +1,7 @@
 // Relative "3m ago" formatting is shared across admin tables.
 export { formatRelative } from '../form-controls'
 
-export type AdminTier = 'superadmin' | 'superadmin_by_flag' | 'company' | 'unscoped'
+export type AdminTier = 'superadmin' | 'company' | 'unscoped'
 
 export interface UserRow {
   id: string

@@ -7,12 +7,18 @@ type Lookup = Parameters<typeof refuseDemoPersona>[0] &
   Parameters<typeof refuseUnverifiedEmail>[0];
 
 /**
- * The valves every code-issuing path passes, in one call: no authorization
- * code for a demo persona (demo-boundary.ts), for a disabled account
- * (account-state.ts), or for a password account whose address is unverified
- * (verified-email.ts).
+ * The account checks every approval passes, in one call: no authorization
+ * code, remembered consent or device approval for a demo persona
+ * (demo-boundary.ts), for a disabled account (account-state.ts), or for a
+ * password account whose address is unverified (verified-email.ts).
+ *
+ * One function for the three places a signed-in person can start a grant
+ * (OAuthService.createAuthorizationCode, ConsentService.record,
+ * DeviceFlowService.approve), so a rule added here holds on all of them. The
+ * token issuer asks the same three questions again when the grant is redeemed
+ * (OAuthTokenIssuerService.generateTokens).
  */
-export async function refuseCodeFor(
+export async function refuseGrantFor(
   prisma: Lookup,
   settings: Parameters<typeof refuseUnverifiedEmail>[1],
   userId: string,

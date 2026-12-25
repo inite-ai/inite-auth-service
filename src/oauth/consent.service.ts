@@ -2,10 +2,8 @@ import { assertId } from '../auth/require-person';
 import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { PrismaService } from '../prisma/prisma.service';
-import { refuseDemoPersona } from '../auth/demo-boundary';
-import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
-import { refuseDisabledAccount } from '../account/account-state';
 import { PersonalWorkspaceService } from './personal-workspace.service';
 import { asksForOrganisation, entitledScope } from './scope-entitlement';
 import { isSelfRegisteredClientId, STANDARD_SCOPES } from './oauth-scopes.registry';
@@ -138,11 +136,9 @@ export class ConsentService {
     // An absent id would drop out of the filter and widen it to everyone.
     assertId(userId, 'userId');
     assertId(clientId, 'clientId');
-    // A demo persona approves nothing (demo-boundary.ts).
-    await refuseDemoPersona(this.prisma, userId);
-    await refuseDisabledAccount(this.prisma, userId);
-    // Nor does a password account with an unverified address (verified-email.ts).
-    await refuseUnverifiedEmail(this.prisma, this.settings, userId);
+    // A demo persona, a disabled account and a password account with an
+    // unverified address approve nothing (grant-valves.ts).
+    await refuseGrantFor(this.prisma, this.settings, userId);
     // Only what a token for this person can carry is remembered as approved
     // (scope-entitlement.ts): the record never says more than was granted.
     const scopes = ConsentService.scopesOf(await this.grantable(userId, clientId, scope));

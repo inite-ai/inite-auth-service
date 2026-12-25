@@ -2,6 +2,8 @@
 // reads DATABASE_URL in the PrismaService constructor (earlier than Prisma 6's
 // lazy $connect), so the env must be populated up front. No-op in production
 // where the container provides the vars; dotenv never overrides existing ones.
+import { sessionSecret as resolveSessionSecret } from './common/session-secret';
+import { tokenIssuer as issuerOf } from './tokens/issuer';
 import { CORS_OPTIONS, isCorsOriginAllowed } from './common/cors-policy';
 import { adoptLegacySessionCookie, completeLegacyAdoption, EMBED_SESSION_COOKIE, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from './common/session-cookie';
 import 'dotenv/config';
@@ -26,6 +28,7 @@ import { RedisStore } from 'connect-redis';
 import { AppModule } from './app.module';
 import { OAuthOriginsService } from './oauth/oauth-origins.service';
 import { createLogger } from './common/logger.service';
+import { configureIdentifierHashKeyFromEnv } from './common/identifier-hash';
 import { AppLogger } from './common/app-logger';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { SettingsService } from './common/settings/settings.service';
@@ -41,6 +44,9 @@ export let sessionSecret: string;
 const logger = createLogger('Bootstrap');
 
 async function bootstrap() {
+  // Identifiers in log lines are hashed under a key derived from a secret of
+  // this deployment (common/identifier-hash.ts), from the first line on.
+  configureIdentifierHashKeyFromEnv(process.env);
   // In production every `new Logger(X.name)` line and Nest's own start-up
   // lines are written by the same writer as `createLogger` (one JSON object
   // per line, log-writer.ts). Elsewhere Nest's console output stays as it is.
@@ -244,8 +250,7 @@ async function bootstrap() {
   });
 
   // Session configuration
-  const configuredSecret = configService.get<string>('SESSION_SECRET') ||
-                           configService.get<string>('JWT_SECRET');
+  const configuredSecret = resolveSessionSecret(configService);
   if (!configuredSecret) {
     throw new Error('SESSION_SECRET or JWT_SECRET must be set in environment');
   }
@@ -325,7 +330,7 @@ async function bootstrap() {
   // Discovery advertises OIDC_ISSUER; tokens are signed with JWT_ISSUER as
   // `iss`. RFC 8414 §3.3 / OIDC Discovery §4.3 require them to be identical,
   // and every relying party pins one value (Triad token contract).
-  const tokenIssuer = configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
+  const tokenIssuer = issuerOf(configService);
   const discoveryIssuer = configService.get<string>('OIDC_ISSUER', 'http://localhost:3002');
   if (tokenIssuer !== discoveryIssuer) {
     logger.warn(

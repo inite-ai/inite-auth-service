@@ -1,30 +1,9 @@
-import { createHmac, hkdfSync, randomBytes } from 'node:crypto';
-import { canonicalAddress, recipientDomain } from '../common/mail-budget/mail-address';
+import { emailIdentifierHash, identifierHash } from '../common/identifier-hash';
+import { recipientDomain } from '../common/mail-budget/mail-address';
 
-const INFO = 'inite-auth:security-events:identifier-hash:v1';
-
-/**
- * The key identifiers are hashed under. Until the application configures it
- * (SecurityEventsService, at boot) it is random per process: a unit test or
- * a script still gets stable hashes within its run, and nothing is ever
- * hashed without a key.
- */
-let key: Buffer = randomBytes(32);
-
-/**
- * Derive the key from a secret this deployment already has (HKDF-SHA256,
- * with a label of its own, so the result is of no use where the secret
- * itself is used). Every replica derives the same key from the same secret;
- * replacing the secret starts a new series of hashes.
- */
-export function configureIdentifierHashKey(secret: string): void {
-  key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), INFO, 32));
-}
-
-/** A keyed hash (HMAC-SHA256, 128 bits as hex) of an identifier that is already in its normal form. */
-export function identifierHash(normalised: string): string {
-  return createHmac('sha256', key).update(normalised).digest('hex').slice(0, 32);
-}
+// The key and the hash are common/identifier-hash.ts: a log line hashes an
+// identifier under the same key, so it can be matched with an event.
+export { configureIdentifierHashKey, identifierHash } from '../common/identifier-hash';
 
 export interface IdentifierRef {
   /** The same for every spelling of one mailbox, and of no use without the key. */
@@ -44,7 +23,7 @@ export function emailRef(email: unknown): IdentifierRef | null {
   const at = address.lastIndexOf('@');
   if (at < 1 || at === address.length - 1 || address.length > 320) return null;
   const domain = recipientDomain(address).replace(/[^a-z0-9.-]/g, '').slice(0, 200);
-  return { identifierHash: identifierHash(`email:${canonicalAddress(address)}`), emailDomain: domain };
+  return { identifierHash: emailIdentifierHash(address), emailDomain: domain };
 }
 
 /** A wallet address or another identifier that is not an e-mail address. */

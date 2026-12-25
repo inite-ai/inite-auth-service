@@ -21,6 +21,17 @@ import { refusal, refusalMark } from '../refusal';
 import { REFUSAL_REASONS } from '../refusal-reasons';
 import { ProblemValidationPipe } from '../validation';
 
+// The `type` of a problem starts with FRONTEND_URL (problem.ts). These
+// expectations state the default, so a value set where the suite runs (the
+// dev container sets one) is put aside for this file.
+const ambientFrontendUrl = process.env.FRONTEND_URL;
+beforeAll(() => {
+  delete process.env.FRONTEND_URL;
+});
+afterAll(() => {
+  if (ambientFrontendUrl !== undefined) process.env.FRONTEND_URL = ambientFrontendUrl;
+});
+
 describe('problem documents (RFC 9457)', () => {
   it('keeps every member the body had and adds type, title, status, detail and code', () => {
     const { status, body } = problemDocument(new UnauthorizedException('Authentication required'));

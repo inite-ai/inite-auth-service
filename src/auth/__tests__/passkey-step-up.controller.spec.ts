@@ -6,6 +6,7 @@ import { PasskeyStepUpController } from '../passkey-step-up.controller';
 import { AuthService } from '../auth.service';
 import type { PasskeyService } from '../passkey.service';
 import { establishSession } from '../session/establish-session';
+import { authenticationBody } from './passkey-response.fixture';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
@@ -72,7 +73,7 @@ describe('passkey step-up', () => {
 
   it('refuses a passkey of another account and leaves the session alone', async () => {
     const controller = build({}, { id: 'somebody-else' });
-    await expect(controller.verify({ response: {} } as never, req, res)).rejects.toBeInstanceOf(
+    await expect(controller.verify(authenticationBody(), req, res)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
     expect(establishSession).not.toHaveBeenCalled();
@@ -80,7 +81,7 @@ describe('passkey step-up', () => {
 
   it('raises the session: fido added to amr, the ceremony time recorded, the id regenerated', async () => {
     const before = Date.now();
-    const body = await build({}, { id: 'user-1' }).verify({ response: {} } as never, req, res);
+    const body = await build({}, { id: 'user-1' }).verify(authenticationBody(), req, res);
     const bound = (establishSession as jest.Mock).mock.calls[0][2];
     expect(bound.userId).toBe('user-1');
     expect(bound.amr).toEqual(['pwd', 'fido', 'mfa']);
@@ -89,13 +90,13 @@ describe('passkey step-up', () => {
   });
 
   it('a bare touch (no user verification) adds fido without mfa', async () => {
-    await build({}, { id: 'user-1' }, false).verify({ response: {} } as never, req, res);
+    await build({}, { id: 'user-1' }, false).verify(authenticationBody(), req, res);
     expect((establishSession as jest.Mock).mock.calls[0][2].amr).toEqual(['pwd', 'fido']);
   });
 
   it('returns a first-party token that states the ceremony, short-lived for an operator under the rule', async () => {
     const on = await build({ OPERATOR_REQUIRES_PASSKEY: 'true' }, { id: 'user-1' }).verify(
-      { response: {} } as never,
+      authenticationBody(),
       req,
       res,
     );
@@ -106,7 +107,7 @@ describe('passkey step-up', () => {
     expect(claims.auth_time).toBe(on.auth_time);
     expect(claims.exp - claims.iat).toBe(600);
 
-    const off = await build({}, { id: 'user-1' }).verify({ response: {} } as never, req, res);
+    const off = await build({}, { id: 'user-1' }).verify(authenticationBody(), req, res);
     const plain = jwt.decode<{ exp: number; iat: number }>(off.access_token);
     expect(plain.exp - plain.iat).toBe(3600);
   });

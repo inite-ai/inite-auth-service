@@ -11,6 +11,8 @@ import { BackchannelLogoutService } from '../oauth/backchannel-logout.service';
 import { LoggerService } from '../common/logger.service';
 import { swallow } from '../common/fire-and-forget';
 import { stripUserSecrets } from '../common/sanitize';
+import { adminTier } from './admin-scope';
+import { assertNotLastSuperadmin } from './last-superadmin';
 import { AdminClientsService } from './admin-clients.service';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
@@ -18,6 +20,9 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { AccountStateService } from '../account/account-state.service';
 import { changeWithSecurityEvents } from '../security-events/must-write';
 import { rolesOf, userAction, userUpdated } from './admin-user-events';
+
+const tierOf = (u: { metadata: unknown }) =>
+  adminTier(u.metadata as Record<string, unknown> | null);
 
 @Injectable()
 export class AdminService {
@@ -47,7 +52,7 @@ export class AdminService {
     ]);
 
     return {
-      users: users.map(stripUserSecrets),
+      users: users.map((u) => ({ ...stripUserSecrets(u), adminTier: tierOf(u) })),
       pagination: {
         page,
         limit,
@@ -77,6 +82,7 @@ export class AdminService {
 
     return {
       ...stripUserSecrets(user),
+      adminTier: tierOf(user),
       passkeys,
       wallets,
       stats: {
@@ -113,12 +119,16 @@ export class AdminService {
     if (data.location !== undefined) updateData.location = data.location;
     if (data.profession !== undefined) updateData.profession = data.profession;
 
-    if (data.metadata !== undefined) {
-      updateData.metadata = {
-        ...(user.metadata as Record<string, unknown>),
-        ...data.metadata,
-      } as Prisma.InputJsonValue;
-    }
+    const metadata =
+      data.metadata === undefined
+        ? (user.metadata as Record<string, unknown> | null)
+        : { ...(user.metadata as Record<string, unknown>), ...data.metadata };
+    if (data.metadata !== undefined) updateData.metadata = metadata as Prisma.InputJsonValue;
+    await assertNotLastSuperadmin(this.prisma, user, {
+      metadata,
+      emailVerified: data.emailVerified ?? user.emailVerified,
+      disabledAt: user.disabledAt,
+    });
 
     const updated = await changeWithSecurityEvents(
       this.prisma,
@@ -133,6 +143,7 @@ export class AdminService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) return null;
 
+    await assertNotLastSuperadmin(this.prisma, user, { ...user, metadata: { roles } });
     const updated = await changeWithSecurityEvents(
       this.prisma,
       (tx) =>
@@ -159,7 +170,11 @@ export class AdminService {
   async deleteUser(userId: string, actor?: string | null) {
     // The DID is the `sub` every relying party knows the user by, and it is
     // gone with the row — read it first.
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { did: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, did: true, metadata: true, emailVerified: true, disabledAt: true },
+    });
+    if (user) await assertNotLastSuperadmin(this.prisma, user, null);
     // Cascade delete handles related records
     await changeWithSecurityEvents(
       this.prisma,

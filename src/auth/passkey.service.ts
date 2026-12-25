@@ -30,6 +30,7 @@ import {
   passkeyUnknown,
 } from './passkey-errors';
 import { noteAttempt } from '../security-events/attempt';
+import { refusal } from '../common/problem/refusal';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -145,7 +146,7 @@ export class PasskeyService {
   ): Promise<PublicKeyCredentialCreationOptionsJSON> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      throw new BadRequestException('User not found');
+      throw refusal(new BadRequestException('User not found'), 'invalid_request');
     }
 
     const existingPasskeys = await this.prisma.passkey.findMany({
@@ -203,7 +204,7 @@ export class PasskeyService {
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
-      throw new BadRequestException('User not found');
+      throw refusal(new BadRequestException('User not found'), 'invalid_request');
     }
 
     const expectedChallenge = await this.redis.getDel(REGISTRATION_KEY(userId));

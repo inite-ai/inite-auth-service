@@ -10,7 +10,10 @@
         // Run by path: operator scripts (npm scripts, the image's dist/cli via tsconfig.scripts.json) and CI checks.
         "scripts/**/*.{ts,js,mjs}",
         // jest's testRegex (.spec.ts anywhere), which knip's jest plugin does not read.
-        "{src,test}/**/*.spec.ts"
+        "{src,test}/**/*.spec.ts",
+        // The end-to-end suite (test/jest-e2e.json): its testRegex and its global setup and teardown.
+        "test/e2e/**/*.e2e-spec.ts",
+        "test/e2e/setup/*.ts"
       ],
       "project": ["src/**/*.ts", "scripts/**/*.{ts,js,mjs}", "test/**/*.ts"]
     },

@@ -149,11 +149,14 @@ export class SignupPolicyService {
   assertDoorOpen(door: SignupDoor): void {
     const key = DOOR_SWITCH[door];
     if (!key || this.settings.flag(key)) return;
-    throw new ForbiddenException({
-      message: 'New accounts cannot be created by this sign-in method. Sign in to an existing account, or register another way.',
-      error: 'signup_disabled',
-      statusCode: 403,
-    });
+    throw refusal(
+      new ForbiddenException({
+        message: 'New accounts cannot be created by this sign-in method. Sign in to an existing account, or register another way.',
+        error: 'signup_disabled',
+        statusCode: 403,
+      }),
+      'signup_disabled',
+    );
   }
 
   /**

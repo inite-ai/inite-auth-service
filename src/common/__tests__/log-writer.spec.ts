@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { AppLogger } from '../app-logger';
-import { identifierHash, redactFields, redactText } from '../log-redact';
+import { emailHash, identifierHash, redactFields, redactText } from '../log-redact';
 import { createLogger } from '../logger.service';
 import { requestContext, traceIdOf } from '../request-context';
 
@@ -77,7 +77,7 @@ describe('log redaction by key name', () => {
   it('hashes an e-mail address the same way every time, whatever its case', () => {
     const first = redactFields({ email: EMAIL }, 'info');
     const second = redactFields({ nested: { ownerEmail: ` ${EMAIL.toUpperCase()} ` } }, 'error');
-    expect(first).toEqual({ emailHash: identifierHash(EMAIL.toLowerCase()) });
+    expect(first).toEqual({ emailHash: emailHash(EMAIL) });
     expect(second).toEqual({ nested: { ownerEmailHash: first.emailHash } });
     expect(first.emailHash).toMatch(/^[0-9a-f]{16}$/);
   });
@@ -124,7 +124,7 @@ describe('log redaction by key name', () => {
 describe('log text scrubbing', () => {
   it('replaces an e-mail address in a message by its hash form', () => {
     const text = redactText(`sign-in refused for ${EMAIL}`);
-    expect(text).toBe(`sign-in refused for email:${identifierHash(EMAIL.toLowerCase())}`);
+    expect(text).toBe(`sign-in refused for email:${emailHash(EMAIL)}`);
   });
 
   it('redacts a bearer value, a signed token and a credential in a query string', () => {

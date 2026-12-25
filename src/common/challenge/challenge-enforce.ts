@@ -1,5 +1,4 @@
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
-import { emitSecurityEvent } from '../../security-events/emit';
 import type { ChallengeService } from './challenge.service';
 
 /** The request header the sign-in pages send the token in. */
@@ -22,6 +21,27 @@ export interface ChallengeAsked {
   ip?: string | null;
 }
 
+/** What is recorded about a token that did not verify, or a verifier that did not answer. */
+export type ChallengeRefusal =
+  | {
+      event: 'challenge.failed';
+      reason: string;
+      route: string;
+      details: { challengeAction: string; codes: string[] };
+    }
+  | {
+      event: 'challenge.unavailable';
+      reason: string;
+      route: string;
+      details: { challengeAction: string; letThrough: boolean };
+    };
+
+/**
+ * Where a refusal is recorded. The caller hands over the emitter of security
+ * events: this file is in src/common and imports no feature folder.
+ */
+export type ChallengeReporter = (refusal: ChallengeRefusal) => void;
+
 /**
  * Verify one token for one door, and refuse when it does not verify: 403
  * `challenge_failed`, or 503 `challenge_unavailable` when the verifier does
@@ -32,6 +52,7 @@ export interface ChallengeAsked {
 export async function enforceChallenge(
   challenge: ChallengeService,
   asked: ChallengeAsked,
+  report: ChallengeReporter,
 ): Promise<void> {
   const outcome = await challenge.verify({
     token: asked.token,
@@ -41,7 +62,7 @@ export async function enforceChallenge(
   if (outcome.result === 'passed') return;
 
   if (outcome.result === 'failed') {
-    emitSecurityEvent({
+    report({
       event: 'challenge.failed',
       reason: outcome.codes[0] ?? 'failed',
       route: asked.route,
@@ -55,7 +76,7 @@ export async function enforceChallenge(
   }
 
   const letThrough = challenge.failOpen();
-  emitSecurityEvent({
+  report({
     event: 'challenge.unavailable',
     reason: outcome.reason,
     route: asked.route,

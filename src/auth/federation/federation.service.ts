@@ -224,7 +224,8 @@ export class FederationService {
     logAccountCreated({
       door,
       userId: user.id,
-      contactProven: Boolean(profile.emailVerified && profile.email),
+      // A provider's verified address, or the Telegram account a bot's signature proved.
+      contactProven: door === 'telegram' || Boolean(profile.emailVerified && profile.email),
     });
     this.logger.auth('Federated identity JIT-created new user', {
       provider: profile.provider,
@@ -248,7 +249,8 @@ export class FederationService {
     const withAddress = Boolean(profile.emailVerified && profile.email);
     if (withAddress) this.signupPolicy?.assertEmailAllowed(profile.email as string, door);
     // Telegram never names an address: its new accounts answer the
-    // challenge and the ceiling for accounts without one.
+    // challenge where the sign-in has a page of this server's (the widget,
+    // not a Mini App) and the ceiling for accounts without one.
     if (door === 'telegram') await this.signupPolicy?.admitWithoutEmail(door, creation);
     else if (withAddress) await this.signupPolicy?.admit(door);
     else {

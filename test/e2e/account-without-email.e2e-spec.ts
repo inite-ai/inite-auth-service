@@ -1,11 +1,14 @@
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import * as bcrypt from 'bcryptjs';
 import { ethers } from 'ethers';
 import { closeDb, db } from './support/db';
-import { mailUrl } from './support/env';
+import { mailUrl, RESOURCE_SERVER, TELEGRAM_CLIENT_ID, telegramBotToken } from './support/env';
 import {
   authorize,
   exchangeCode,
   mailTo,
   pkce,
+  REDIRECT_URI,
   registerPublicClient,
   signedInPerson,
   unique,
@@ -18,6 +21,10 @@ import type { SinkMessage } from './support/mail-sink';
  * a sign-in at this server only, until it adds an address and verifies it:
  * the whole of that, over HTTP against the real database, with the suite's
  * challenge on as it is for every other door.
+ *
+ * An account created by a Telegram Mini App has no address either, and is
+ * not held: the initData its bot signed proved the Telegram user. It is
+ * counted against the same hourly ceiling.
  */
 const DENIED = {
   error: 'access_denied',
@@ -54,6 +61,66 @@ async function walletSignIn(
   const signature = await wallet.signMessage(message);
   return visitor.post('/v1/auth/wallet/siwe/verify', { json: { message, signature }, challenge });
 }
+
+/** The secret of the client the suite's Telegram bot is bound to (support/env.ts). */
+const telegramClientSecret = randomBytes(24).toString('hex');
+
+/**
+ * `Telegram.WebApp.initData` for one Telegram user, signed as Telegram signs
+ * it (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app)
+ * with `botToken`. Each has its own query id, so each is a new payload.
+ */
+function initDataFor(telegramId: number, botToken: string = telegramBotToken()): string {
+  const fields: Record<string, string> = {
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    query_id: `AAE${unique()}`,
+    user: JSON.stringify({ id: telegramId, first_name: 'E2E', username: `e2e_${telegramId}` }),
+  };
+  const check = Object.keys(fields)
+    .sort()
+    .map((key) => `${key}=${fields[key]}`)
+    .join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(botToken).digest();
+  const hash = createHmac('sha256', secret).update(check).digest('hex');
+  return new URLSearchParams({ ...fields, hash }).toString();
+}
+
+const newTelegramId = (): number => randomInt(1_000_000_000, 9_000_000_000);
+
+/** What a product's Mini App sends: the initData and the /authorize it stands in for. No challenge token. */
+function miniAppSignIn(visitor: Visitor, initData: string, challenge: string): Promise<Reply> {
+  return visitor.post('/v1/auth/telegram/webapp', {
+    json: {
+      init_data: initData,
+      client_id: TELEGRAM_CLIENT_ID,
+      redirect_uri: REDIRECT_URI,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      scope: 'openid profile',
+      resource: RESOURCE_SERVER,
+    },
+  });
+}
+
+/** The product's server redeems the code, as after any other sign-in. */
+function redeemMiniAppCode(visitor: Visitor, code: string, verifier: string): Promise<Reply> {
+  return visitor.post('/v1/oauth/token', {
+    form: {
+      grant_type: 'authorization_code',
+      client_id: TELEGRAM_CLIENT_ID,
+      client_secret: telegramClientSecret,
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+    },
+  });
+}
+
+const telegramAccount = (telegramId: number) =>
+  db().oAuthIdentity.findFirst({
+    where: { provider: 'telegram', providerSubject: String(telegramId) },
+    select: { userId: true, user: { select: { email: true, createdAt: true } } },
+  });
 
 async function newWalletPerson(): Promise<WalletPerson> {
   const visitor = new Visitor();
@@ -96,9 +163,22 @@ async function tokensFor(person: WalletPerson): Promise<Reply> {
 
 beforeAll(async () => {
   clientId = await registerPublicClient(new Visitor());
+  // The product whose Mini App signs people in: first-party, with a secret, bound to the suite's bot.
+  await db().oAuthClient.create({
+    data: {
+      clientId: TELEGRAM_CLIENT_ID,
+      clientSecretHash: await bcrypt.hash(telegramClientSecret, 4),
+      name: 'E2E Mini App',
+      redirectUris: [REDIRECT_URI],
+      allowedScopes: ['openid', 'profile', 'email', 'offline_access'],
+      allowedAudiences: [RESOURCE_SERVER],
+      firstParty: true,
+    },
+  });
 });
 afterAll(async () => {
   await db().appSetting.deleteMany({ where: { key: SWITCH } });
+  await db().oAuthClient.deleteMany({ where: { clientId: TELEGRAM_CLIENT_ID } });
   await closeDb();
 });
 
@@ -245,6 +325,79 @@ describe('an account created by wallet, until it adds an address', () => {
   });
 });
 
+describe('a Telegram user nobody has linked, signing in through a Mini App', () => {
+  const telegramId = newTelegramId();
+  let userId: string;
+
+  it('gets no account and no code for initData the bot did not sign', async () => {
+    const forgedId = newTelegramId();
+    const proof = pkce();
+    const otherBot = `${randomInt(1_000_000, 9_999_999)}:${randomBytes(26).toString('base64url')}`;
+    const signed = initDataFor(forgedId);
+    const payloads = [
+      // Signed with a token that is not the bound bot's.
+      initDataFor(forgedId, otherBot),
+      // The bot's signature, over a payload that named somebody else.
+      signed.replace(String(forgedId), String(forgedId + 1)),
+      // No signature at all.
+      signed.replace(/&hash=[0-9a-f]+/, ''),
+    ];
+    for (const initData of payloads) {
+      const res = await miniAppSignIn(new Visitor(), initData, proof.challenge);
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ error: 'access_denied' });
+      expect(res.body.is_new_user).toBeUndefined();
+    }
+    expect(await telegramAccount(forgedId)).toBeNull();
+    expect(await telegramAccount(forgedId + 1)).toBeNull();
+  });
+
+  it('gets an account with no address and a code, with no challenge to answer, and then tokens', async () => {
+    const visitor = new Visitor();
+    const proof = pkce();
+    const res = await miniAppSignIn(visitor, initDataFor(telegramId), proof.challenge);
+    expect(res.status).toBe(200);
+    created += 1;
+    expect(res.body).toMatchObject({ code: expect.any(String), is_new_user: true });
+
+    const row = await telegramAccount(telegramId);
+    expect(row?.user.email).toBeNull();
+    // Created after the line: a wallet account this new is held.
+    const line = await db().appSetting.findUnique({ where: { key: 'SIGNUP_REQUIRE_EMAIL_SINCE' } });
+    expect(row!.user.createdAt.getTime()).toBeGreaterThanOrEqual(new Date(line!.value).getTime());
+    userId = row!.userId;
+
+    const tokens = await redeemMiniAppCode(visitor, res.body.code as string, proof.verifier);
+    expect(tokens.status).toBe(200);
+    expect(tokens.body.access_token).toEqual(expect.any(String));
+    expect(
+      await db().securityEvent.count({
+        where: { event: 'token.refused', reason: 'email_missing', subjectUserId: userId },
+      }),
+    ).toBe(0);
+    const recorded = await db().securityEvent.findFirst({
+      where: { event: 'account.created', subjectUserId: userId },
+    });
+    expect(recorded).toMatchObject({ door: 'telegram', details: { contactProven: true } });
+  });
+
+  it('signs the same Telegram user in again to the same account, and a used payload is refused', async () => {
+    const proof = pkce();
+    const initData = initDataFor(telegramId);
+    const again = await miniAppSignIn(new Visitor(), initData, proof.challenge);
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ is_new_user: false });
+    expect((await telegramAccount(telegramId))?.userId).toBe(userId);
+    const tokens = await redeemMiniAppCode(new Visitor(), again.body.code as string, proof.verifier);
+    expect(tokens.status).toBe(200);
+
+    const replayed = await miniAppSignIn(new Visitor(), initData, pkce().challenge);
+    expect(replayed.status).toBe(401);
+    expect(replayed.body).toMatchObject({ error: 'access_denied', error_description: 'replayed' });
+    expect(replayed.body.is_new_user).toBeUndefined();
+  });
+});
+
 describe('an account created before the line', () => {
   it('is not held: it gets its code and tokens with no address, as before', async () => {
     const person = firstPerson;
@@ -285,6 +438,13 @@ describe('the hourly ceiling for accounts without an address, and the switch', (
     expect(over.body).toMatchObject({ error: 'signup_rate_limited' });
     expect(await db().wallet.count({ where: { address: wallet.address.toLowerCase() } })).toBe(0);
     expect((await walletSignIn(new Visitor(), held.wallet, null)).status).toBe(200);
+
+    // The same ceiling for a new Telegram user: a valid payload creates nothing past it.
+    const telegramId = newTelegramId();
+    const refused = await miniAppSignIn(new Visitor(), initDataFor(telegramId), pkce().challenge);
+    expect(refused.status).toBe(429);
+    expect(refused.body).toMatchObject({ error: 'signup_rate_limited' });
+    expect(await telegramAccount(telegramId)).toBeNull();
   });
 
   it('with the rule switched off the account is issued tokens as before', async () => {

@@ -164,10 +164,14 @@ export class TelegramAuthController {
   // A Mini App signs in once per open; 30/min per IP covers a shared NAT.
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @ApiOperation({ summary: 'Exchange Mini App initData for an authorization code' })
-  async webapp(@Body() body: TelegramWebAppDto, @Req() req?: Request) {
+  async webapp(@Body() body: TelegramWebAppDto) {
     try {
+      // A Mini App is the product's page inside Telegram: it has no screen of
+      // this server's and cannot show the challenge a new account answers on
+      // the hosted pages. What it brings is initData signed for the client's
+      // bot; an account it creates counts against the sign-up ceilings.
       return await this.webApp.issueCode(body, {
-        token: challengeTokenOf(req?.headers ?? {}),
+        noPage: true,
         route: 'POST /v1/auth/telegram/webapp',
       });
     } catch (err) {

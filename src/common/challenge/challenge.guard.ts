@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { requestContext } from '../request-context';
 import { ChallengeService, type ChallengeScope } from './challenge.service';
 import { CHALLENGE_HEADER, challengeTokenOf, enforceChallenge } from './challenge-enforce';
+import { emitSecurityEvent } from '../../security-events/emit';
 
 export { CHALLENGE_HEADER };
 
@@ -43,12 +44,16 @@ export class ChallengeGuard implements CanActivate {
     if (!need || !this.challenge.applies(need.scope)) return true;
 
     const req = context.switchToHttp().getRequest<Request>();
-    await enforceChallenge(this.challenge, {
-      token: challengeTokenOf(req.headers),
-      action: need.action,
-      route: `${req.method} ${String((req.route as { path?: unknown } | undefined)?.path ?? req.path)}`,
-      ip: requestContext.get()?.ip,
-    });
+    await enforceChallenge(
+      this.challenge,
+      {
+        token: challengeTokenOf(req.headers),
+        action: need.action,
+        route: `${req.method} ${String((req.route as { path?: unknown } | undefined)?.path ?? req.path)}`,
+        ip: requestContext.get()?.ip,
+      },
+      emitSecurityEvent,
+    );
     return true;
   }
 }

@@ -19,9 +19,10 @@ import {
  *  - a federated provider: an existing account is only matched on an address
  *    the provider asserts as verified, and a new one carries the provider's
  *    assertion — it has no password here;
- *  - wallet-only and Telegram-only accounts: no e-mail to verify here; they
- *    are held by the rule next to this one until they add one
- *    (email-required.ts), at the same valves;
+ *  - wallet-only accounts: no e-mail to verify here; they are held by the
+ *    rule next to this one until they add one (email-required.ts), at the
+ *    same valves. A Telegram-only account is held by neither: the bot's
+ *    signature proved the Telegram user (email-required.ts);
  *  - SCIM-provisioned and invited members: no password until they set one
  *    through a mailed link or sign in by one of the paths above;
  *  - machine clients (client_credentials): no user at all.

@@ -321,7 +321,10 @@ describe('accounts that never add an address', () => {
       refreshTokens: { none: {} },
       oauthConsents: { none: {} },
       passkeys: { none: {} },
-      oauthIdentities: { none: { provider: { startsWith: 'saml:' } } },
+      // An account an organisation's SAML signs in, or a Telegram user a bot proved, is not held and never removed.
+      oauthIdentities: {
+        none: { OR: [{ provider: { startsWith: 'saml:' } }, { provider: 'telegram' }] },
+      },
     });
   });
 

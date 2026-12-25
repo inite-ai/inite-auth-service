@@ -1,10 +1,11 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { emitSecurityEvent } from '../security-events/emit';
+import { TELEGRAM_PROVIDER } from './telegram/contracts/telegram-provider';
 
 /**
- * An account created without an e-mail address (first sign-in by wallet, by
- * Telegram, or by a sign-in provider that vouches for none) has no contact
- * anybody proved. Like a password account with an unverified address
+ * An account created without an e-mail address (first sign-in by wallet, or
+ * by a sign-in provider that vouches for none) has no contact anybody
+ * proved. Like a password account with an unverified address
  * (verified-email.ts) it is a sign-in at this server only, until it has
  * added an address and verified it: no authorization code, consent, device
  * approval or token pair.
@@ -16,6 +17,15 @@ import { emitSecurityEvent } from '../security-events/emit';
  *    under the earlier rule, and nothing is taken from it;
  *  - an account an organisation's own identity provider signs in (SAML):
  *    the tenant vouches for it, as for a SCIM-provisioned member;
+ *  - an account with a Telegram identity: the identity is only ever written
+ *    for a Telegram user whose Mini App initData or Login Widget answer
+ *    verified against a bot's token (telegram-signature.ts), so the account
+ *    has a contact somebody proved, the Telegram account. A Mini App has no
+ *    screen of this server's where an address could be asked for, and the
+ *    products that sign people in that way would otherwise get no code for
+ *    a new person. How many such accounts an hour may be created is capped
+ *    with the other accounts without an address
+ *    (SIGNUP_NO_EMAIL_HOURLY_LIMIT);
  *  - everybody, while the moment is not set: the server writes it the first
  *    time it runs with the rule on (EmailRequirementService), and every
  *    account that exists then was created before it.
@@ -29,6 +39,19 @@ export const EMAIL_MISSING_REASON = 'email_missing';
 const DESCRIPTION = 'An e-mail address must be added and verified first';
 /** Identities of an organisation's own SAML connection (saml.service.ts). */
 const TENANT_IDENTITY_PREFIX = 'saml:';
+
+/**
+ * A linked sign-in that stands for a proven contact: an organisation's SAML
+ * connection, or a Telegram user a bot's signature proved. The one filter
+ * for the rule here and for the hourly removal of accounts it holds
+ * (unverified-accounts.service.ts).
+ */
+interface VouchedIdentityFilter {
+  OR: [{ provider: { startsWith: string } }, { provider: string }];
+}
+export const VOUCHED_IDENTITY: VouchedIdentityFilter = {
+  OR: [{ provider: { startsWith: TENANT_IDENTITY_PREFIX } }, { provider: TELEGRAM_PROVIDER }],
+};
 
 interface RequirementReader {
   flag(key: string): boolean;
@@ -44,7 +67,7 @@ export interface MaybeWithoutEmail {
 export interface TenantIdentityLookup {
   oAuthIdentity: {
     findFirst(args: {
-      where: { userId: string; provider: { startsWith: string } };
+      where: { userId: string } & VouchedIdentityFilter;
       select: { id: true };
     }): Promise<unknown>;
   };
@@ -79,11 +102,11 @@ export async function heldWithoutEmail(
 ): Promise<boolean> {
   const since = emailRequiredSince(settings);
   if (!since || !createdWithoutEmail(user, since) || !user?.id) return false;
-  const tenant = await prisma.oAuthIdentity.findFirst({
-    where: { userId: user.id, provider: { startsWith: TENANT_IDENTITY_PREFIX } },
+  const vouched = await prisma.oAuthIdentity.findFirst({
+    where: { userId: user.id, ...VOUCHED_IDENTITY },
     select: { id: true },
   });
-  return !tenant;
+  return !vouched;
 }
 
 function recordRefusal(userId: string, at: 'authorization' | 'token'): void {

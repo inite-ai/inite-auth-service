@@ -10,7 +10,7 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { domainList, domainOrParentIn, emailDomain } from '../common/signup/disposable-email';
 import { registrableDomain } from '../common/signup/registrable-domain';
 import { ACCOUNT_STATE_SELECT, BANNED_HASH_PREFIX, isAccountDisabled } from './account-state';
-import { emailRequiredSince } from '../auth/email-required';
+import { emailRequiredSince, VOUCHED_IDENTITY } from '../auth/email-required';
 
 /** The one name the removal of unverified accounts is logged under. */
 export const UNVERIFIED_PRUNE_EVENT = 'account.unverified.prune';
@@ -99,7 +99,8 @@ export class UnverifiedAccountsService {
   /**
    * What the hourly run may remove among accounts created without an
    * address: those the e-mail requirement holds (email-required.ts: created
-   * at or after its line, not signed in by an organisation's SAML), older
+   * at or after its line, not signed in by an organisation's SAML and with
+   * no Telegram identity), older
    * than the same TTL, not disabled, that never added an address and have
    * nothing on them but the wallet or the sign-in they were created by: no
    * membership, no token, no consent, no agent, no passkey, no password.
@@ -117,7 +118,7 @@ export class UnverifiedAccountsService {
       createdAt: { gte: since, lt: new Date(now.getTime() - this.ttlHours() * HOUR_MS) },
       ...NOTHING_GRANTED,
       passkeys: { none: {} },
-      oauthIdentities: { none: { provider: { startsWith: 'saml:' } } },
+      oauthIdentities: { none: VOUCHED_IDENTITY },
     };
   }
 

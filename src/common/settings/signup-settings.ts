@@ -36,12 +36,13 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
     group: 'Sign-up protection',
     label: 'Require an e-mail address on accounts created without one',
     description:
-      'An account created without an e-mail address (first sign-in by wallet, by Telegram, or by ' +
-      'a sign-in provider that vouches for none) gets no authorization code, consent, device ' +
-      'approval or token until it has added an address and verified it. It can still sign in ' +
-      'here to do that. Only accounts created at or after SIGNUP_REQUIRE_EMAIL_SINCE are held; ' +
-      'older ones, and accounts an organisation\'s own identity provider (SAML) signs in, are ' +
-      'not affected. Off = accounts without an address are issued tokens as before.',
+      'An account created without an e-mail address (first sign-in by wallet, or by a sign-in ' +
+      'provider that vouches for none) gets no authorization code, consent, device approval or ' +
+      'token until it has added an address and verified it. It can still sign in here to do ' +
+      'that. Only accounts created at or after SIGNUP_REQUIRE_EMAIL_SINCE are held; older ones, ' +
+      'accounts an organisation\'s own identity provider (SAML) signs in, and accounts of a ' +
+      'Telegram user verified by a bot\'s signature (a Mini App or the Login Widget) are not ' +
+      'affected. Off = accounts without an address are issued tokens as before.',
     default: 'true',
   },
   {
@@ -165,7 +166,8 @@ export const SIGNUP_SETTINGS: readonly SettingDef[] = [
       'How many accounts may be created in one hour without an e-mail address (wallet, Telegram, ' +
       'a sign-in provider that vouches for none), by everyone together, on top of ' +
       'SIGNUP_GLOBAL_HOURLY_LIMIT and SIGNUP_SUBNET_LIMIT. Past it such a sign-in is answered ' +
-      '429 until the hour ends; existing accounts sign in as before. ' +
+      '429 until the hour ends; existing accounts sign in as before. New people of a Telegram ' +
+      'Mini App are counted here: raise it for a product that expects more of them an hour. ' +
       'A whole number; 0 turns the limit off.',
     default: '5',
   },

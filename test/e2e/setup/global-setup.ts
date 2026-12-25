@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomInt } from 'node:crypto';
 import { createWriteStream, mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
@@ -16,6 +16,9 @@ import {
   FRONTEND,
   ISSUER,
   RESOURCE_SERVER,
+  TELEGRAM_BOT_NAME,
+  TELEGRAM_BOT_TOKEN_KEY,
+  TELEGRAM_CLIENT_ID,
 } from '../support/env';
 import { E2E_DISPOSABLE_SOURCE } from '../support/env';
 import { startMailSink } from '../support/mail-sink';
@@ -166,6 +169,14 @@ function appEnvironment(
     TURNSTILE_SITE_KEY: CHALLENGE_SITE_KEY,
     TURNSTILE_SECRET_KEY: CHALLENGE_SECRET_KEY,
     TURNSTILE_VERIFY_URL: challengeUrl,
+    // Telegram sign-in is on, with one bot bound to one client. No request
+    // goes to Telegram: a sign-in is verified by the bot's token alone, which
+    // is made here for the run in the shape @BotFather hands out.
+    TELEGRAM_PROVIDER_ENABLED: 'true',
+    TELEGRAM_BOTS: JSON.stringify([
+      { name: TELEGRAM_BOT_NAME, username: 'e2e_suite_bot', clients: [TELEGRAM_CLIENT_ID] },
+    ]),
+    [TELEGRAM_BOT_TOKEN_KEY]: `${randomInt(1_000_000, 9_999_999)}:${randomBytes(26).toString('base64url')}`,
     OTEL_SDK_DISABLED: 'true',
     // dotenv (src/main.ts) reads this path instead of a developer's .env.
     DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),

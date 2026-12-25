@@ -21,6 +21,13 @@ export interface CreationChallenge {
   token?: string;
   /** A token already verified earlier in the same sign-in (the Telegram widget's start). */
   passed?: boolean;
+  /**
+   * The sign-in comes from a page that is not this server's and cannot show
+   * the challenge (a Telegram Mini App). Set by the door, never read from
+   * the request: what such a sign-in brings is the bot-signed initData, and
+   * the account it creates is still counted against every ceiling.
+   */
+  noPage?: boolean;
   /** The route, for the security event of a refusal. */
   route: string;
 }
@@ -175,7 +182,10 @@ export class SignupPolicyService {
    * Telegram): the switch, the challenge, then the limits, with the
    * narrower ceiling for such accounts counted first
    * (SIGNUP_NO_EMAIL_HOURLY_LIMIT). Called only once the sign-in is proven
-   * and nobody is linked, right before the account is created.
+   * and nobody is linked, right before the account is created. A sign-in
+   * that has no page of this server's (`creation.noPage`, a Telegram Mini
+   * App) is not asked for the challenge it could not show; the switch and
+   * the limits apply to it all the same.
    *
    * The challenge is asked here and not by a guard on the route, so a wallet
    * or Telegram user who already has an account is never asked. Whether one
@@ -209,12 +219,16 @@ export class SignupPolicyService {
   async passesCreationChallenge(door: 'wallet' | 'telegram', creation: CreationChallenge): Promise<boolean> {
     if (!this.challenge || !this.creationChallengeApplies() || !creation.token) return false;
     try {
-      await enforceChallenge(this.challenge, {
-        token: creation.token,
-        action: creationChallengeAction(door),
-        route: creation.route,
-        ip: requestContext.get()?.ip,
-      });
+      await enforceChallenge(
+        this.challenge,
+        {
+          token: creation.token,
+          action: creationChallengeAction(door),
+          route: creation.route,
+          ip: requestContext.get()?.ip,
+        },
+        emitSecurityEvent,
+      );
       return true;
     } catch {
       return false;
@@ -223,12 +237,17 @@ export class SignupPolicyService {
 
   private async requireCreationChallenge(door: SignupDoor, creation?: CreationChallenge): Promise<void> {
     const action = CREATION_ACTION[door];
-    if (!action || !this.challenge || !this.creationChallengeApplies() || creation?.passed) return;
-    await enforceChallenge(this.challenge, {
-      token: creation?.token,
-      action,
-      route: creation?.route ?? `signup ${door}`,
-      ip: requestContext.get()?.ip,
-    });
+    if (!action || !this.challenge || !this.creationChallengeApplies()) return;
+    if (creation?.passed || creation?.noPage) return;
+    await enforceChallenge(
+      this.challenge,
+      {
+        token: creation?.token,
+        action,
+        route: creation?.route ?? `signup ${door}`,
+        ip: requestContext.get()?.ip,
+      },
+      emitSecurityEvent,
+    );
   }
 }

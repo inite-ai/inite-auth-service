@@ -47,7 +47,7 @@ export class TelegramWebAppService {
 
   async issueCode(
     body: TelegramWebAppDto,
-    /** What the request brought for the challenge a new account needs. */
+    /** How the door treats the challenge a new account answers (none for a Mini App: it has no page here). */
     creation?: CreationChallenge,
   ): Promise<{ code: string; state?: string; is_new_user: boolean }> {
     this.telegram.assertEnabled();

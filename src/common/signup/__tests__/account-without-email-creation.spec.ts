@@ -258,6 +258,71 @@ describe('a first sign-in through a provider or Telegram', () => {
     );
   });
 
+  it('a Telegram Mini App: creates the account with no challenge to answer, counted against the same ceiling', async () => {
+    const { policy, challenge, redis } = policyWith({}, true);
+    const { service, identity } = federation(policy);
+    // What TelegramAuthController.webapp passes: the Mini App has no page of this server's.
+    const miniApp = { noPage: true, route: 'POST /v1/auth/telegram/webapp' };
+    await expect(service.resolveUser(profile('telegram'), miniApp)).resolves.toMatchObject({
+      isNewUser: true,
+    });
+    expect(challenge.verify).not.toHaveBeenCalled();
+    expect(identity.createIdentity).toHaveBeenCalledTimes(1);
+    expect(redis.counts.get('signup:no-email')).toBe(1);
+    expect(redis.counts.get('signup:global')).toBe(1);
+    expect(events.records).toEqual([
+      expect.objectContaining({
+        event: 'account.created',
+        door: 'telegram',
+        details: expect.objectContaining({ contactProven: true }),
+      }),
+    ]);
+  });
+
+  it('a Telegram Mini App: past the hourly ceiling no account is created, whatever the door brought', async () => {
+    const { policy } = policyWith({ SIGNUP_NO_EMAIL_HOURLY_LIMIT: '2' }, true);
+    const { service, identity } = federation(policy);
+    const miniApp = { noPage: true, route: 'POST /v1/auth/telegram/webapp' };
+    await service.resolveUser(profile('telegram'), miniApp);
+    await service.resolveUser(profile('telegram'), miniApp);
+    await expect(service.resolveUser(profile('telegram'), miniApp)).rejects.toMatchObject(TOO_MANY);
+    expect(identity.createIdentity).toHaveBeenCalledTimes(2);
+  });
+
+  it('a Telegram Mini App: with the door switched off no account is created', async () => {
+    const { policy } = policyWith({ TELEGRAM_SIGNUP_ENABLED: 'false' }, true);
+    const { service, identity } = federation(policy);
+    await expect(
+      service.resolveUser(profile('telegram'), { noPage: true, route: 'r' }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(identity.createIdentity).not.toHaveBeenCalled();
+  });
+
+  it('the Mini App endpoint tells the door it has no page, and reads no token from the request', async () => {
+    const issueCode = jest.fn(async () => ({ code: 'c', is_new_user: true }));
+    const controller = new TelegramAuthController(
+      {} as never,
+      { issueCode } as never,
+      { get: (_k: string, d?: string) => d ?? 'http://localhost:3000' } as never,
+    );
+    const body = { init_data: 'x', client_id: 'app' };
+    await controller.webapp(body as never);
+    expect(issueCode).toHaveBeenCalledWith(body, {
+      noPage: true,
+      route: 'POST /v1/auth/telegram/webapp',
+    });
+  });
+
+  it('a wallet cannot be let off the challenge the same way: only a solved token creates its account', async () => {
+    const { policy } = policyWith({}, true);
+    await expect(policy.admitWithoutEmail('wallet', { route: 'r' })).rejects.toMatchObject(
+      CHALLENGE_FAILED,
+    );
+    await expect(
+      policy.admitWithoutEmail('wallet', { token: 'solved', route: 'r' }),
+    ).resolves.toBeUndefined();
+  });
+
   it('a provider that vouches for no address: counted against the same ceiling, not challenged', async () => {
     const { policy, challenge, redis } = policyWith({}, true);
     const { service } = federation(policy);

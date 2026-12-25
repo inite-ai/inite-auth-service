@@ -38,6 +38,7 @@ export class MetricsService implements OnModuleInit {
   readonly accessPolicyWouldDeny: Counter<string>;
   readonly securityRefusals: Counter<string>;
   readonly securityAlerts: Counter<string>;
+  readonly tokenIntrospections: Counter<string>;
 
   constructor() {
     this.accessPolicyWouldDeny = new Counter({
@@ -123,6 +124,13 @@ export class MetricsService implements OnModuleInit {
       name: 'security_event_refusals_total',
       help: 'Refused or failed security events by catalogue name, door and reason code',
       labelNames: ['event', 'door', 'reason'] as const,
+      registers: [this.registry],
+    });
+
+    this.tokenIntrospections = new Counter({
+      name: 'oauth_token_introspections_total',
+      help: 'RFC 7662 answers by result, verdict, kind of token, how the token names the caller, and the caller rule mode',
+      labelNames: ['result', 'verdict', 'kind', 'caller', 'mode'] as const,
       registers: [this.registry],
     });
 

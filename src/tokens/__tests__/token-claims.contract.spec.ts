@@ -1,3 +1,4 @@
+import { introspectedKind } from '../../oauth/introspection-decision';
 import { safeFetch } from '../../common/safe-fetch';
 import { CAEP_EVENTS } from '../../ssf/caep-event-types';
 import { PASSKEY_AMR } from '../../auth/operator-assurance';
@@ -1056,6 +1057,8 @@ describe('token claim contract', () => {
     expect(claims).toEqual(row.claims);
     expect(Object.keys(claims)).toEqual(Object.keys(row.claims));
     expect(JSON.stringify(claims)).toBe(JSON.stringify(row.claims));
+    // The marks introspection tells the kinds apart by (oauth/introspection-decision.ts).
+    expect(introspectedKind(raw)).toBe(row.kind);
   });
 
   it('has a row for every kind of token this server signs', () => {

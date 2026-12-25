@@ -31,6 +31,7 @@ import { AuditModule } from './audit/audit.module';
 import { AccessModule } from './access/access.module';
 import { SecurityEventsModule } from './security-events/security-events.module';
 import { AccountModule } from './account/account.module';
+import { RevocationModule } from './revocation/revocation.module';
 import { CommonModule } from './common/common.module';
 import { MailBudgetModule } from './common/mail-budget/mail-budget.module';
 import { DpopModule } from './oauth/dpop.module';
@@ -117,6 +118,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     SecurityEventsModule,
     AccessModule,
     DpopModule,
+    RevocationModule,
     AccountModule,
 
     // Feature Modules

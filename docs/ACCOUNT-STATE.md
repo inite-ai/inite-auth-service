@@ -14,9 +14,44 @@ POST /v1/admin/users/:userId/enable    { "reason": "…" }
 
 Disabling ends the account's browser sessions, refresh tokens, sign-in links
 and agents at once and withdraws its mailed links (reset, verification,
-e-mail change). Access tokens already issued run out on their own lifetime.
-Both actions are written to the audit log (`admin.user.disabled`,
-`admin.user.enabled`).
+e-mail change). Access tokens already issued are refused by the resource
+servers within seconds, from the revocation feed ([REVOCATION.md](REVOCATION.md)),
+and the relying parties are sent a security event (`account-disabled`).
+Both actions are made in one transaction with their security event
+(`account.disabled`, `account.enabled`; `src/security-events/must-write.ts`):
+a change that cannot be recorded is not made. Each is also written to the
+audit log (`admin.user.disabled`, `admin.user.enabled`).
+
+## The only supported ways
+
+The admin API above, or the same service from inside the container for an
+operator with no browser session:
+
+```
+node dist/cli/scripts/account.js show    --id <uuid>
+node dist/cli/scripts/account.js disable --id <uuid> --reason "<why>" [--apply]
+node dist/cli/scripts/account.js enable  --id <uuid> --reason "<why>" [--apply]
+node dist/cli/scripts/account.js signal  --id <uuid> [--apply]
+```
+
+Without `--apply` it prints what it would do and writes nothing. It is the
+same code path, so it is recorded the same way: the security event and the
+audit row name the actor `cli:scripts/account`.
+
+**Do not disable an account by editing its row.** Setting `disabledAt` in SQL
+stops new sign-ins and new tokens and nothing else: the refresh tokens stay
+live in the table, the agents stay unrevoked, the browser sessions are not
+cut, no security event is sent and nothing is audited. The revocation feed
+picks the row up within a minute and logs a warning, so the account's access
+tokens do stop at the resource servers; everything else waits for
+
+```
+node dist/cli/scripts/account.js signal --id <uuid> --apply
+```
+
+which does everything `disable` does after the state is written, for an
+account that is already disabled. It is also how to send the security event
+again to a receiver that missed it.
 
 ## What counts as disabled
 

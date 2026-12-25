@@ -9,6 +9,7 @@ import {
   TokenVerifier,
   createTokenVerifier,
   principalFromClaims,
+  revocationHash,
 } from '../index';
 
 const ISSUER = 'https://auth.test.local';
@@ -29,6 +30,7 @@ describe('@inite/auth-resource TokenVerifier', () => {
       issuer: ISSUER,
       audience: AUDIENCE,
       keySource,
+      fetchFn: (async () => Response.json({ entries: [], reset: true })) as typeof fetch,
     });
   });
 
@@ -175,6 +177,60 @@ describe('@inite/auth-resource TokenVerifier', () => {
       const scopes = Array.from({ length: 100 }, (_, i) => `s${i}`);
       const principal = principalFromClaims({ sub: 'co_x', scopes }, 'jwt');
       expect(principal.scopes).toHaveLength(64);
+    });
+  });
+
+  describe('revocation feed', () => {
+    const feedOf = (entries: unknown[]) =>
+      (async () => Response.json({ entries, reset: true, poll_seconds: 5 })) as unknown as typeof fetch;
+
+    async function verifierWith(fetchFn: typeof fetch, sensitive = false) {
+      const pair = await generateKeyPair('RS256');
+      const jwk = await exportJWK(pair.publicKey);
+      const keySource = createLocalJWKSet({ keys: [{ ...jwk, kid: 'k', alg: 'RS256', use: 'sig' }] });
+      const sign = (claims: Record<string, unknown>) =>
+        new SignJWT(claims)
+          .setProtectedHeader({ alg: 'RS256', kid: 'k' })
+          .setIssuer(ISSUER)
+          .setAudience(AUDIENCE)
+          .setExpirationTime('5m')
+          .sign(pair.privateKey);
+      const v = createTokenVerifier({
+        issuer: ISSUER,
+        audience: AUDIENCE,
+        keySource,
+        fetchFn,
+        revocation: { sensitive, onStale: () => undefined },
+      });
+      return { v, sign };
+    }
+    const nowS = () => Math.floor(Date.now() / 1000);
+
+    it('refuses a token signed before its subject was disabled, and admits one signed after', async () => {
+      const h = await revocationHash('sub', 'did:key:gone');
+      const { v, sign } = await verifierWith(feedOf([{ k: 'sub', h, nbf: nowS() - 10 }]));
+      await expect(v.verify(await sign({ sub: 'did:key:gone', iat: nowS() - 60 }))).rejects.toMatchObject({
+        code: 'token_revoked',
+      });
+      await expect(v.verify(await sign({ sub: 'did:key:gone', iat: nowS() }))).resolves.toMatchObject({
+        subject: 'did:key:gone',
+      });
+    });
+
+    it('refuses a token issued to a suspended client', async () => {
+      const h = await revocationHash('client', 'bad-client');
+      const { v, sign } = await verifierWith(feedOf([{ k: 'client', h, nbf: nowS() + 1 }]));
+      await expect(
+        v.verify(await sign({ sub: 'did:key:u', client_id: 'bad-client', iat: nowS() })),
+      ).rejects.toMatchObject({ code: 'token_revoked' });
+    });
+
+    it('with the feed unreachable an ordinary verifier admits', async () => {
+      const down = (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch;
+      const { v, sign } = await verifierWith(down);
+      await expect(v.verify(await sign({ sub: 'did:key:u', iat: nowS() }))).resolves.toBeDefined();
     });
   });
 });

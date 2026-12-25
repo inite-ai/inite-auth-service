@@ -1,4 +1,11 @@
-import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
@@ -8,6 +15,7 @@ import { changeWithSecurityEvents } from '../security-events/must-write';
 import type { SecurityEvent } from '../security-events/catalogue';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { RevocationFeedService } from '../revocation/revocation-feed.service';
 
 /** Up to this many people the operator's answer waits for the signals; past it they go on behind it. */
 const SIGNALLED_BEFORE_ANSWER = 100;
@@ -26,8 +34,9 @@ export interface SuspensionActor {
  * Suspending writes the state every client-naming path reads
  * (oauth/client-suspension.ts), revokes the client's refresh tokens and its
  * agents, and withdraws its unspent authorization codes. Access tokens
- * already issued run out on their own (minutes); a resource that
- * introspects is told `active: false` at once. Every person who had a
+ * already issued are refused by every resource server that reads the
+ * revocation feed, within seconds; a resource that introspects is told
+ * `active: false` at once. Every person who had a
  * session or an agent at the client is then named to the relying parties
  * (Shared Signals, CAEP session-revoked with `reason: client_suspended`), so
  * a receiver ends what it holds for them through this client without
@@ -49,6 +58,9 @@ export class ClientSuspensionService {
     private readonly audit: OAuthAuditService,
     @Optional() private readonly ssf?: SsfEmitterService,
   ) {}
+
+  // Property injection: the unit fixtures build this service without it.
+  @Optional() @Inject(RevocationFeedService) private readonly feed?: RevocationFeedService;
 
   async suspend(clientId: string, by: SuspensionActor) {
     const client = await this.prisma.oAuthClient.findUnique({ where: { clientId } });
@@ -122,6 +134,9 @@ export class ClientSuspensionService {
       (made) => this.eventOf('client.suspended', by, made.result),
     );
     const { result, subjects } = made;
+    // The client's access tokens already issued: refused by the resource
+    // servers from the revocation feed (revocation/revocation-feed.ts).
+    await this.feed?.clientSuspended(clientId, Date.now());
     await this.record('client.suspended', by, result);
     const signalling = this.signalSubjects(subjects, { clientId, companyId: client.companyId });
     if (subjects.length <= SIGNALLED_BEFORE_ANSWER) await signalling;

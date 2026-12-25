@@ -1,29 +1,17 @@
-import {
-  Controller,
-  Get,
-  Query,
-  Res,
-  Req,
-  BadRequestException,
-  UseInterceptors,
-} from '@nestjs/common';
+import { Controller, Get, Query, Res, Req, UseInterceptors } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Response, Request } from 'express';
 import { OAuthService } from './oauth.service';
-import { OAuthClientRegistryService } from './oauth-client-registry.service';
+import { AuthorizeRequestResolver } from './authorize-request-resolver.service';
 import { LoggerService } from '../common/logger.service';
 import { AuthorizeQuery, ResolvedAuthorizeParams } from './dto/oauth-requests';
-import { ParService } from './par.service';
-import { RequestObjectService } from './request-object.service';
 import { StepUpService } from './step-up.service';
 import { sessionAuthn } from '../auth/session/session-authn';
 import { ConsentService } from './consent.service';
 import { AccountChoice, accountChoiceFor } from './account-choice';
 import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
-import { checkAuthorizationRequest } from './authorization-request';
 import { type LaneOrg } from './customer-lane';
-import { mergePushed, queryToParams } from './authorize-params';
 import { authorizeErrors } from './oauth-error.interceptor';
 import { Access } from '../access/access.decorator';
 
@@ -35,10 +23,8 @@ export class OAuthController {
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly oauthService: OAuthService,
-    private readonly clientRegistry: OAuthClientRegistryService,
-    private readonly par: ParService,
+    private readonly authorizeRequest: AuthorizeRequestResolver,
     private readonly stepUp: StepUpService,
-    private readonly requestObject: RequestObjectService,
     private readonly consent: ConsentService,
   ) {
     this.logger.setContext('OAuthController');
@@ -58,7 +44,7 @@ export class OAuthController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @UseInterceptors(authorizeErrors)
   async authorize(@Query() query: AuthorizeQuery, @Req() req: Request, @Res() res: Response) {
-    const { p, grantedScope, laneOrg } = await this.validateAuthorize(query);
+    const { p, grantedScope, laneOrg } = await this.authorizeRequest.validateAuthorize(query);
 
     const userId = req.session?.userId;
     this.logger.oauth('Authorize request', {
@@ -103,75 +89,6 @@ export class OAuthController {
 
     this.logger.oauth('Redirecting to consent', { clientId: p.clientId, userId });
     return res.redirect(buildClientRedirect(req, '/consent', { params: p }));
-  }
-
-  /** Everything /authorize checks before it looks at the session. */
-  private async validateAuthorize(query: AuthorizeQuery) {
-    const p = await this.resolveAuthorizeParams(query);
-
-    // Order matters: validate the basics, then the client, then PKCE —
-    // preserving the original error precedence.
-    this.assertAuthorizeBasics(p);
-    // The rest is shared with the consent endpoints (authorization-request.ts).
-    const { grantedScope, laneOrg } = await checkAuthorizationRequest(
-      { clientRegistry: this.clientRegistry, oauthService: this.oauthService },
-      p,
-    );
-    return { p, grantedScope, laneOrg };
-  }
-
-  /**
-   * RFC 9126: when request_uri is presented, the inbound query params are
-   * ignored (other than client_id, which binds the PAR consumption) and the
-   * pushed values take over. Returns the normalized, camelCase params.
-   */
-  private async resolveAuthorizeParams(q: AuthorizeQuery): Promise<ResolvedAuthorizeParams> {
-    // JAR (RFC 9101): a signed request object's claims take precedence over
-    // the query. Mutually exclusive with request_uri (PAR).
-    let effective = q;
-    if (q.request) {
-      if (q.request_uri) {
-        throw new BadRequestException('request and request_uri are mutually exclusive');
-      }
-      const merged = await this.requestObject.resolve({
-        request: q.request,
-        clientId: q.client_id,
-      });
-      effective = { ...q, ...merged };
-    }
-    const base = queryToParams(effective);
-    if (!effective.request_uri) return base;
-    return this.applyPushedRequest(effective.request_uri, base);
-  }
-
-  /**
-   * RFC 9126: consume the pushed request and let its values take over the
-   * inbound query (client_id already bound the PAR consumption).
-   */
-  private async applyPushedRequest(
-    requestUri: string,
-    base: ResolvedAuthorizeParams,
-  ): Promise<ResolvedAuthorizeParams> {
-    if (!base.clientId) {
-      throw new BadRequestException('client_id is required with request_uri');
-    }
-    const pushed = await this.par.consume(requestUri, base.clientId);
-    if (!pushed) {
-      throw new BadRequestException('Invalid or expired request_uri');
-    }
-    return mergePushed(base, pushed);
-  }
-
-  private assertAuthorizeBasics(p: ResolvedAuthorizeParams): void {
-    if (!p.responseType || p.responseType !== 'code') {
-      throw new BadRequestException('Invalid response_type. Only "code" is supported.');
-    }
-    if (!p.clientId) {
-      throw new BadRequestException('client_id is required');
-    }
-    if (!p.redirectUri) {
-      throw new BadRequestException('redirect_uri is required');
-    }
   }
 
   private async handleSilentSso(

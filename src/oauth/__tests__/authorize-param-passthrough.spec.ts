@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { OAuthController } from '../oauth.controller';
+import { AuthorizeRequestResolver } from '../authorize-request-resolver.service';
 import { ConsentService } from '../consent.service';
 import { OAuthService } from '../oauth.service';
 import { OAuthClientRegistryService } from '../oauth-client-registry.service';
@@ -139,10 +140,8 @@ function harness({
   return {
     controller: new OAuthController(
       oauthService,
-      clientRegistry,
-      par,
+      new AuthorizeRequestResolver(oauthService, clientRegistry, par, requestObject),
       stepUp,
-      requestObject,
       consent,
     ),
     createAuthorizationCode,

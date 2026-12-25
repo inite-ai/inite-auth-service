@@ -8,6 +8,7 @@ import { PersonalWorkspaceService } from './personal-workspace.service';
 import { OAuthM2mService } from './oauth-m2m.service';
 import { OAuthOriginsService } from './oauth-origins.service';
 import { OAuthController } from './oauth.controller';
+import { AuthorizeRequestResolver } from './authorize-request-resolver.service';
 import { OAuthRequestController } from './oauth-request.controller';
 import { OAuthSessionController } from './oauth-session.controller';
 import { OAuthUserinfoController } from './oauth-userinfo.controller';
@@ -54,6 +55,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
   imports: [IdentityModule, EmailModule, forwardRef(() => AuthModule)],
   providers: [
     OAuthService,
+    AuthorizeRequestResolver,
     ConsentTicketService,
     DeviceApprovalTicketService,
     DeviceRequestGuard,

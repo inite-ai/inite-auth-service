@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import { JWKS_KID } from '../common/jwks.service';
 
 /** What a Security Event Token (RFC 8417) is built from. */
@@ -8,8 +9,19 @@ export interface EventTokenRequest {
   claims?: Record<string, unknown>;
 }
 
-/** The protected header of a security event token: `typ: secevent+jwt`. */
-export const EVENT_TOKEN_HEADER = { alg: 'RS256', kid: JWKS_KID, typ: 'secevent+jwt' } as const;
+/**
+ * The protected header of a security event token: `typ: secevent+jwt`, and
+ * the `kid` of the active signing key as /.well-known/jwks.json publishes it
+ * (JWT_ACTIVE_KID, read the way JwksService and the JwtModule read it), so a
+ * receiver selects the key by `kid` during and after a rotation too.
+ */
+export function eventTokenHeader(config: ConfigService): {
+  alg: 'RS256';
+  kid: string;
+  typ: 'secevent+jwt';
+} {
+  return { alg: 'RS256', kid: config.get<string>('JWT_ACTIVE_KID', JWKS_KID), typ: 'secevent+jwt' };
+}
 
 /** The claims of a security event token that are not set by name at signing. */
 export function eventTokenClaims(

@@ -13,7 +13,6 @@ import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
-import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { AuthService } from './auth.service';
 import { PasskeyService } from './passkey.service';
 import { JwtOrSessionGuard } from './guards/jwt-or-session.guard';
@@ -21,6 +20,7 @@ import { LoggerService } from '../common/logger.service';
 import { establishSession } from './session/establish-session';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PASSKEY_AMR } from './operator-assurance';
+import { authenticationResponseOf } from './passkey-response';
 import { Access } from '../access/access.decorator';
 
 /**
@@ -70,7 +70,7 @@ export class PasskeyStepUpController {
     const userId = requirePerson(principalOfRequest(req)).userId;
     // The challenge is read from Redis and consumed (see PasskeyController).
     const result = await this.passkeyService.verifyAuthenticationResponse(
-      body.response as unknown as AuthenticationResponseJSON,
+      authenticationResponseOf(body.response),
     );
     // A step-up never changes who is signed in: the assertion has to come
     // from a passkey of the same account.

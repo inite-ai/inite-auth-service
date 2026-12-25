@@ -201,7 +201,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'policy.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
   'passkey.added': { outcome: 'success', class: 'change' },
   'passkey.removed': { outcome: 'success', class: 'change' },
-  'passkey.refused': { outcome: 'refused', class: 'volume' },
+  'passkey.refused': { outcome: 'refused', class: 'volume', attempt: true, sampled: ATTEMPTS },
   'email.change_requested': { outcome: 'success', class: 'change' },
   'email.verification_failed': { outcome: 'failure', class: 'volume', attempt: true },
   'email.code_burned': { outcome: 'refused', class: 'change' },

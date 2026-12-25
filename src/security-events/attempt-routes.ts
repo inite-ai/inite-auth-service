@@ -91,8 +91,10 @@ export const ATTEMPT_ROUTES: Readonly<Record<string, AttemptRoute>> = {
   'IdentityController.linkWallet': credential('wallet', 'linked'),
   'IdentityController.linkTonWallet': credential('wallet', 'linked'),
   'IdentityController.unlinkWallet': credential('wallet', 'unlinked'),
-  'PasskeyController.verifyRegistration': credential('passkey', 'added'),
-  'PasskeyController.deletePasskey': credential('passkey', 'removed'),
+  // Success is `passkey.added` / `passkey.removed`, and a ceremony the server
+  // did not accept `passkey.refused`, written where they happen.
+  'PasskeyController.verifyRegistration': credential('passkey', 'added', false),
+  'PasskeyController.deletePasskey': credential('passkey', 'removed', false),
   'TelegramLinkController.link': credential('telegram', 'linked'),
   'TelegramLinkController.unlink': credential('telegram', 'unlinked'),
   // Sessions

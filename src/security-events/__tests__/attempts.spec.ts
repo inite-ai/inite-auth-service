@@ -207,6 +207,44 @@ describe('one request, one row about its attempt', () => {
     });
   });
 
+  it('a passkey the server did not accept is recorded once, as passkey.refused', async () => {
+    const req = { user: { userId: 'user-9' } };
+    await request('PasskeyController.verifyRegistration', req, () => {
+      emitSecurityEvent({
+        event: 'passkey.refused',
+        door: 'passkey',
+        subjectUserId: 'user-9',
+        actor: { kind: 'person', userId: 'user-9' },
+        reason: 'challenge_expired',
+      });
+      throw new UnauthorizedException('This passkey request expired or was already used. Try again.');
+    });
+    expect(captured.records).toHaveLength(1);
+    expect(captured.records[0]).toMatchObject({
+      event: 'passkey.refused',
+      reason: 'challenge_expired',
+      subjectUserId: 'user-9',
+    });
+  });
+
+  it('a passkey added or removed is not recorded a second time by the door', async () => {
+    // `passkey.added` / `passkey.removed` are written where the change happens.
+    const req = { user: { userId: 'user-9' } };
+    await request('PasskeyController.verifyRegistration', req, () => ({ verified: true }));
+    await request('PasskeyController.deletePasskey', req, () => ({ success: true }));
+    expect(captured.records).toHaveLength(0);
+    // A refusal nothing more specific described is still the door's own row.
+    await request('PasskeyController.deletePasskey', req, () => {
+      throw new HttpException({ error: 'conflict', statusCode: 409 }, 409);
+    });
+    expect(captured.records).toHaveLength(1);
+    expect(captured.records[0]).toMatchObject({
+      event: 'credential.change_refused',
+      reason: 'conflict',
+      subjectUserId: 'user-9',
+    });
+  });
+
   it('1000 refused requests from 1000 networks write 1000 rows', async () => {
     for (let i = 0; i < 1000; i += 1) {
       await request(

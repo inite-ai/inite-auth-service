@@ -39,7 +39,7 @@ import { Access } from '../access/access.decorator';
 import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
 import { requestContext } from '../common/request-context';
 import { emitSecurityEvent } from '../security-events/emit';
-import { refusalReason } from '../security-events/http-refusal';
+import { reasonOfRefusal } from '../security-events/reasons';
 
 @ApiTags('auth')
 @Access.person()
@@ -114,7 +114,7 @@ export class PasskeyController {
             door: 'passkey',
             subjectUserId: userId,
             actor: { kind: 'person', userId },
-            reason: refusalReason(error),
+            reason: reasonOfRefusal(error),
           });
         }
         throw error;

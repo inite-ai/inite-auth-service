@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { AttemptNote } from '../security-events/attempt';
+import type { AttemptNote } from './attempt-note';
 
 /**
  * Per-request data stored in AsyncLocalStorage so any code path
@@ -17,7 +17,7 @@ export interface RequestData {
   traceId?: string;
   ip?: string;
   userAgent?: string;
-  /** What this request is trying, for its security event (security-events/attempt.ts). */
+  /** What this request is trying, for its security event (attempt-note.ts). */
   attempt?: AttemptNote;
 }
 

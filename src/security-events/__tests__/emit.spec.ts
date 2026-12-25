@@ -235,6 +235,7 @@ describe('the security event emitter', () => {
         'password_reset.requested': 120,
         'password_reset.refused': 120,
         'credential.change_refused': 120,
+        'passkey.refused': 120,
         'step_up.refused': 120,
         'device.code_requested': 120,
         'device.refused': 120,

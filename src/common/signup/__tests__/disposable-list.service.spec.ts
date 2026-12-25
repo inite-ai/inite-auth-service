@@ -270,6 +270,15 @@ describe('the list of disposable e-mail domains is fetched and kept by the servi
       kind: 'error',
       code: 'not_https',
     });
+    // With nothing replaced: a source that is not on a public address is not asked.
+    expect(await fetchDomainList('https://127.0.0.1/list.txt')).toEqual({
+      kind: 'error',
+      code: 'refused_address',
+    });
+    expect(await fetchDomainList('https://lists.stub.test:8443/list.txt')).toEqual({
+      kind: 'error',
+      code: 'refused_port',
+    });
 
     stub.answer = { body: listOf(10) };
     const { service, table, settings } = build();

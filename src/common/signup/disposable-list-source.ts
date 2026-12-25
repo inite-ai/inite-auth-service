@@ -1,3 +1,5 @@
+import { BlockedFetch, safeFetch, type SafeResponse } from '../safe-fetch';
+
 /**
  * One fetch of one source of disposable e-mail domains, and the reading of
  * what came back. No state: DisposableListService decides what to do with it.
@@ -57,40 +59,38 @@ export function parseDomainList(text: string): string[] | null {
   return [...domains].sort();
 }
 
-/** The body as text, or null once it is longer than the cap. */
-async function boundedText(response: Response): Promise<string | null> {
-  if (Number(response.headers.get('content-length') ?? 0) > SOURCE_MAX_BYTES) return null;
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > SOURCE_MAX_BYTES) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
+/** How a source is fetched: `safeFetch`, or in tests the same with a loopback stub let through. */
+export type SourceFetch = typeof safeFetch;
 
-async function answerOf(response: Response): Promise<SourceAnswer> {
+function answerOf(response: SafeResponse): SourceAnswer {
   if (response.status === 304) return { kind: 'not-modified' };
-  if (!response.ok) return { kind: 'error', code: `http_${response.status}` };
-  const text = await boundedText(response);
-  if (text === null) return { kind: 'error', code: 'too_large' };
-  const domains = parseDomainList(text);
+  if (response.status < 200 || response.status > 299) {
+    return { kind: 'error', code: `http_${response.status}` };
+  }
+  const domains = parseDomainList(response.text());
   if (!domains) return { kind: 'error', code: 'not_a_list' };
   if (domains.length === 0) return { kind: 'error', code: 'empty' };
-  return { kind: 'list', domains, etag: response.headers.get('etag') };
+  const etag = response.headers.etag;
+  return { kind: 'list', domains, etag: typeof etag === 'string' ? etag : null };
 }
 
+/** Why a fetch did not happen or did not finish, as a stable code. */
+function codeOf(error: unknown): string {
+  if (!(error instanceof BlockedFetch)) return 'unreachable';
+  if (error.reason === 'size') return 'too_large';
+  if (error.reason === 'timeout') return 'timeout';
+  // address, port, protocol, redirects: the URL is one this server does not fetch.
+  return `refused_${error.reason}`;
+}
+
+/**
+ * Ask one source. Through `safeFetch` (common/safe-fetch.ts): https only,
+ * a public address only (checked on the connection itself), no redirect
+ * followed, the body and the time bounded.
+ */
 export async function fetchDomainList(
   url: string,
-  opts: { etag?: string | null; fetchImpl: typeof fetch; timeoutMs?: number },
+  opts: { etag?: string | null; fetchImpl?: SourceFetch; timeoutMs?: number } = {},
 ): Promise<SourceAnswer> {
   if (!httpsUrl(url)) return { kind: 'error', code: 'not_https' };
   const headers: Record<string, string> = {
@@ -99,18 +99,15 @@ export async function fetchDomainList(
   };
   if (opts.etag) headers['if-none-match'] = opts.etag;
   try {
-    const response = await opts.fetchImpl(url, {
+    const response = await (opts.fetchImpl ?? safeFetch)(url, {
       headers,
-      redirect: 'error',
-      signal: AbortSignal.timeout(opts.timeoutMs ?? SOURCE_TIMEOUT_MS),
+      requireHttps: true,
+      maxRedirects: 0,
+      maxBytes: SOURCE_MAX_BYTES,
+      timeoutMs: opts.timeoutMs ?? SOURCE_TIMEOUT_MS,
     });
-    return await answerOf(response);
+    return answerOf(response);
   } catch (error: unknown) {
-    // A DOMException from AbortSignal.timeout is not always an `Error` of this realm.
-    const name = String((error as { name?: unknown } | null)?.name ?? '');
-    return {
-      kind: 'error',
-      code: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unreachable',
-    };
+    return { kind: 'error', code: codeOf(error) };
   }
 }

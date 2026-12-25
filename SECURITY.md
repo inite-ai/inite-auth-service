@@ -148,8 +148,10 @@ of it is an env var.
     `raw.githubusercontent.com` and no other host for this: an https `GET`
     with a generic `User-Agent`, `Accept` and, after the first time,
     `If-None-Match`. No credentials, no cookie and nothing about this
-    server's users or their addresses is sent. Redirects are not followed;
-    the answer is bounded to 8 MB and 20 s.
+    server's users or their addresses is sent. The request goes through
+    `safeFetch` (`src/common/safe-fetch.ts`): https on port 443 only, a
+    public address only, redirects not followed, the answer bounded to 8 MB
+    and 20 s.
   - *Refresh.* Each source is asked every
     `SIGNUP_DISPOSABLE_LIST_REFRESH_HOURS` (default 24), by one instance at
     a time (a Redis lock); the others reload when the stored hash changes

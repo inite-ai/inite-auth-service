@@ -7,7 +7,8 @@ import { SettingsService } from '../settings/settings.service';
 import { settingDef } from '../settings/settings.registry';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { fetchedDisposableDomainCount, setFetchedDisposableDomains } from './disposable-email';
-import { fetchDomainList, parseSources } from './disposable-list-source';
+import { safeFetch } from '../safe-fetch';
+import { fetchDomainList, parseSources, type SourceFetch } from './disposable-list-source';
 
 export const DISPOSABLE_LIST_REFRESHED_EVENT = 'signup.disposable_list.refreshed';
 export const DISPOSABLE_LIST_REFRESH_FAILED_EVENT = 'signup.disposable_list.refresh_failed';
@@ -87,7 +88,7 @@ export interface DisposableListStatus {
 export class DisposableListService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DisposableListService.name);
   /** Replaced in tests. */
-  fetchImpl: typeof fetch = (...args) => fetch(...args);
+  fetchImpl: SourceFetch = safeFetch;
   /** What is in memory: the hashes of the rows it was built from. */
   private loaded = '';
 

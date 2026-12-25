@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { safeFetch } from '../safe-fetch';
+import type { SourceFetch } from './disposable-list-source';
 
 /** What a stub source answers next, and what it was asked. */
 export interface SourceStub {
@@ -8,8 +10,8 @@ export interface SourceStub {
   requests: Array<{ headers: IncomingMessage['headers'] }>;
   /** The next answers: a body is served 200 with `etag`; a number is that status; 'hang' never answers. */
   answer: { body?: string; status?: number; etag?: string; hang?: boolean };
-  /** A `fetch` that sends https://<stub host>/… to the stub over loopback HTTP, and nothing anywhere else. */
-  fetchImpl: typeof fetch;
+  /** `safeFetch` with https://<stub host>/… carried to the stub over loopback HTTP, and nothing anywhere else. */
+  fetchImpl: SourceFetch;
   close(): Promise<void>;
 }
 
@@ -17,10 +19,11 @@ const STUB_HOST = 'lists.stub.test';
 
 /**
  * A local HTTP server standing in for a source of disposable e-mail domains.
- * The service only asks https URLs; the `fetchImpl` returned here is what
- * carries such a request to the loopback server, so the request and the
- * answer are real HTTP (headers, ETag, 304, a body cut off by the cap, a
- * timeout) and no test reaches the network.
+ * The service only asks https URLs on public addresses; the `fetchImpl`
+ * returned here is the service's own `safeFetch` with that one request
+ * carried to the loopback server, so the request and the answer are real
+ * HTTP (headers, ETag, 304, a body cut off by the cap, a timeout) and no
+ * test reaches the network.
  */
 export async function startSourceStub(path = '/disposable.conf'): Promise<SourceStub> {
   const requests: SourceStub['requests'] = [];
@@ -38,11 +41,16 @@ export async function startSourceStub(path = '/disposable.conf'): Promise<Source
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
-  const fetchImpl = ((input: string | URL, init?: RequestInit) => {
+  const fetchImpl: SourceFetch = (input, options = {}) => {
     const url = new URL(String(input));
     if (url.host !== STUB_HOST) throw new TypeError(`the test asked ${url.host}: not the stub`);
-    return fetch(`http://127.0.0.1:${port}${url.pathname}`, init);
-  }) as typeof fetch;
+    return safeFetch(`http://127.0.0.1:${port}${url.pathname}`, {
+      ...options,
+      requireHttps: false,
+      ports: [port],
+      allowPrivateHosts: ['127.0.0.1'],
+    });
+  };
   return {
     url: `https://${STUB_HOST}${path}`,
     requests,

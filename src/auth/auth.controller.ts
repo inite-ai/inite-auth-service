@@ -1,3 +1,4 @@
+import { sessionSecret } from '../common/session-secret';
 import { SESSION_COOKIE } from '../common/session-cookie';
 import {
   Controller,
@@ -58,8 +59,7 @@ export class AuthController {
     @Optional() private readonly identityEmail?: IdentityEmailService,
   ) {
     this.logger.setContext('AuthController');
-    this.sessionSecret = configService.get<string>('SESSION_SECRET') ||
-                         configService.get<string>('JWT_SECRET') || '';
+    this.sessionSecret = sessionSecret(configService);
   }
 
   // ==================== Password Auth (Legacy) ====================

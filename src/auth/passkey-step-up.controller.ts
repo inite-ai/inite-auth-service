@@ -1,3 +1,4 @@
+import { sessionSecret } from '../common/session-secret';
 import { principalOfRequest, requirePerson } from '../access/current-principal.decorator';
 import {
   Controller,
@@ -45,8 +46,7 @@ export class PasskeyStepUpController {
     config: ConfigService,
   ) {
     this.logger.setContext('PasskeyStepUpController');
-    this.sessionSecret =
-      config.get<string>('SESSION_SECRET') || config.get<string>('JWT_SECRET') || '';
+    this.sessionSecret = sessionSecret(config);
   }
 
   @Post('options')

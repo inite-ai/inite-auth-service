@@ -1,3 +1,4 @@
+import { sessionSecret } from '../../common/session-secret';
 import {
   Controller,
   Get,
@@ -40,10 +41,7 @@ export class FederationController {
     private readonly config: ConfigService,
   ) {
     this.logger.setContext('FederationController');
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   @Access.public('which sign-in providers are switched on')
@@ -114,7 +112,14 @@ export class FederationController {
       return;
     }
 
-    await this.establishSession(req, res, result.user.id);
+    // Fresh session id (no fixation), the user bound, the signed first-party
+    // cookie set. RFC 8176 has no dedicated "federated" value; the assertion
+    // came from an external IdP.
+    await establishSession(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId: result.user.id,
+      amr: ['federated'],
+    });
 
     this.logger.auth('Federated login complete', {
       provider,
@@ -123,20 +128,6 @@ export class FederationController {
     });
 
     res.redirect(result.returnTo);
-  }
-
-  /**
-   * Regenerate the session (fresh id, no fixation), bind the user, and set the
-   * signed first-party cookie — same shape as the magic-link / password flows.
-   */
-  private async establishSession(
-    req: Request,
-    res: Response,
-    userId: string,
-  ): Promise<void> {
-    // RFC 8176 has no dedicated "federated" value; the assertion came from
-    // an external IdP.
-    await establishSession(req, res, { sessionSecret: this.sessionSecret, userId, amr: ['federated'] });
   }
 
 

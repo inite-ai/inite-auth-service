@@ -5,6 +5,11 @@ import { Access } from '../access/access.decorator';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { SuperadminGuard } from '../auth/guards/superadmin.guard';
 import { AdminService } from './admin.service';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { AuthenticatedUser } from '../auth/authenticated-user';
+
+/** Who an action is recorded as done by: the operator's DID, or a machine's subject. */
+const actorOf = (user: AuthenticatedUser): string => (user.kind === 'user' ? user.did : user.sub);
 
 /**
  * Users are platform-wide: these rows carry no tenant, so a company-scoped
@@ -63,8 +68,9 @@ export class AdminController {
       profession: string;
       metadata: Record<string, unknown>;
     }>,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.adminService.updateUser(userId, body);
+    return this.adminService.updateUser(userId, body, actorOf(user));
   }
 
   @Put('users/:userId/roles')
@@ -72,14 +78,15 @@ export class AdminController {
   async updateUserRoles(
     @Param('userId') userId: string,
     @Body() body: { roles: string[] },
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.adminService.updateUserRoles(userId, body.roles);
+    return this.adminService.updateUserRoles(userId, body.roles, actorOf(user));
   }
 
   @Delete('users/:userId')
   @UseGuards(SuperadminGuard)
-  async deleteUser(@Param('userId') userId: string) {
-    return this.adminService.deleteUser(userId);
+  async deleteUser(@Param('userId') userId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.adminService.deleteUser(userId, actorOf(user));
   }
 
   /**
@@ -93,7 +100,12 @@ export class AdminController {
   async revokeUserSessions(
     @Param('userId') userId: string,
     @Body() body: { reason?: string; lockoutHours?: number } = {},
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.adminService.revokeAllUserSessions(userId, body);
+    return this.adminService.revokeAllUserSessions(userId, {
+      reason: body.reason,
+      lockoutHours: body.lockoutHours,
+      actor: actorOf(user),
+    });
   }
 }

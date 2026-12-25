@@ -28,19 +28,21 @@ function whereOf(filters: SecurityEventFilters): Prisma.SecurityEventWhereInput 
   return and.length > 0 ? { AND: and } : {};
 }
 
+/** A record as the row Prisma inserts: an absent `details` is SQL NULL, not JSON null. */
+export function securityEventRow(record: SecurityEventRecord): Prisma.SecurityEventCreateInput {
+  return {
+    ...record,
+    details: record.details === null ? Prisma.DbNull : (record.details as Prisma.InputJsonValue),
+  };
+}
+
 /** The `security_events` table: rows go in, are read by an operator, and age out. */
 @Injectable()
 export class SecurityEventsStore {
   constructor(private readonly prisma: PrismaService) {}
 
   async insert(record: SecurityEventRecord): Promise<void> {
-    await this.prisma.securityEvent.create({
-      data: {
-        ...record,
-        details:
-          record.details === null ? Prisma.DbNull : (record.details as Prisma.InputJsonValue),
-      },
-    });
+    await this.prisma.securityEvent.create({ data: securityEventRow(record) });
   }
 
   /** Newest first, at most 200 a page. The id is a 64-bit number, returned as text. */

@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { JwtService } from '@nestjs/jwt';
 import {
   accountDisabledNoGrant,
@@ -197,13 +198,13 @@ describe.each(cases)('a disabled account (%s) is refused', (_name, user) => {
 describe('AccountStateService', () => {
   function build(user: Record<string, unknown> | null) {
     const redis = memoryRedis();
-    const prisma = {
+    const prisma = withChangeTransaction({
       user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
       refreshToken: { updateMany: jest.fn(async () => ({ count: 2 })) },
       magicLink: { deleteMany: jest.fn(async () => ({ count: 1 })) },
       agent: { updateMany: jest.fn(async () => ({ count: 1 })) },
-    };
-    const audit = { record: jest.fn(async () => undefined) };
+    });
+    const audit = { record: jest.fn(async () => undefined), recordRow: jest.fn(async () => undefined) };
     return { service: new AccountStateService(prisma as never, redis as never, audit as never), prisma, redis, audit };
   }
   const id = '00000000-0000-4000-8000-000000000001';
@@ -223,7 +224,7 @@ describe('AccountStateService', () => {
     );
     expect(prisma.magicLink.deleteMany).toHaveBeenCalledWith({ where: { userId: id } });
     expect(Number(redis.store.get(`session:cutoff:${id}`))).toBeGreaterThan(0);
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.disabled' }));
+    expect(audit.recordRow).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.disabled' }));
   });
 
   it('enable clears every marker; a ban marker is not kept as a password', async () => {
@@ -233,7 +234,7 @@ describe('AccountStateService', () => {
       where: { id },
       data: { disabledAt: null, disabledReason: null, lockoutUntil: null, failedLoginCount: 0, passwordHash: null },
     });
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.enabled' }));
+    expect(audit.recordRow).toHaveBeenCalledWith(expect.objectContaining({ event: 'admin.user.enabled' }));
   });
 
   it('enable refuses an account that is not disabled', async () => {

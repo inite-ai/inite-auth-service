@@ -61,6 +61,7 @@ const ONE_OF_EACH: SecurityEvent[] = [
   { event: 'consent.refused', subjectUserId: 'u1', clientId: 'c1', details: leaky },
   { event: 'consent.revoked', subjectUserId: 'u1', clientId: 'c1', details: leaky },
   { event: 'client.registered', clientId: 'dcr_1', via: 'dcr', details: leaky },
+  { event: 'setting.changed', targetType: 'setting', targetId: 'X', details: leaky },
   {
     event: 'admin.action',
     action: 'admin.settings.updated',

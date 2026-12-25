@@ -184,6 +184,22 @@ export class AccountAutoSuspension {
         actor: AUTO_SUSPEND_ACTOR,
         reason: `auto:${cause.rule}`,
         cause: 'auto_suspend',
+        // Written with the disable (must-write.ts): no suspension without its record.
+        also: [
+          {
+            event: 'account.suspended',
+            rule: cause.rule,
+            subjectUserId: cause.userId,
+            actor: { kind: 'system' },
+            reason: 'account_disabled',
+            details: {
+              ...cause.details,
+              count: cause.count,
+              threshold: cause.threshold,
+              windowSeconds: cause.windowSeconds,
+            },
+          },
+        ],
       });
       return true;
     } catch (error: unknown) {
@@ -206,19 +222,6 @@ export class AccountAutoSuspension {
       const mark = handledKey(cause.userId);
       if (!(await this.redis.setIfAbsent(mark, cause.rule, HANDLED_SECONDS))) return 'recently_suspended';
       if (!(await this.disable(cause, mark))) return 'cap_reached';
-      this.events.emit({
-        event: 'account.suspended',
-        rule: cause.rule,
-        subjectUserId: cause.userId,
-        actor: { kind: 'system' },
-        reason: 'account_disabled',
-        details: {
-          ...cause.details,
-          count: cause.count,
-          threshold: cause.threshold,
-          windowSeconds: cause.windowSeconds,
-        },
-      });
       this.logger.warn(
         `account suspended: rule=${cause.rule} subject=${cause.userId} count=${cause.count} ` +
           `threshold=${cause.threshold}`,

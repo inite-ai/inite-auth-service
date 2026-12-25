@@ -83,6 +83,15 @@ export class OAuthAuditService {
     // log and its own table even when the audit row below cannot be written.
     const securityEvent = securityEventFromAudit(input);
     if (securityEvent) emitSecurityEvent(securityEvent);
+    await this.recordRow(input);
+  }
+
+  /**
+   * The audit row alone. For a change whose security event was written in
+   * the change's own transaction (security-events/must-write.ts): a second
+   * event from here would count it twice.
+   */
+  async recordRow(input: AuditEventInput): Promise<void> {
     try {
       const companyId = await this.resolveCompanyId(input);
       const metadata = this.buildMetadata(input);

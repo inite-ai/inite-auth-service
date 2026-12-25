@@ -9,8 +9,15 @@ export interface SecurityEventSinks {
   /** The `security_events` table. Rejections are counted, never thrown at the caller. */
   persist?: (record: SecurityEventRecord) => Promise<unknown>;
   count?: (record: SecurityEventRecord) => void;
-  persistFailed?: (record: SecurityEventRecord, error: unknown) => void;
+  /**
+   * A row that was not stored. `lost`: the action went on and only the log
+   * line exists. `change_rolled_back`: the row was to be written with a
+   * change (must-write.ts), and the change was not made.
+   */
+  persistFailed?: (record: SecurityEventRecord, error: unknown, effect: WriteFailureEffect) => void;
 }
+
+export type WriteFailureEffect = 'lost' | 'change_rolled_back';
 
 const toStdout = (line: string): void => void process.stdout.write(`${line}\n`);
 let sinks: SecurityEventSinks = { write: toStdout };
@@ -20,6 +27,11 @@ export function connectSecurityEventSinks(next: Partial<SecurityEventSinks>): Se
   const previous = sinks;
   sinks = { ...sinks, ...next };
   return previous;
+}
+
+/** The sinks as connected now, for the must-write path (must-write.ts). */
+export function securityEventSinks(): SecurityEventSinks {
+  return sinks;
 }
 
 export function resetSecurityEventSinks(to: SecurityEventSinks = { write: toStdout }): void {
@@ -61,9 +73,13 @@ function overSample(record: SecurityEventRecord, now: number): boolean {
 }
 
 /**
- * The one emitter. Every security event of this server passes here: it is
- * counted, written as a JSON line, and stored. Never throws and never waits
- * for the database: recording an event must not fail or slow what it records.
+ * The best-effort emitter: the event is counted, written as a JSON line, and
+ * stored. Never throws and never waits for the database, so recording an
+ * event cannot fail or slow what it records. That is right for what there is
+ * much of (sign-ins, tokens, refusals). A change to an account, a client, a
+ * privilege or the configuration is written with the change instead, and
+ * fails it when it cannot be written: `changeWithSecurityEvents`
+ * (must-write.ts).
  */
 export function emitSecurityEvent(event: SecurityEvent): void {
   try {
@@ -77,7 +93,7 @@ export function emitSecurityEvent(event: SecurityEvent): void {
     }
     if (overSample(record, Date.now())) return;
     sinks.write(securityEventLine(record));
-    sinks.persist?.(record).catch((error: unknown) => sinks.persistFailed?.(record, error));
+    sinks.persist?.(record).catch((error: unknown) => sinks.persistFailed?.(record, error, 'lost'));
   } catch {
     // An event that cannot be built is dropped: the action it describes goes on.
   }

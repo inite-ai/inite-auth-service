@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminService } from '../admin.service';
 import { AdminClientsService } from '../admin-clients.service';
@@ -75,6 +76,9 @@ describe('AdminService', () => {
       },
     };
 
+    // The interactive form runs against the same mock; the batch form is kept.
+    withChangeTransaction(mockPrisma);
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AdminService,
@@ -96,7 +100,7 @@ describe('AdminService', () => {
       mockPrisma.refreshToken.updateMany.mockResolvedValue({ count: 3 });
       mockPrisma.user.update.mockResolvedValue({});
 
-      const audit = { record: jest.fn().mockResolvedValue(undefined) };
+      const audit = { recordRow: jest.fn().mockResolvedValue(undefined) };
       const backchannel = { fanOut: jest.fn().mockResolvedValue(2) };
       const s = new AdminService(
         mockPrisma as unknown as PrismaService,
@@ -123,7 +127,7 @@ describe('AdminService', () => {
           }),
         }),
       );
-      expect(audit.record).toHaveBeenCalledWith(
+      expect(audit.recordRow).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'admin.user.sessions_revoked',
           sub: 'did:key:abc',

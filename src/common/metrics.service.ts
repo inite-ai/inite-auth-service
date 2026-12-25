@@ -102,7 +102,9 @@ export class MetricsService implements OnModuleInit {
 
     this.securityEventWriteFailures = new Counter({
       name: 'security_event_write_failures_total',
-      help: 'Security events that reached the log but not the security_events table',
+      help:
+        'Security events not stored in the security_events table, by class (change, volume) and effect (lost: only the log line exists; change_rolled_back: the change it belonged to was not made)',
+      labelNames: ['class', 'effect'] as const,
       registers: [this.registry],
     });
 

@@ -18,6 +18,8 @@ import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { AccountStateService } from '../account/account-state.service';
+import { changeWithSecurityEvents } from '../security-events/must-write';
+import { rolesOf, userAction, userUpdated } from './admin-user-events';
 
 const tierOf = (u: { metadata: unknown }) =>
   adminTier(u.metadata as Record<string, unknown> | null);
@@ -102,6 +104,7 @@ export class AdminService {
       profession: string;
       metadata: Record<string, unknown>;
     }>,
+    actor?: string | null,
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) return null;
@@ -127,32 +130,44 @@ export class AdminService {
       disabledAt: user.disabledAt,
     });
 
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: updateData,
-    });
+    const updated = await changeWithSecurityEvents(
+      this.prisma,
+      (tx) => tx.user.update({ where: { id: userId }, data: updateData }),
+      () => userUpdated(user, data, { userId, actor, written: Object.keys(updateData) }),
+    );
     return stripUserSecrets(updated);
   }
 
-  async updateUserRoles(userId: string, roles: string[]) {
+  /** The platform roles of an account, written with the event that names the old and the new. */
+  async updateUserRoles(userId: string, roles: string[], actor?: string | null) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) return null;
 
     await assertNotLastSuperadmin(this.prisma, user, { ...user, metadata: { roles } });
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        metadata: {
-          ...(user.metadata as Record<string, unknown>),
-          roles,
-          isAdmin: roles.includes('admin'),
-        } as Prisma.InputJsonValue,
-      },
-    });
+    const updated = await changeWithSecurityEvents(
+      this.prisma,
+      (tx) =>
+        tx.user.update({
+          where: { id: userId },
+          data: {
+            metadata: {
+              ...(user.metadata as Record<string, unknown>),
+              roles,
+              isAdmin: roles.includes('admin'),
+            } as Prisma.InputJsonValue,
+          },
+        }),
+      () =>
+        userAction(
+          'admin.user.roles_updated',
+          { userId, actor },
+          { sub: user.did, old: rolesOf(user.metadata), new: roles },
+        ),
+    );
     return stripUserSecrets(updated);
   }
 
-  async deleteUser(userId: string) {
+  async deleteUser(userId: string, actor?: string | null) {
     // The DID is the `sub` every relying party knows the user by, and it is
     // gone with the row — read it first.
     const user = await this.prisma.user.findUnique({
@@ -161,7 +176,11 @@ export class AdminService {
     });
     if (user) await assertNotLastSuperadmin(this.prisma, user, null);
     // Cascade delete handles related records
-    await this.prisma.user.delete({ where: { id: userId } });
+    await changeWithSecurityEvents(
+      this.prisma,
+      (tx) => tx.user.delete({ where: { id: userId } }),
+      () => userAction('admin.user.deleted', { userId, actor }, { sub: user?.did }),
+    );
     if (user?.did) {
       await this.ssf?.emit({
         eventType: CAEP_EVENTS.accountPurged,
@@ -187,7 +206,7 @@ export class AdminService {
    */
   async revokeAllUserSessions(
     userId: string,
-    opts: { reason?: string; lockoutHours?: number } = {},
+    opts: { reason?: string; lockoutHours?: number; actor?: string | null } = {},
   ): Promise<{
     success: true;
     refreshTokensRevoked: number;
@@ -211,29 +230,43 @@ export class AdminService {
     const lockoutHours = Math.min(Math.max(opts.lockoutHours ?? 24, 0), 24 * 7);
     const lockoutUntil = new Date(now.getTime() + lockoutHours * 60 * 60 * 1000);
 
-    // 1) Revoke every active refresh token. Use updateMany so we
-    //    pick up tokens across all clients in one statement.
-    const revoked = await this.prisma.refreshToken.updateMany({
-      where: { userId, revoked: false },
-      data: { revoked: true, revokedAt: now },
-    });
-    await this.prisma.refreshToken.updateMany({
-      where: keptPairsIn({ userId }),
-      data: ERASED_REPLAY,
-    });
-
-    // 2) Lockout so password login can't immediately reissue. The
-    //    user-flow timing-equaliser already runs the lockout check
-    //    before bcrypt, so this is sharp.
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { lockoutUntil, failedLoginCount: 0 },
-    });
-    // A lock set here is an administrative one: until it lapses the account
-    // is refused on every sign-in method, not only the password
-    // (account-state.ts). Its browser sessions, sign-in links and agents
-    // end now, with the refresh tokens above.
-    await this.accountState?.endAccess(userId);
+    // 1) Revoke every active refresh token (one statement, across all
+    //    clients), 2) lock the account so password login cannot reissue at
+    //    once: the timing-equaliser checks the lock before bcrypt. A lock set
+    //    here is an administrative one: until it lapses the account is
+    //    refused on every sign-in method (account-state.ts), and its browser
+    //    sessions, sign-in links and agents end with the refresh tokens.
+    //    All of it is one transaction with the security event
+    //    (must-write.ts): a kick that cannot be recorded is not made.
+    const accountState = this.accountState;
+    const revoked = await changeWithSecurityEvents(
+      this.prisma,
+      async (tx) => {
+        const tokens = await tx.refreshToken.updateMany({
+          where: { userId, revoked: false },
+          data: { revoked: true, revokedAt: now },
+        });
+        await tx.refreshToken.updateMany({ where: keptPairsIn({ userId }), data: ERASED_REPLAY });
+        await tx.user.update({
+          where: { id: userId },
+          data: { lockoutUntil, failedLoginCount: 0 },
+        });
+        await accountState?.endAccess(userId, tx);
+        return tokens;
+      },
+      (tokens) =>
+        userAction(
+          'admin.user.sessions_revoked',
+          { userId, actor: opts.actor },
+          {
+            sub: user.did,
+            refreshTokensRevoked: tokens.count,
+            lockoutHours,
+            lockoutUntil: lockoutUntil.toISOString(),
+            reason: opts.reason ?? null,
+          },
+        ),
+    );
 
     // 3) Best-effort back-channel logout fan-out. Bounded by the
     //    service's per-RP timeout so a slow RP can't tail-latency
@@ -249,9 +282,9 @@ export class AdminService {
       }
     }
 
-    // 4) Audit.
+    // 4) The audit-trail row; the security event is written with the change.
     this.audit
-      ?.record({
+      ?.recordRow({
         event: 'admin.user.sessions_revoked',
         sub: user.did,
         success: true,
@@ -285,42 +318,13 @@ export class AdminService {
     return this.clients.getOAuthClientById(clientId);
   }
 
-  createOAuthClient(data: {
-    name: string;
-    clientId: string;
-    redirectUris: string[];
-    allowedScopes?: string[];
-    allowedGrants?: string[];
-    companyId?: string | null;
-    allowedAudiences?: string[];
-    backchannelLogoutUri?: string | null;
-    customClaims?: unknown;
-    firstParty?: boolean;
-    machineOperator?: boolean;
-    operatorClaims?: boolean;
-  }) {
+  createOAuthClient(data: Parameters<AdminClientsService['createOAuthClient']>[0]) {
     return this.clients.createOAuthClient(data);
   }
 
   updateOAuthClient(
     clientId: string,
-    data: Partial<{
-      name: string;
-      redirectUris: string[];
-      allowedScopes: string[];
-      allowedGrants: string[];
-      companyId: string | null;
-      allowedAudiences: string[];
-      active: boolean;
-      logoUrl: string;
-      privacyPolicyUrl: string;
-      termsOfServiceUrl: string;
-      backchannelLogoutUri: string | null;
-      customClaims: unknown;
-      firstParty: boolean;
-      machineOperator: boolean;
-      operatorClaims: boolean;
-    }>,
+    data: Parameters<AdminClientsService['updateOAuthClient']>[1],
   ) {
     return this.clients.updateOAuthClient(clientId, data);
   }

@@ -11,6 +11,7 @@ export function fakeSettings(
 ): SettingsService {
   return {
     raw: (k: string) => env[k],
+    withoutOverride: (k: string) => env[k],
     flag: (k: string) => (env[k] ?? settingDef(k)?.default) === 'true',
     value: (k: string, fallback = '') => env[k] ?? fallback,
     source: (k: string) => (env[k] !== undefined ? 'env' : 'default'),

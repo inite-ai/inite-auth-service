@@ -6,9 +6,14 @@ import { fakeThrottleRedis } from '../../common/throttle/throttle.test-fixture';
 import { AccountAutoSuspension } from '../account-auto-suspension';
 import snapshot from '../../access/access-policy.snapshot.json';
 import { ADMIN_PRIVILEGED_WRITES, ADMIN_PROBE_ROUTES, ALERT_RULES } from '../alert-rules';
+import type { SecurityEventRecord } from '../catalogue';
 import { emitSecurityEvent } from '../emit';
 import { SecurityAlertsEvaluator } from '../security-alerts.evaluator';
-import { captureSecurityEvents, type CapturedSecurityEvents } from '../security-events.test-fixture';
+import {
+  captureSecurityEvents,
+  withChangeTransaction,
+  type CapturedSecurityEvents,
+} from '../security-events.test-fixture';
 
 const now = new Date('2026-12-24T12:00:00Z');
 const DAY = 86_400_000;
@@ -45,6 +50,9 @@ const account = (n: number, more: Partial<Row> = {}): Row => ({
   vouched: false,
   ...more,
 });
+
+/** The rows written with a change, in its transaction (must-write.ts). */
+const written: SecurityEventRecord[] = [];
 
 /** The tables the suspension and AccountStateService.disable read and write, in memory. */
 function fakeDb(rows: Row[]) {
@@ -90,7 +98,12 @@ function fakeDb(rows: Row[]) {
       }),
     },
   };
-  return { prisma, users, refreshTokens, agents };
+  const withEvents = withChangeTransaction(prisma);
+  withEvents.securityEvent.create.mockImplementation(async ({ data }: { data: SecurityEventRecord }) => {
+    written.push(data);
+    return {};
+  });
+  return { prisma: withEvents, users, refreshTokens, agents };
 }
 
 describe('automatic suspension of an account an alert is about', () => {
@@ -99,6 +112,7 @@ describe('automatic suspension of an account an alert is about', () => {
 
   beforeEach(() => {
     captured = captureSecurityEvents();
+    written.length = 0;
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => {
@@ -108,7 +122,7 @@ describe('automatic suspension of an account an alert is about', () => {
 
   const setup = (rows: Row[], env: Record<string, string> = {}, redis = fakeThrottleRedis()) => {
     const db = fakeDb(rows);
-    const audit = { record: jest.fn(async () => undefined) };
+    const audit = { record: jest.fn(async () => undefined), recordRow: jest.fn(async () => undefined) };
     const state = new AccountStateService(db.prisma as never, redis.redis as never, audit as never);
     const disable = jest.spyOn(state, 'disable');
     const settings = fakeSettings(env);
@@ -149,7 +163,7 @@ describe('automatic suspension of an account an alert is about', () => {
   });
   const manyAddresses = (ids: string[]) =>
     ids.map((subjectUserId) => ({ subjectUserId, createdAt: now, addresses: 9, networks: 8, signIns: 14, lastAt: now }));
-  const of = (event: string) => captured.records.filter((r) => r.event === event);
+  const of = (event: string) => [...captured.records, ...written].filter((r) => r.event === event);
 
   it('the switch, the age and the ceiling are runtime settings beside the thresholds', () => {
     const keys = [
@@ -185,7 +199,7 @@ describe('automatic suspension of an account an alert is about', () => {
     expect(refreshTokens.every((t) => t.revoked)).toBe(true);
     expect(agents.every((a) => a.revokedAt)).toBe(true);
     // The operator's path, with the server named as who did it.
-    expect(audit.record).toHaveBeenCalledWith(
+    expect(audit.recordRow).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'admin.user.disabled',
         metadata: expect.objectContaining({ actor: 'system:security-alerts', refreshTokensRevoked: 2 }),
@@ -286,6 +300,28 @@ describe('automatic suspension of an account an alert is about', () => {
     // A day on, the counts that did it have left every window.
     redis.advance(86_400_000);
     expect(await suspension.consider(cause(uid(1)), now)).toBe('suspended');
+  });
+
+  // The disable and both its events are one transaction (must-write.ts).
+  it('a suspension whose record cannot be stored disables nobody, and can be tried again', async () => {
+    const { suspension, prisma, users, redis } = setup([account(1)]);
+    const store = prisma.securityEvent.create.getMockImplementation()!;
+    prisma.securityEvent.create.mockImplementation(async (row: { data: SecurityEventRecord }) => {
+      if (row.data.event === 'account.suspended') throw new Error('read-only');
+      return store(row);
+    });
+    // The fake applies writes at once; the real transaction rolls them back (must-write.e2e-spec.ts).
+    expect(await suspension.consider(cause(uid(1)), now)).toBe('failed');
+    expect(of('account.suspended')).toEqual([]);
+    expect(captured.lines.filter((line) => line.includes('account.disabled'))).toEqual([]);
+    expect(await redis.redis.exists(`security-alerts:suspended:account:${uid(1)}`)).toBe(false);
+    Object.assign(users.get(uid(1))!, { disabledAt: null, disabledReason: null });
+    written.length = 0;
+    prisma.securityEvent.create.mockImplementation(store);
+    expect(await suspension.consider(cause(uid(1)), now)).toBe('suspended');
+    expect(of('account.disabled')).toEqual([
+      expect.objectContaining({ actorKind: 'system', details: expect.objectContaining({ cause: 'auto_suspend' }) }),
+    ]);
   });
 
   it('a disable that fails is logged, changes nothing and can be tried again', async () => {

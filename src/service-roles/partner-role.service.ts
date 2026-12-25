@@ -2,6 +2,8 @@ import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
+import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
+import type { SecurityEvent } from '../security-events/catalogue';
 import {
   PARTNER_ROLE_SCOPE,
   type PartnerRoleCaller,
@@ -38,7 +40,7 @@ export class PartnerRoleService {
         const before = storedRoles(user.metadata);
         const after = rolesAfter(before, input.code, input.action);
         const changed = !sameRoles(before, after);
-        if (changed && !(await this.write(user, after))) {
+        if (changed && !(await this.change(caller, input, { user, before, after }))) {
           if (attempt < ATTEMPTS) continue;
           throw new PartnerRoleRefusal(409, 'conflict', 'The account changed meanwhile; try again');
         }
@@ -73,30 +75,68 @@ export class PartnerRoleService {
   }
 
   /**
+   * The write and its security event in one transaction (must-write.ts): a
+   * role that cannot be recorded is not granted or taken. False when a
+   * concurrent write won, and then nothing was written at all.
+   */
+  private change(
+    caller: PartnerRoleCaller,
+    input: PartnerRoleInput,
+    roles: { user: UserRow; before: string[]; after: string[] },
+  ): Promise<boolean> {
+    const event: SecurityEvent = {
+      event: 'admin.action',
+      action: 'service.user.partner_role',
+      actor: { kind: 'machine', clientId: caller.clientId },
+      clientId: caller.clientId,
+      subjectUserId: roles.user.id,
+      targetType: 'user',
+      targetId: roles.user.id,
+      details: {
+        change: input.action,
+        partnerCode: input.code,
+        old: partnerRolesOf(roles.before),
+        new: partnerRolesOf(roles.after),
+      },
+    };
+    return changeWithSecurityEvents(
+      this.prisma,
+      (tx) => this.write(tx, roles.user, roles.after),
+      (written) => (written ? [event] : []),
+    );
+  }
+
+  /**
    * Rule 4: metadata.roles only, every other key kept. Conditional on the
    * row's updatedAt, so a write that raced this one (an admin edit, another
    * grant) is never overwritten with a stale copy of the metadata.
    */
-  private async write(user: UserRow, roles: string[]): Promise<boolean> {
+  private async write(tx: ChangeTx, user: UserRow, roles: string[]): Promise<boolean> {
     const metadata =
       user.metadata && typeof user.metadata === 'object' && !Array.isArray(user.metadata)
         ? (user.metadata as Record<string, unknown>)
         : {};
-    const res = await this.prisma.user.updateMany({
+    const res = await tx.user.updateMany({
       where: { id: user.id, updatedAt: user.updatedAt },
       data: { metadata: { ...metadata, roles } as Prisma.InputJsonValue },
     });
     return res.count === 1;
   }
 
-  /** One audit row per call: success without `refused`, else the refusal code. No email in it. */
+  /**
+   * One audit row per call: success without `refused`, else the refusal code.
+   * No email in it. A call that changed a role has its security event
+   * already (`change`); a refusal or a call that changed nothing gets a
+   * best-effort one from the audit mapping.
+   */
   private record(
     caller: PartnerRoleCaller,
     input: PartnerRoleInput,
     outcome: { sub?: string | null; changed?: boolean; refused?: string },
   ) {
+    const write = outcome.changed ? this.audit?.recordRow : this.audit?.record;
     return (
-      this.audit?.record({
+      write?.call(this.audit, {
         event: 'service.user.partner_role',
         clientId: caller.clientId,
         sub: outcome.sub ?? null,

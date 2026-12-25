@@ -1,3 +1,4 @@
+import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
@@ -44,7 +45,7 @@ describe('no kept refresh pair outlives a revoke', () => {
 
   beforeEach(() => {
     store = fakeStore();
-    prisma = store as unknown as PrismaService;
+    prisma = withChangeTransaction(store) as unknown as PrismaService;
     const config = {
       get: (k: string, d?: string) =>
         k === 'REFRESH_TOKEN_HMAC_SECRET' ? 'test-secret' : (d ?? ''),

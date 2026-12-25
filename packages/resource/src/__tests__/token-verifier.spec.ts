@@ -219,9 +219,12 @@ describe('@inite/auth-resource TokenVerifier', () => {
 
     it('refuses a token issued to a suspended client', async () => {
       const h = await revocationHash('client', 'bad-client');
-      const { v, sign } = await verifierWith(feedOf([{ k: 'client', h, nbf: nowS() + 1 }]));
+      // One reading of the clock for both: a second ticking between two
+      // readings put the token after the mark.
+      const t = nowS();
+      const { v, sign } = await verifierWith(feedOf([{ k: 'client', h, nbf: t }]));
       await expect(
-        v.verify(await sign({ sub: 'did:key:u', client_id: 'bad-client', iat: nowS() })),
+        v.verify(await sign({ sub: 'did:key:u', client_id: 'bad-client', iat: t - 5 })),
       ).rejects.toMatchObject({ code: 'token_revoked' });
     });
 

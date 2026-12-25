@@ -33,6 +33,7 @@ import { AccountModule } from './account/account.module';
 import { CommonModule } from './common/common.module';
 import { MailBudgetModule } from './common/mail-budget/mail-budget.module';
 import { DpopModule } from './oauth/dpop.module';
+import { TokensModule } from './tokens/tokens.module';
 import { HealthController } from './common/health.controller';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 
@@ -102,6 +103,9 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
         };
       },
     }),
+
+    // Token minting (global): TokenMintService, over the JwtService above
+    TokensModule,
 
     // Common Module (global)
     CommonModule,

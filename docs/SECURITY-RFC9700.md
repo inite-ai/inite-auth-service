@@ -48,7 +48,7 @@ Last reviewed: 2026-07-07 (v1.5.0).
 |---|----------------|--------|-----------------|
 | 2.5 | No access tokens in query strings | ✅ | Tokens returned in JSON bodies / `Authorization` headers only. |
 | 2.5 | TLS for all endpoints | 🟡 | Enforced at the proxy/deploy layer (Traefik); the app itself does not hard-require HTTPS. Deploy-time concern — documented in ENV-SETUP. |
-| 2.5 | OIDC `nonce` bound to id_token | ✅ | `nonce` rides the id_token only — `oauth-token-issuer.service.ts:166`. |
+| 2.5 | OIDC `nonce` bound to id_token | ✅ | `nonce` rides the id_token only — `src/tokens/id-token-claims.ts`. |
 | 2.5 | Signing-key rotation supported | ✅ | Overlapping-kid JWKS rotation — `jwks.service.ts`, `docs/KEY-ROTATION.md`. |
 
 ## 4. Attacks & countermeasures (spot checks)

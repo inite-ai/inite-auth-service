@@ -1,5 +1,4 @@
 import { machineGrantableScopes } from './operator-client';
-import { CLIENT_TOKEN_USE } from '../auth/token-use';
 import { Injectable, BadRequestException, Optional } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -7,15 +6,11 @@ import { OAuthClient } from '@prisma/client';
 import { TokenExchangeInput } from './dto/token-exchange.input';
 import { JwksService } from '../common/jwks.service';
 import { SettingsService } from '../common/settings/settings.service';
-import { MCP_AUTHORIZATION_DETAILS_TYPE } from './authorization-details.config';
-import { sanitizeCustomClaims } from './custom-claims';
-import { agentDid, isSelfAgent } from './self-agent';
 import { assertMachineAudience } from './machine-audience';
 import {
   assertExchangeableSubject,
   assertOwnActor,
   exchangedTtl,
-  EXCHANGE_TOKEN_USE,
 } from './exchange-subject';
 import { expirySeconds } from './token-expiry';
 import { exchangeableScopes } from './admin-scopes';
@@ -23,6 +18,7 @@ import { exchangeableWithoutOrganisation } from './scope-entitlement';
 import { operatorSubject } from './operator-grant';
 import { PrismaService } from '../prisma/prisma.service';
 import { accountDisabledNoGrant, refuseDisabledAccount } from '../account/account-state';
+import { TokenMintService } from '../tokens/token-mint.service';
 
 /** RFC 8693 token-type identifiers we accept/issue for Token Exchange. */
 const TOKEN_TYPE_ACCESS = 'urn:ietf:params:oauth:token-type:access_token';
@@ -39,14 +35,21 @@ export interface ClientCredentialsTokenInput {
 
 @Injectable()
 export class OAuthM2mService {
+  private readonly tokenMint: TokenMintService;
+
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
+    configService: ConfigService,
     private readonly jwksService: JwksService,
     private readonly settings: SettingsService,
     @Optional() private readonly prisma?: PrismaService,
-  ) {}
+    // Optional: unit fixtures build this service without it, and it then
+    // mints over the JwtService it was given (TokenMintService.over).
+    @Optional() tokenMint?: TokenMintService,
+  ) {
+    this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
+  }
 
   /** A person's token is exchanged only while the person has an account. */
   private async assertSubjectAccount(subject: Record<string, unknown>): Promise<void> {
@@ -104,47 +107,21 @@ export class OAuthM2mService {
     // clientId as the audience.
     const effectiveAudience = this.resolveExchangeAudience(client, audience);
 
-    const issuer = this.configService.get<string>(
-      'JWT_ISSUER',
-      'http://localhost:3002',
-    );
-    // An agent that registered itself with its own key is somebody: its
-    // did:web, whose document publishes that key (self-agent.ts).
-    const sub = isSelfAgent(client)
-      ? agentDid(issuer, client.clientId)
-      : (client.companyId ?? client.clientId);
     // M2M tokens use a shorter TTL than user-flow tokens so a
     // deactivated machine client stops working within ≤5min — our
     // chosen revocation strategy in place of a real-time revocation
     // list. Override via JWT_M2M_ACCESS_TOKEN_EXPIRY.
     const ttl = expirySeconds(this.settings.value('JWT_M2M_ACCESS_TOKEN_EXPIRY', '5m'), 300);
 
-    const claims: Record<string, unknown> = {
-      sub,
-      client_id: client.clientId,
-      // The positive mark of a machine token (src/auth/token-use.ts).
-      token_use: CLIENT_TOKEN_USE,
+    // The claims (sub, token_use, scopes, cnf) are built at signing
+    // (tokens/client-token-claims.ts).
+    const accessToken = this.tokenMint.client({
+      client,
       scopes: grantedScopes,
-      scope: grantedScopes.join(' '),
-      // Per-client vertical claims (policy/packs) — allow-listed keys
-      // only, so they cannot shadow the registered claims here.
-      ...sanitizeCustomClaims(client.customClaims),
-    };
-    // Sender-constraint confirmation (RFC 7800 cnf). A client may present a
-    // DPoP proof (RFC 9449 §6.1, jkt) and/or a client certificate (RFC 8705
-    // §3.1, x5t#S256); resource servers verify whichever the token carries.
-    const cnf: Record<string, string> = {};
-    if (dpopJkt) cnf.jkt = dpopJkt;
-    if (certThumbprint) cnf['x5t#S256'] = certThumbprint;
-    if (Object.keys(cnf).length > 0) {
-      claims.cnf = cnf;
-    }
-
-    // Seconds as a number: jsonwebtoken reads a unitless string as ms.
-    const accessToken = this.jwtService.sign(claims, {
-      expiresIn: ttl,
       audience: effectiveAudience,
-      issuer,
+      ttl,
+      dpopJkt,
+      certThumbprint,
     });
 
     return {
@@ -213,41 +190,29 @@ export class OAuthM2mService {
     );
 
     // Actor: the party acting on behalf of the subject. Defaults to the
-    // calling client; a presented actor_token nests its sub (RFC 8693 §4.1).
-    let act: Record<string, unknown> = { sub: client.clientId };
+    // calling client; a presented actor_token nests its sub (RFC 8693 §4.1,
+    // tokens/delegated-token-claims.ts).
+    let actor: Record<string, unknown> | undefined;
     if (input.actorToken) {
       const actorClaims = this.verifyExchangeToken(input.actorToken);
       assertOwnActor(actorClaims, client.clientId);
-      act = { sub: actorClaims.sub, client_id: client.clientId };
+      actor = actorClaims;
     }
 
     const m2mTtl = expirySeconds(this.settings.value('JWT_M2M_ACCESS_TOKEN_EXPIRY', '5m'), 300);
     // Never longer than what is left of the subject token.
     const ttl = exchangedTtl(subject, ttlCap === undefined ? m2mTtl : Math.min(m2mTtl, ttlCap));
-    const issuer = this.configService.get<string>(
-      'JWT_ISSUER',
-      'http://localhost:3002',
-    );
 
-    const mcpDetails = this.subjectMcpAuthorizationDetails(subject);
-    const accessToken = this.jwtService.sign(
-      {
-        sub: subject.sub,
-        client_id: client.clientId,
-        act,
-        token_use: EXCHANGE_TOKEN_USE,
-        scopes: grantedScopes,
-        scope: grantedScopes.join(' '),
-        ...this.subjectIdentityClaims(subject),
-        // The exchanging client's own vertical claims (policy/packs) —
-        // a tenant can pin ABAC policy to the BFF/agent client itself.
-        ...sanitizeCustomClaims(client.customClaims),
-        // RFC 9396: per-tool MCP grants the user consented to ride the
-        // exchange — the target resource gates its MCP tools by them.
-        ...(mcpDetails.length > 0 ? { authorization_details: mcpDetails } : {}),
-      },
-      { expiresIn: ttl, audience: effectiveAudience, issuer },
-    );
+    // The claims (act, the carried identity, the MCP details) are built at
+    // signing (tokens/delegated-token-claims.ts).
+    const accessToken = this.tokenMint.delegated({
+      client,
+      subject,
+      actor,
+      scopes: grantedScopes,
+      audience: effectiveAudience,
+      ttl,
+    });
 
     return {
       accessToken,
@@ -307,55 +272,6 @@ export class OAuthM2mService {
         'subject_token or actor_token is invalid or expired',
       );
     }
-  }
-
-  /**
-   * Identity context carried over from the subject token so the target
-   * resource keeps tenant + role attribution across the exchange (e.g.
-   * brain maps org→companyId and sub→userId for per-user memory).
-   * Authorization-bearing claims are NOT copied — the issued scope was
-   * already narrowed by resolveExchangeScopes above.
-   */
-  private subjectIdentityClaims(
-    subject: Record<string, unknown>,
-  ): Record<string, unknown> {
-    const carried: Record<string, unknown> = {};
-    // org_role says which org the role is held in, and `demo` that the org is
-    // the read-only demo tenant: without them the target had `roles` alone
-    // to go by, an array that names no org (issued-roles.ts).
-    for (const key of ['org', 'org_id', 'org_role', 'org_slug', 'demo', 'roles']) {
-      if (subject[key] !== undefined) carried[key] = subject[key];
-    }
-    // The one value the issuer ever writes: a resource server tells an INITE
-    // operator from a tenant admin by it, across the exchange as well. The
-    // subject token is ours and verified, so the claim is ours too.
-    if (subject.platform_role === 'superadmin') {
-      carried.platform_role = 'superadmin';
-      // How and when the operator authenticated, when the subject says so.
-      for (const key of ['amr', 'auth_time']) {
-        if (subject[key] !== undefined) carried[key] = subject[key];
-      }
-    }
-    return carried;
-  }
-
-  /**
-   * RFC 9396 details carried across the exchange. Only the MCP grant
-   * type rides along — those entries are user-consented per-tool
-   * permissions the exchanged token's resource enforces. Other types
-   * (e.g. payment_initiation) stay bound to the original audience.
-   */
-  private subjectMcpAuthorizationDetails(
-    subject: Record<string, unknown>,
-  ): unknown[] {
-    const raw = subject.authorization_details;
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(
-      (d): d is Record<string, unknown> =>
-        typeof d === 'object' &&
-        d !== null &&
-        (d as { type?: unknown }).type === MCP_AUTHORIZATION_DETAILS_TYPE,
-    );
   }
 
   private claimScopes(claims: Record<string, unknown>): string[] {

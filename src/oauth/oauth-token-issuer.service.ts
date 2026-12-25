@@ -14,15 +14,14 @@ import { sanitizeCustomClaims } from './custom-claims';
 import { currentDeviceMetadata } from '../common/device-metadata';
 import { AgentsService } from './agents.service';
 import { hashRefreshToken, refreshTokenSecret } from './refresh-token-secret';
-import { platformRoleClaim } from './platform-role-claim';
 import { operatorGrant } from './operator-grant';
 import { operatorGrantContext } from './operator-client-lookup';
-import { signingContext, type SigningContext } from './signing-context';
+import { signingContext } from './signing-context';
 import { grantedScope } from './granted-scope';
 import { issuedRoles } from './issued-roles';
 import { type RefreshBoundClient } from './refresh-bounds';
 import { isDemoOrganization } from '../organizations/demo-tenant';
-import { orgClaims, type OrgContext } from './org-claims';
+import { type OrgContext } from './org-claims';
 import { staffRoles, tokenTenant } from './customer-lane';
 import { chooseTokenMembership } from './token-organisation';
 import { claimedOrgRole } from '../rbac/reserved-roles';
@@ -37,13 +36,13 @@ import {
 import { FieldCrypto } from '../common/field-crypto';
 import { RefreshGrant } from './refresh-grant';
 import { boundRefreshKey, type RefreshProof } from './refresh-dpop';
-import { accessTokenClaims } from './access-token-claims';
 import { refreshTokenLife, type LifetimeClient } from './refresh-lifetime';
 import { telegramIdClaim } from './telegram-claim';
 import { demoNoGrant, isDemoPersonaUser } from '../auth/demo-boundary';
 import { refuseUnverifiedToken } from '../auth/verified-email';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 import { emitSecurityEvent } from '../security-events/emit';
+import { TokenMintService } from '../tokens/token-mint.service';
 
 export interface GenerateTokensInput {
   user: User;
@@ -90,17 +89,15 @@ export interface GenerateTokensInput {
   dpopJkt?: string;
 }
 
-/** The id_token's input: identity claims resolved before signing (telegram-claim.ts). */
-type IdTokenInput = GenerateTokensInput & { identityClaims?: Record<string, string> };
-
 @Injectable()
 export class OAuthTokenIssuerService implements OnApplicationBootstrap {
   private readonly refreshGrant: RefreshGrant;
+  private readonly tokenMint: TokenMintService;
 
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
+    jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly settings: SettingsService,
     @Optional() private readonly ssf?: SsfEmitterService,
@@ -115,7 +112,11 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // Optional: without it (or without FIELD_ENCRYPTION_KEY) no rotation's
     // pair is kept, so the refresh reuse grace is off.
     @Optional() private readonly fieldCrypto?: FieldCrypto,
+    // Optional: unit fixtures build this service without it, and it then
+    // mints over the JwtService it was given (TokenMintService.over).
+    @Optional() tokenMint?: TokenMintService,
   ) {
+    this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
     this.refreshGrant = new RefreshGrant({
       prisma,
       settings,
@@ -164,7 +165,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     const grantContext = await operatorGrantContext(this.prisma, asked);
     const operator = operatorGrant(this.settings, asked.user, grantContext);
     asked = { ...asked, user: operator.user };
-    const sctx = signingContext(this.configService, this.settings, operator);
+    const sctx = signingContext(this.settings, operator);
     // A third-party application acts as an agent of the person (RFC 8693 `act`).
     const act = await this.agents?.actFor(asked.user.id, asked.clientId, asked.authorizationDetails);
     const orgCtx = { ...(await this.resolveOrgContext(asked)), act };
@@ -174,14 +175,14 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     // the response's `scope` and the stored refresh token all say the same.
     const input = { ...asked, scope: grantedScope({ settings: this.settings, audit: this.audit }, asked, orgCtx) };
 
-    const accessToken = this.buildAccessToken(input, sctx, orgCtx);
+    const accessToken = this.tokenMint.access({ grant: input, signing: sctx, org: orgCtx });
     // id_token only: the access token goes to resource servers, which never need it.
     const identityClaims = await telegramIdClaim(this.prisma, {
       userId: input.user.id,
       clientId: input.clientId,
       scope: input.scope,
     });
-    const idToken = this.buildIdToken({ ...input, identityClaims }, sctx, orgCtx);
+    const idToken = this.tokenMint.id({ grant: { ...input, identityClaims }, signing: sctx, org: orgCtx });
 
     const issued: IssuedTokens = {
       accessToken,
@@ -194,57 +195,6 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
     };
     await this.persistRefreshToken(input, issued, gate);
     return issued;
-  }
-
-  private buildAccessToken(
-    input: GenerateTokensInput,
-    sctx: SigningContext,
-    orgCtx: OrgContext,
-  ): string {
-    return this.jwtService.sign(accessTokenClaims(input, sctx, orgCtx), {
-      expiresIn: sctx.accessTokenTtl,
-      // RFC 8707: bind the access-token audience to the requested
-      // resource when present; otherwise default to the clientId.
-      audience: input.audience ?? input.clientId,
-      issuer: sctx.issuer,
-    });
-  }
-
-  private buildIdToken(
-    input: IdTokenInput,
-    sctx: SigningContext,
-    orgCtx: OrgContext,
-  ): string {
-    const { user, clientId, nonce } = input;
-    const authnContext = input.authnContext ?? {};
-    // nonce goes ONLY into the id_token per OIDC core §2 — access_token
-    // does not carry it because RPs validate nonces on the id_token side.
-    const idTokenClaims: Record<string, unknown> = {
-      sub: user.did,
-      email: user.email,
-      email_verified: user.emailVerified,
-      name: user.name,
-      picture: user.avatarUrl,
-      roles: orgCtx.roles,
-      ...platformRoleClaim(user),
-      ...orgClaims(orgCtx),
-      ...input.identityClaims,
-    };
-    if (nonce) idTokenClaims.nonce = nonce;
-    // amr is RFC 8176 — list of methods that authenticated the user
-    // for this session. acr is a coarser bucket the RP can compare
-    // against acr_values_supported. Both ride the id_token only.
-    if (authnContext.amr && authnContext.amr.length > 0) {
-      idTokenClaims.amr = authnContext.amr;
-    }
-    if (authnContext.acr) idTokenClaims.acr = authnContext.acr;
-    Object.assign(idTokenClaims, sctx.operatorProof);
-
-    return this.jwtService.sign(idTokenClaims, {
-      expiresIn: sctx.accessTokenTtl,
-      audience: clientId,
-      issuer: sctx.issuer,
-    });
   }
 
   /**

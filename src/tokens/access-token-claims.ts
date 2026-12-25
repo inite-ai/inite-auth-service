@@ -1,7 +1,7 @@
-import type { GenerateTokensInput } from './oauth-token-issuer.service';
-import { orgClaims, type OrgContext } from './org-claims';
-import { platformRoleClaim } from './platform-role-claim';
-import type { SigningContext } from './signing-context';
+import type { GenerateTokensInput } from '../oauth/oauth-token-issuer.service';
+import { orgClaims, type OrgContext } from '../oauth/org-claims';
+import { platformRoleClaim } from '../oauth/platform-role-claim';
+import type { SigningContext } from '../oauth/signing-context';
 
 /** The claims of a user access token (the registered ones are set at signing). */
 export function accessTokenClaims(

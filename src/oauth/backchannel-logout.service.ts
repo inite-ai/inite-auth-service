@@ -1,11 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { safeFetch } from '../common/safe-fetch';
 import { ERASED_REPLAY, keptPairsIn } from './refresh-grace';
 import { backchannelUriFor } from '../clients/manifest';
+import { TokenMintService } from '../tokens/token-mint.service';
 
 /**
  * OIDC Back-Channel Logout
@@ -31,14 +31,21 @@ import { backchannelUriFor } from '../clients/manifest';
 @Injectable()
 export class BackchannelLogoutService {
   private readonly logger = new Logger(BackchannelLogoutService.name);
-  private static readonly LOGOUT_TOKEN_TTL_S = 120;
   private static readonly DELIVERY_TIMEOUT_MS = 3000;
 
+  private readonly tokenMint: TokenMintService;
+
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwt: JwtService,
-    private readonly config: ConfigService,
-  ) {}
+    jwt: JwtService,
+    config: ConfigService,
+    // Optional: unit fixtures build this service without it, and it then
+    // mints over the JwtService it was given (TokenMintService.over).
+    @Optional() tokenMint?: TokenMintService,
+  ) {
+    this.tokenMint = tokenMint ?? TokenMintService.over({ jwt, config });
+  }
 
   /**
    * Fan out signed logout_tokens to every active client that:
@@ -101,14 +108,9 @@ export class BackchannelLogoutService {
 
     if (targets.length === 0) return 0;
 
-    const issuer = this.config.get<string>(
-      'JWT_ISSUER',
-      'http://localhost:3002',
-    );
-
     const deliveries = targets.map(async (client) => {
-      const token = this.buildLogoutToken({
-        issuer,
+      // sub, sid, events and jti: tokens/logout-token-claims.ts.
+      const token = this.tokenMint.logout({
         audience: client.clientId,
         sub: opts.userDid,
         sid: opts.sid,
@@ -118,27 +120,6 @@ export class BackchannelLogoutService {
 
     const results = await Promise.allSettled(deliveries);
     return results.filter((r) => r.status === 'fulfilled').length;
-  }
-
-  private buildLogoutToken(opts: {
-    issuer: string;
-    audience: string;
-    sub: string;
-    sid?: string;
-  }): string {
-    const payload: Record<string, unknown> = {
-      sub: opts.sub,
-      events: {
-        'http://schemas.openid.net/event/backchannel-logout': {},
-      },
-      jti: randomUUID(),
-    };
-    if (opts.sid) payload.sid = opts.sid;
-    return this.jwt.sign(payload, {
-      issuer: opts.issuer,
-      audience: opts.audience,
-      expiresIn: BackchannelLogoutService.LOGOUT_TOKEN_TTL_S,
-    });
   }
 
   private async deliver(

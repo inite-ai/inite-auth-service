@@ -161,6 +161,75 @@ export default tseslint.config(
     },
   },
   {
+    // ── One place signs tokens ──────────────────────────────────────
+    // Every token this server issues is built and signed by
+    // TokenMintService (src/tokens/). Outside that folder nothing calls
+    // `JwtService.sign` or builds a `jose` signer, so a new kind of token
+    // cannot appear without a method there and a row in
+    // src/tokens/__tests__/token-claims.contract.spec.ts.
+    files: ['src/**/*.ts'],
+    ignores: ['src/tokens/**', '**/__tests__/**', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name='sign'][callee.object.type='MemberExpression'][callee.object.property.name=/^jwt/i]",
+          message:
+            'Tokens are signed in src/tokens only: add a method to TokenMintService and a row to the claim contract test.',
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='sign'][callee.object.type='Identifier'][callee.object.name=/^jwt/i]",
+          message:
+            'Tokens are signed in src/tokens only: add a method to TokenMintService and a row to the claim contract test.',
+        },
+        {
+          selector:
+            "NewExpression[callee.property.name=/^(SignJWT|CompactSign|FlattenedSign|GeneralSign)$/], NewExpression[callee.name=/^(SignJWT|CompactSign|FlattenedSign|GeneralSign)$/]",
+          message:
+            'Tokens are signed in src/tokens only: add a method to TokenMintService and a row to the claim contract test.',
+        },
+      ],
+    },
+  },
+  {
+    // `@nestjs/jwt` is imported in src/tokens and by the files below, and
+    // nowhere else. This list may only shrink.
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/tokens/**',
+      '**/__tests__/**',
+      '**/*.spec.ts',
+      // Registers the JwtModule (key, algorithm, key id).
+      'src/app.module.ts',
+      // Verify tokens (`JwtService.verify`), and pass the JwtService on to
+      // TokenMintService when built outside Nest.
+      'src/auth/auth.service.ts',
+      'src/oauth/oauth-m2m.service.ts',
+      // Do not sign or verify: the JwtService is a constructor parameter
+      // only, passed on to TokenMintService when built outside Nest (the
+      // unit suite builds these by constructor).
+      'src/oauth/oauth-token-issuer.service.ts',
+      'src/oauth/demo-grant.service.ts',
+      'src/oauth/backchannel-logout.service.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@nestjs/jwt',
+              message:
+                'Only src/tokens signs tokens. Inject TokenMintService to issue one; verification lives in the files listed in eslint.config.mjs.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['test/**/*.ts', '**/*.spec.ts', '**/*.unit-spec.ts'],
     rules: {
       'max-lines': 'off',

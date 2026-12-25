@@ -1,4 +1,4 @@
-import { resolveAdminScope, applyScopeFilter } from '../admin-scope';
+import { adminTier, resolveAdminScope, applyScopeFilter } from '../admin-scope';
 
 describe('admin-scope', () => {
   describe('resolveAdminScope', () => {
@@ -67,6 +67,22 @@ describe('admin-scope', () => {
       expect(resolveAdminScope({ kind: 'machine', scope, delegated: true })).toBeNull();
       expect(resolveAdminScope({ kind: 'machine', scope })).toBeNull();
       expect(resolveAdminScope({ kind: 'machine', scope, companyId: 'acme' })).toBeNull();
+    });
+  });
+
+  describe('adminTier', () => {
+    it.each([
+      [{ roles: ['superadmin'] }, 'superadmin'],
+      [{ roles: ['superadmin'], companyId: 'acme' }, 'superadmin'],
+      [{ isSuperadmin: true }, 'superadmin_by_flag'],
+      [{ isSuperadmin: true, roles: ['admin'], companyId: 'acme' }, 'superadmin_by_flag'],
+      [{ roles: ['admin'] }, 'unscoped'],
+      [{ isAdmin: true, companyId: '' }, 'unscoped'],
+      [{ roles: ['admin'], companyId: 'acme' }, 'company'],
+      [{ roles: ['user'] }, null],
+      [null, null],
+    ])('%j -> %s', (metadata, tier) => {
+      expect(adminTier(metadata as Record<string, unknown> | null)).toBe(tier);
     });
   });
 

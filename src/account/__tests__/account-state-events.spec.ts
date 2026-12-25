@@ -73,6 +73,23 @@ describe('AccountStateService security events', () => {
     });
   });
 
+  // A disabled account signs in nowhere: disabling the last superadmin would close the console.
+  it('the last superadmin cannot be disabled, and nothing is written or emitted', async () => {
+    const ssf = { emit: jest.fn(async () => undefined) };
+    const holder = { ...active, emailVerified: true, metadata: { roles: ['superadmin'] } };
+    const { service, prisma, audit } = build(holder, ssf);
+    const count = jest.fn(async () => 0);
+    Object.assign(prisma.user, { count });
+
+    await expect(service.disable(id)).rejects.toThrow(/last superadmin/);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(ssf.emit).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+
+    count.mockResolvedValue(1 as never);
+    await expect(service.disable(id)).resolves.toEqual({ disabledAt: expect.any(String) });
+  });
+
   it('enable that is refused emits nothing', async () => {
     const ssf = { emit: jest.fn(async () => undefined) };
     await expect(build(active, ssf).service.enable(id)).rejects.toThrow('not disabled');

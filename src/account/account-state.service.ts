@@ -14,6 +14,7 @@ import {
 import { setAccountMetadataKey } from '../identity/user-metadata';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { assertNotLastSuperadmin } from '../admin/last-superadmin';
 import { SignupQuotaService } from '../common/signup/signup-quota.service';
 import type { EmailDoor } from '../security-events/catalogue';
 
@@ -189,6 +190,8 @@ export class AccountStateService {
 
   async disable(userId: string, by: AccountActor = {}): Promise<{ disabledAt: string }> {
     const user = await this.load(userId);
+    // A disabled account signs in nowhere, the console included.
+    await assertNotLastSuperadmin(this.prisma, user, null);
     const disabledAt = user.disabledAt ?? new Date();
     await this.prisma.user.update({
       where: { id: userId },
@@ -251,6 +254,8 @@ export class AccountStateService {
         did: true,
         disabledAt: true,
         disabledReason: true,
+        emailVerified: true,
+        metadata: true,
         passwordHash: true,
         lockoutUntil: true,
         failedLoginCount: true,

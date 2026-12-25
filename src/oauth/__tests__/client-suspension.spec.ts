@@ -377,16 +377,20 @@ describe('a suspended metadata-document client is not read back into service', (
   it('its document is not fetched again, its row is not rewritten, and it stays refused', async () => {
     const { ClientMetadataDocuments } = await import('../client-metadata-document');
     const { prisma, rows, oAuthClient } = fakePrisma();
-    const docs = new ClientMetadataDocuments(prisma, local());
-    await docs.ensure(id());
+    const { metadataDocumentPolicy } = await import('../client-metadata-policy');
+    const { fakeSettings } = await import('../../common/settings/settings.test-fixture');
+    const anyHost = metadataDocumentPolicy(fakeSettings({ CLIENT_ID_METADATA_DOCUMENT_MODE: 'open' }));
+    const docs = new ClientMetadataDocuments(prisma, anyHost, { fetchOptions: local() });
+    // A person approved it: that is when its row is written.
+    await docs.persist(id());
     expect(rows.get(id())).toMatchObject({ active: true, name: 'Local Tool' });
     expect(hits).toBe(1);
 
     // An operator suspends it; a new process (nothing cached) sees it named again.
     Object.assign(rows.get(id())!, SUSPENDED);
     oAuthClient.update.mockClear();
-    const afterRestart = new ClientMetadataDocuments(prisma, local());
-    await expect(afterRestart.ensure(id())).resolves.toBeNull();
+    const afterRestart = new ClientMetadataDocuments(prisma, anyHost, { fetchOptions: local() });
+    await expect(afterRestart.resolve(id())).resolves.toBeNull();
     expect(hits).toBe(1);
     expect(oAuthClient.update).not.toHaveBeenCalled();
     expect(oAuthClient.create).toHaveBeenCalledTimes(1);

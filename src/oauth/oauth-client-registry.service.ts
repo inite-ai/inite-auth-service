@@ -10,7 +10,8 @@ import { validateDcrClientKeys } from './dcr-jwks.util';
 import { dcrSupportedScopes } from './oauth-scopes.registry';
 import { dcrError } from './oauth-errors';
 import { assertDcrDisplayUris, displayUriOrNull, redirectUriProblem } from './client-uri-policy';
-import { ClientMetadataDocuments, isMetadataDocumentClientId, MetadataDocumentError } from './client-metadata-document';
+import { ClientMetadataDocuments, type DocumentRow, isMetadataDocumentClientId, unstoredClient } from './client-metadata-document';
+import { metadataRefusal } from './client-metadata-refusal';
 import type { SafeFetchOptions } from '../common/safe-fetch';
 import { SettingsService } from '../common/settings/settings.service';
 import { metadataDocumentPolicy } from './client-metadata-policy';
@@ -88,23 +89,52 @@ export class OAuthClientRegistryService {
     private readonly prisma: PrismaService,
     @Optional() @Inject(CLIENT_METADATA_FETCH_OPTIONS) fetchOptions: Partial<SafeFetchOptions> = {},
     // Optional: unit fixtures build the registry without settings; documents
-    // are then accepted as the registry defaults say (on, no host denied).
+    // are then accepted as the registry defaults say (the listed hosts only).
     @Optional() settings?: SettingsService,
   ) {
-    this.documents = new ClientMetadataDocuments(prisma, fetchOptions, metadataDocumentPolicy(settings));
+    this.documents = new ClientMetadataDocuments(prisma, metadataDocumentPolicy(settings), { fetchOptions });
   }
 
   /**
    * An https client_id is its own registration (client-metadata-document.ts):
-   * the document is read before the row, so the row says what the document says.
+   * the document is read before the row, so the row says what the document
+   * says. Null for a client_id that is not a document URL, and for one whose
+   * stored row stands on its own.
    */
-  private async readMetadataDocument(clientId: string): Promise<void> {
+  private async readMetadataDocument(clientId: string): Promise<DocumentRow | null> {
+    if (!isMetadataDocumentClientId(clientId)) return null;
     try {
-      await this.documents.ensure(clientId);
+      return await this.documents.resolve(clientId);
     } catch (err) {
-      if (err instanceof MetadataDocumentError) throw new UnauthorizedException(`Invalid client: ${err.message}`);
-      throw err;
+      throw metadataRefusal(clientId, err);
     }
+  }
+
+  /**
+   * A document client nobody has approved yet has no row: it is what its
+   * document says (client-metadata-row.ts). Not when a row exists and is not
+   * active, and not when a secret is presented: such a client has none.
+   */
+  private async unstoredDocumentClient(clientId: string, document: DocumentRow | null): Promise<OAuthClient | null> {
+    if (!document) return null;
+    const stored = await this.prisma.oAuthClient.findUnique({ where: { clientId }, select: { id: true } });
+    return stored ? null : unstoredClient(clientId, document);
+  }
+
+  /**
+   * Keep the row of a metadata-document client: called where the first
+   * authorization code for it is issued (OAuthService), that is, once a
+   * person has approved it. A no-op for every other client and for a row
+   * that exists.
+   */
+  async keepMetadataDocumentClient(clientId: string): Promise<void> {
+    if (!isMetadataDocumentClientId(clientId)) return;
+    try {
+      if (!(await this.documents.persist(clientId))) return;
+    } catch (err) {
+      throw metadataRefusal(clientId, err);
+    }
+    emitSecurityEvent({ event: 'client.registered', clientId, via: 'metadata_document' });
   }
 
   /**
@@ -117,13 +147,15 @@ export class OAuthClientRegistryService {
   async validateClient(clientId: string, clientSecret: string): Promise<OAuthClient>;
   async validateClient(clientId: string, clientSecret?: string): Promise<OAuthClient> {
     // Also with a secret presented: a document client has none, and the
-    // switch and the host deny-list apply however it is addressed.
-    if (isMetadataDocumentClientId(clientId)) await this.readMetadataDocument(clientId);
+    // mode and the host lists apply however it is addressed.
+    const document = await this.readMetadataDocument(clientId);
     const client = await this.prisma.oAuthClient.findFirst({
       where: { clientId, active: true },
     });
 
     if (!client) {
+      const unstored = clientSecret ? null : await this.unstoredDocumentClient(clientId, document);
+      if (unstored) return unstored;
       // Pay one bcrypt round even on the no-client path so an
       // attacker can't distinguish "client unknown" from "wrong
       // secret" via response timing. Use a fixed dummy hash so the

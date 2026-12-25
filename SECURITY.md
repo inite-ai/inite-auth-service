@@ -487,12 +487,47 @@ The MCP authorization specification (2026-07-28) prefers Client ID Metadata
 Documents (draft-ietf-oauth-client-id-metadata-document) over open
 registration (RFC 7591), which it deprecates. A `client_id` that is an https
 URL with a path names the client's own JSON document; Auth fetches it on the
-first `/authorize` and keeps a row for it.
+first `/authorize`.
 
-- The fetch goes through `safeFetch` only: https on a standard port, no credentials
-  in the URL, every address the name resolves to is checked on the socket
-  that connects (loopback, private, link-local and metadata ranges are
-  refused), no redirects, 16 KiB, 3 seconds.
+Anyone can put any URL in `client_id`, so naming a URL makes this server
+send a request to it. Three things bound that:
+
+- **Which hosts are read at all.** `CLIENT_ID_METADATA_DOCUMENT_MODE` is
+  `allowlist` by default: only a host on
+  `CLIENT_ID_METADATA_DOCUMENT_ALLOWED_HOSTS` is fetched. A URL on any other
+  host is refused with `invalid_client` before a name is resolved or a
+  request leaves, and a `client.metadata.refused` security event
+  (`reason: host_not_allowed`) records the host, and only the host, that was
+  asked for.
+- **How a listed host is read** (below).
+- **What is kept.** Nothing is stored for a client nobody has approved: what
+  the document says is held in memory for its cache lifetime, and the row in
+  `oauth_clients` is written when the first authorization code is issued,
+  that is, after a person answered the consent screen.
+
+How the document is fetched (`src/oauth/client-metadata-fetch.ts`,
+`src/common/safe-fetch.ts`):
+
+- https on port 443 only, no credentials in the URL, no redirect followed
+  (not to the same host either).
+- Every address the name resolves to is checked on the socket that connects,
+  so the address that was checked is the one connected to (DNS rebinding):
+  loopback, private, link-local and metadata ranges, CGNAT, unique-local
+  IPv6 and the mapped forms of those are refused.
+- 16 KiB, 3 seconds, and the answer must say it is JSON (`Content-Type`).
+- Nothing of this server's is sent: no cookie, no credential, and a fixed
+  `User-Agent` (`oauth-client-metadata-fetch/1.0`).
+- A URL that was refused, by the network or for what its document says, is
+  not read again for a minute; the same refusal is answered from memory.
+- Reading the document of a client this server keeps no row for is bounded
+  to 5 a minute per source address and 30 a minute overall (per process).
+  New rows per day are bounded by `DCR_DAILY_CAP` (counted apart from
+  `dcr_*` registrations).
+- With `CLIENT_ID_METADATA_FETCH_PROXY_URL` set, the request leaves through
+  that relay (below).
+
+What a document may claim:
+
 - The document must carry `client_id` equal to its URL (string comparison),
   `client_name` and 1 to 10 `redirect_uris` (https, or loopback for native
   applications). It must be a public client (`token_endpoint_auth_method`
@@ -506,21 +541,52 @@ first `/authorize` and keeps a row for it.
   applies, and no operator claim or CORS origin comes from it. Its name may
   not read as one of the deployment's own applications.
 - The document is re-read when its `Cache-Control: max-age` runs out,
-  between 5 minutes and 24 hours. A document that could not be fetched or
-  is invalid is not remembered, and past its lifetime the client is refused
-  rather than served from a stale row.
-- New document clients per day are bounded by `DCR_DAILY_CAP` (counted
-  apart from `dcr_*` registrations).
+  between 5 minutes and 24 hours. Past its lifetime a client whose document
+  cannot be fetched or is invalid is refused rather than served from a
+  stale row.
 
-Two runtime settings (Admin → Settings → Security features):
+Runtime settings (Admin → Settings → Security features):
 
-- `CLIENT_ID_METADATA_DOCUMENTS_ENABLED`, on by default. Off: a URL
-  `client_id` is refused at `/authorize` and at the token endpoint
-  (existing sign-ins of such clients stop refreshing), and discovery says
-  `client_id_metadata_document_supported: false`.
+- `CLIENT_ID_METADATA_DOCUMENT_MODE`: `allowlist` (default), `open` or
+  `off`. `open` reads any public https host, as this server did before the
+  list existed; the fetch rules above still apply. `off` refuses every URL
+  `client_id`. A value that is not one of the three is `allowlist`.
+- `CLIENT_ID_METADATA_DOCUMENT_ALLOWED_HOSTS`, default
+  `claude.ai,chatgpt.com,vscode.dev`: the hosts the known MCP clients
+  publish their documents on. An entry is one exact host name, or
+  `*.example.com` for every subdomain of example.com (not example.com
+  itself). An emptied list is the default list.
 - `CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS`, empty by default: host names
-  refused as `client_id`, subdomains included. Applies to the next request,
-  also for a client whose document is still cached.
+  refused as `client_id`, subdomains included, in every mode. It wins over
+  the allow-list and applies to the next request, also for a client whose
+  document is still cached.
+- `CLIENT_ID_METADATA_DOCUMENTS_ENABLED`, on by default. Off is the same as
+  the mode `off`: a URL `client_id` is refused at `/authorize` and at the
+  token endpoint (existing sign-ins of such clients stop refreshing), and
+  discovery says `client_id_metadata_document_supported: false`.
+- `CLIENT_ID_METADATA_FETCH_PROXY_URL`, empty by default: an HTTP CONNECT
+  proxy (`http://host:port`, or `https://`, with `user:password@` if it asks
+  for it) that metadata fetches leave through, so the host that is fetched
+  sees the relay's address and not this server's. The name is still
+  resolved and checked here and the relay is asked for the checked address;
+  TLS runs through the tunnel against the original name. If the relay cannot
+  be reached the fetch fails: it never falls back to a direct connection.
+  The value is shown in the admin as set or not set. This repository does
+  not ship the relay.
+
+A client on a host that is not listed, which already has a row: if a person
+approved it (it has a consent, a refresh token or an agent) it keeps working
+from its stored row, and its document is not read while its host stays
+unlisted; add the host to the list to have it refreshed again. If nobody
+ever approved it, it is refused like any other unlisted host.
+`clients-prune` (docs/CLIENTS.md) removes such never-used rows.
+
+Every refusal is a `client.metadata.refused` security event with its reason
+(`host_not_allowed`, `host_denied`, `documents_disabled`,
+`document_unreachable`, `document_invalid`, `name_reserved`, `rate_limited`,
+`daily_cap`) and `details.host`; they are counted by reason on `/metrics`
+(`security_event_refusals_total`), and the events list filtered by this event shows
+which hosts are being asked for.
 
 ## Sender-constrained tokens (DPoP)
 

@@ -23,6 +23,7 @@ import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
 import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 import type { IssuedTokens } from './token-support';
+import { OAuthClientRegistryService } from './oauth-client-registry.service';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -51,7 +52,21 @@ export class OAuthService {
     private readonly authorizationDetails: AuthorizationDetailsService,
     @Optional() private readonly customerLane?: CustomerLaneService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly clients?: OAuthClientRegistryService,
   ) {}
+
+  /**
+   * The row a code is issued against. A metadata-document client has none
+   * until now: its row is written here, where a person has approved it and
+   * the first code is about to name it (client-metadata-document.ts).
+   */
+  private async codeClientRow(clientId: string) {
+    const select = { clientId: true, companyId: true, customerLane: true } as const;
+    const row = await this.prisma.oAuthClient.findUnique({ where: { clientId }, select });
+    if (row || !this.clients) return row;
+    await this.clients.keepMetadataDocumentClient(clientId);
+    return this.prisma.oAuthClient.findUnique({ where: { clientId }, select });
+  }
 
   /** The customer-lane org an /authorize request is for (customer-lane.ts), or null. Throws on a bad hint. */
   async customerLaneOrg(client: LaneClient, hint: { organization?: string; customer?: string }): Promise<LaneOrg | null> {
@@ -109,10 +124,7 @@ export class OAuthService {
     // Resolve companyId from the client row so the auth-code row
     // carries the tenant scope. A separate query keeps this cheap
     // even when the caller already validated the client elsewhere.
-    const clientRow = await this.prisma.oAuthClient.findUnique({
-      where: { clientId: input.clientId },
-      select: { clientId: true, companyId: true, customerLane: true },
-    });
+    const clientRow = await this.codeClientRow(input.clientId);
 
     // RFC 9396: validate the raw authorization_details here (the single valve
     // covering both the direct-authorize and consent code-issuance paths).

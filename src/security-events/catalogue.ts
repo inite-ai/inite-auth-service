@@ -142,7 +142,9 @@ export type SecurityEvent =
   | (Common & { event: 'consent.granted'; subjectUserId: string; clientId: string })
   | (Common & { event: 'consent.refused'; subjectUserId: string; clientId: string })
   | (Common & { event: 'consent.revoked'; subjectUserId: string; clientId: string })
-  | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' })
+  | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' | 'metadata_document' })
+  /** A client_id URL whose metadata document was not accepted: `reason`, and `details.host` only. */
+  | (Common & { event: 'client.metadata.refused'; reason: string })
   | (Common & Target & { event: 'admin.action'; action: string; failed?: boolean })
   /**
    * A runtime setting was set or reset; `targetId` is its key. `details.old`
@@ -275,6 +277,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'admin.action': { outcome: 'success', class: 'change' },
   'setting.changed': { outcome: 'success', class: 'change' },
   'client.updated': { outcome: 'success', class: 'change' },
+  'client.metadata.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
   'client.suspended': { outcome: 'success', class: 'change' },
   'client.resumed': { outcome: 'success', class: 'change' },
   'client.secret_rotated': { outcome: 'success', class: 'change' },

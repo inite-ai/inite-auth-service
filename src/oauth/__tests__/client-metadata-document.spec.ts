@@ -35,9 +35,11 @@ const dns = (table: Record<string, string>): Resolve => (hostname) =>
 /** Prisma's oAuthClient, in memory. */
 function fakePrisma() {
   const rows = new Map<string, Record<string, unknown>>();
+  const used = new Set<string>();
   const oAuthClient = {
     findUnique: jest.fn(({ where }) => Promise.resolve(rows.get(where.clientId) ?? null)),
-    findFirst: jest.fn(({ where }) => Promise.resolve(rows.get(where.clientId) ?? null)),
+    // `OR` is the "has anybody approved it" question (ClientMetadataDocuments.inUse).
+    findFirst: jest.fn(({ where }) => Promise.resolve((where.OR && !used.has(where.clientId) ? null : rows.get(where.clientId)) ?? null)),
     create: jest.fn(({ data }) => {
       rows.set(data.clientId, { ...data });
       return Promise.resolve(rows.get(data.clientId));
@@ -55,6 +57,7 @@ function fakePrisma() {
   return {
     prisma: { oAuthClient } as unknown as PrismaService,
     rows,
+    used,
     oAuthClient: oAuthClient as typeof oAuthClient & { findMany: jest.Mock; count: jest.Mock },
   };
 }
@@ -145,29 +148,42 @@ describe('fetching the document', () => {
 
   // Plain http and an allowed private name only because the stand-in host is local.
   const local = () => ({ requireHttps: false, ports: [port], allowPrivateHosts: ['client.test'], resolve: dns({ 'client.test': '127.0.0.1' }) });
+  /** Any host is read (`open`), so these tests are about the document and not about the list. */
+  const open = (env: Record<string, string> = {}) => metadataDocumentPolicy(fakeSettings({ CLIENT_ID_METADATA_DOCUMENT_MODE: 'open', ...env }));
+  const documents = (prisma: PrismaService, fetchOptions: object = local(), env: Record<string, string> = {}) =>
+    new ClientMetadataDocuments(prisma, open(env), { fetchOptions });
 
-  it('creates the row once and serves it from the row until the document expires', async () => {
+  it('reads the document once, and keeps no row until the client is approved', async () => {
     const id = `http://client.test:${port}/client.json`;
     body = { client_id: id, client_name: 'Local', redirect_uris: ['https://client.test/cb'] };
     const { prisma, rows } = fakePrisma();
-    const docs = new ClientMetadataDocuments(prisma, local());
-    await docs.ensure(id);
-    await docs.ensure(id);
+    const docs = documents(prisma);
+    await expect(docs.resolve(id)).resolves.toMatchObject({ name: 'Local', isPublic: true });
+    await docs.resolve(id);
     expect(hits).toBe(1);
-    expect(rows.get(id)).toMatchObject({ name: 'Local', isPublic: true });
+    expect(rows.size).toBe(0);
+
+    await expect(docs.persist(id)).resolves.toBe(true);
+    expect(rows.get(id)).toMatchObject({ name: 'Local', isPublic: true, firstParty: false });
+    await expect(docs.persist(id)).resolves.toBe(false);
+    expect(hits).toBe(1);
   });
 
   it('never reaches a private address', async () => {
     const { prisma } = fakePrisma();
-    const docs = new ClientMetadataDocuments(prisma, { ports: [443, port], resolve: dns({ 'client.test': '127.0.0.1' }) });
-    await expect(docs.ensure(`https://client.test:${port}/client.json`)).rejects.toThrow(MetadataDocumentError);
-    await expect(docs.ensure('https://169.254.169.254/latest/meta-data/')).rejects.toThrow(MetadataDocumentError);
+    const docs = documents(prisma, { ports: [443, port], resolve: dns({ 'client.test': '127.0.0.1' }) });
+    await expect(docs.resolve(`https://client.test:${port}/client.json`)).rejects.toThrow(MetadataDocumentError);
+    await expect(docs.resolve('https://169.254.169.254/latest/meta-data/')).rejects.toThrow(MetadataDocumentError);
     expect(hits).toBe(0);
   });
 
   it('turns a bad document into "Invalid client" at validateClient', async () => {
     const { prisma } = fakePrisma();
-    const registry = new OAuthClientRegistryService(prisma, { ports: [443], resolve: dns({ 'app.example.com': '127.0.0.1' }) });
+    const registry = new OAuthClientRegistryService(
+      prisma,
+      { ports: [443], resolve: dns({ 'app.example.com': '127.0.0.1' }) },
+      fakeSettings({ CLIENT_ID_METADATA_DOCUMENT_MODE: 'open' }),
+    );
     await expect(registry.validateClient('https://app.example.com/client.json')).rejects.toThrow(UnauthorizedException);
   });
   describe('the runtime switches', () => {
@@ -179,9 +195,9 @@ describe('fetching the document', () => {
       ...over,
     });
     const docsWith = (env: Record<string, string>, prisma: PrismaService) =>
-      new ClientMetadataDocuments(prisma, local(), metadataDocumentPolicy(fakeSettings(env)));
+      new ClientMetadataDocuments(prisma, metadataDocumentPolicy(fakeSettings(env)), { fetchOptions: local() });
 
-    it('both settings are in the admin registry: enabled is a flag on by default, the deny-list a csv', () => {
+    it('the settings are in the admin registry: enabled is a flag on by default, the deny-list a csv', () => {
       const def = (key: string) => SETTINGS_REGISTRY.find((d) => d.key === key);
       expect(def('CLIENT_ID_METADATA_DOCUMENTS_ENABLED')).toMatchObject({ type: 'flag', default: 'true' });
       expect(def('CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS')).toMatchObject({ type: 'csv' });
@@ -190,28 +206,42 @@ describe('fetching the document', () => {
     it('off: no document is fetched, and a client read a moment ago is refused as well', async () => {
       body = doc();
       const { prisma } = fakePrisma();
-      const env: Record<string, string> = {};
+      const env: Record<string, string> = { CLIENT_ID_METADATA_DOCUMENT_MODE: 'open' };
       const docs = docsWith(env, prisma);
-      await docs.ensure(id());
+      await docs.resolve(id());
       env.CLIENT_ID_METADATA_DOCUMENTS_ENABLED = 'false';
-      await expect(docs.ensure(id())).rejects.toThrow(MetadataDocumentError);
+      await expect(docs.resolve(id())).rejects.toThrow(MetadataDocumentError);
       expect(hits).toBe(1);
     });
 
     it('a denied host, and any subdomain of it, is refused before any fetch, cached or not', async () => {
       body = doc();
       const { prisma, rows } = fakePrisma();
-      const env: Record<string, string> = {};
+      const env: Record<string, string> = { CLIENT_ID_METADATA_DOCUMENT_MODE: 'open' };
       const docs = docsWith(env, prisma);
-      await docs.ensure(id());
+      await docs.resolve(id());
+      await docs.persist(id());
       env.CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS = 'other.example, CLIENT.test';
-      await expect(docs.ensure(id())).rejects.toThrow(/host is not accepted/);
+      await expect(docs.resolve(id())).rejects.toThrow(/host is not accepted/);
       expect(hits).toBe(1);
 
-      const fresh = docsWith({ CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS: 'test' }, fakePrisma().prisma);
-      await expect(fresh.ensure(id())).rejects.toThrow(/host is not accepted/);
+      const fresh = docsWith(
+        { CLIENT_ID_METADATA_DOCUMENT_MODE: 'open', CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS: 'test' },
+        fakePrisma().prisma,
+      );
+      await expect(fresh.resolve(id())).rejects.toThrow(/host is not accepted/);
       expect(hits).toBe(1);
       expect(rows.size).toBe(1);
+    });
+
+    it('the deny-list wins over the allow-list', async () => {
+      body = doc();
+      const docs = docsWith(
+        { CLIENT_ID_METADATA_DOCUMENT_ALLOWED_HOSTS: 'client.test', CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS: 'client.test' },
+        fakePrisma().prisma,
+      );
+      await expect(docs.resolve(id())).rejects.toMatchObject({ reason: 'host_denied' });
+      expect(hits).toBe(0);
     });
 
     it.each([
@@ -243,22 +273,32 @@ describe('fetching the document', () => {
   describe('what is kept, and what is not', () => {
     const id = () => `http://client.test:${port}/client.json`;
 
-    it('an invalid document leaves no row and is not remembered: the next request reads it again', async () => {
-      body = { client_id: 'https://evil.example/client.json', client_name: 'X', redirect_uris: ['https://client.test/cb'] };
-      const { prisma, rows } = fakePrisma();
-      const docs = new ClientMetadataDocuments(prisma, local());
-      await expect(docs.ensure(id())).rejects.toThrow(MetadataDocumentError);
-      expect(rows.size).toBe(0);
-      body = { client_id: id(), client_name: 'Fixed', redirect_uris: ['https://client.test/cb'] };
-      await docs.ensure(id());
-      expect(hits).toBe(2);
-      expect(rows.get(id())).toMatchObject({ name: 'Fixed' });
+    it('an invalid document leaves no row, and is not read again on every request: only after a minute', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      try {
+        body = { client_id: 'https://evil.example/client.json', client_name: 'X', redirect_uris: ['https://client.test/cb'] };
+        const { prisma, rows } = fakePrisma();
+        const docs = documents(prisma);
+        await expect(docs.resolve(id())).rejects.toThrow(/does not match its URL/);
+        expect(rows.size).toBe(0);
+        body = { client_id: id(), client_name: 'Fixed', redirect_uris: ['https://client.test/cb'] };
+        // The same refusal, from memory: nothing leaves this server.
+        await expect(docs.resolve(id())).rejects.toThrow(/does not match its URL/);
+        await expect(docs.resolve(id())).rejects.toThrow(/does not match its URL/);
+        expect(hits).toBe(1);
+        jest.advanceTimersByTime(61_000);
+        await expect(docs.resolve(id())).resolves.toMatchObject({ name: 'Fixed' });
+        expect(hits).toBe(2);
+        expect(rows.size).toBe(0);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('a name that reads as one of the deployment’s own applications is refused, as open registration does', async () => {
       body = { client_id: id(), client_name: 'INITE Billing', redirect_uris: ['https://client.test/cb'] };
       const { prisma, rows } = fakePrisma();
-      await expect(new ClientMetadataDocuments(prisma, local()).ensure(id())).rejects.toThrow(/resembles/);
+      await expect(documents(prisma).resolve(id())).rejects.toThrow(/resembles/);
       expect(rows.size).toBe(0);
     });
 
@@ -267,20 +307,21 @@ describe('fetching the document', () => {
       const { prisma, rows } = fakePrisma();
       const provisioned = { clientId: id(), name: 'Provisioned', isPublic: false, tokenEndpointAuthMethod: 'client_secret_post', firstParty: true };
       rows.set(id(), { ...provisioned });
-      await new ClientMetadataDocuments(prisma, local()).ensure(id());
+      await expect(documents(prisma).resolve(id())).resolves.toBeNull();
       expect(hits).toBe(0);
       expect(rows.get(id())).toEqual(provisioned);
     });
 
-    it('new document clients are bounded per day; a known one is still refreshed', async () => {
+    it('new document clients are bounded per day where the row is written; a known one is still refreshed', async () => {
       body = { client_id: id(), client_name: 'Local', redirect_uris: ['https://client.test/cb'] };
       const { prisma, rows, oAuthClient } = fakePrisma();
       oAuthClient.count.mockResolvedValue(3);
-      const docs = new ClientMetadataDocuments(prisma, local(), metadataDocumentPolicy(fakeSettings({ DCR_DAILY_CAP: '3' })));
-      await expect(docs.ensure(id())).rejects.toThrow(/too many new clients/);
-      expect(hits).toBe(0);
+      const docs = documents(prisma, local(), { DCR_DAILY_CAP: '3' });
+      await expect(docs.persist(id())).rejects.toThrow(/too many new clients/);
+      expect(rows.size).toBe(0);
       rows.set(id(), { clientId: id(), name: 'Old', isPublic: true, tokenEndpointAuthMethod: 'none' });
-      await docs.ensure(id());
+      const other = documents(prisma, local(), { DCR_DAILY_CAP: '3' });
+      await other.resolve(id());
       expect(rows.get(id())).toMatchObject({ name: 'Local' });
     });
 
@@ -298,10 +339,10 @@ describe('fetching the document', () => {
       const bigPort = (big.address() as AddressInfo).port;
       const opts = { requireHttps: false, ports: [bigPort], allowPrivateHosts: ['client.test'], resolve: dns({ 'client.test': '127.0.0.1' }) };
       const { prisma, rows } = fakePrisma();
-      const docs = new ClientMetadataDocuments(prisma, opts);
+      const docs = documents(prisma, opts);
       try {
-        await expect(docs.ensure(`http://client.test:${bigPort}/redirect.json`)).rejects.toThrow(MetadataDocumentError);
-        await expect(docs.ensure(`http://client.test:${bigPort}/client.json`)).rejects.toThrow(MetadataDocumentError);
+        await expect(docs.resolve(`http://client.test:${bigPort}/redirect.json`)).rejects.toThrow(MetadataDocumentError);
+        await expect(docs.resolve(`http://client.test:${bigPort}/client.json`)).rejects.toThrow(MetadataDocumentError);
         expect(rows.size).toBe(0);
       } finally {
         big.closeAllConnections();

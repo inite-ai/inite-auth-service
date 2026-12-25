@@ -88,6 +88,7 @@ function tokenEvent(entry: AuditEntry): SecurityEvent | null {
 }
 
 function accountEvent(entry: AuditEntry): SecurityEvent | null {
+  if (entry.event.startsWith('passkey.')) return passkeyEvent(entry);
   const base = common(entry);
   const actor = text(entry.metadata?.actor);
   const subjectUserId = base.subjectUserId;
@@ -98,6 +99,23 @@ function accountEvent(entry: AuditEntry): SecurityEvent | null {
   if (entry.event === 'admin.user.enabled')
     return { ...base, event: 'account.enabled', subjectUserId, actor: by };
   return null;
+}
+
+/** `passkey.added` / `passkey.removed` (auth/passkey-notice.service.ts): the account acting on itself. */
+function passkeyEvent(entry: AuditEntry): SecurityEvent | null {
+  if (entry.event !== 'passkey.added' && entry.event !== 'passkey.removed') return null;
+  const base = common(entry);
+  const subjectUserId = base.subjectUserId;
+  if (!subjectUserId) return null;
+  return {
+    ...base,
+    event: entry.event,
+    door: 'passkey',
+    subjectUserId,
+    actor: { kind: 'person', userId: subjectUserId },
+    targetType: 'passkey',
+    targetId: text(entry.metadata?.passkeyId),
+  };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   generateRegistrationOptions,
@@ -16,7 +16,19 @@ import { isoUint8Array, isoBase64URL } from '@simplewebauthn/server/helpers';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../common/redis.service';
 import { assertAccountActive } from '../account/account-state';
-import { refusal } from '../common/problem/refusal';
+import { LoggerService } from '../common/logger.service';
+import { passkeyLabel } from './passkey-label';
+import {
+  lastSignInMethod,
+  passkeyAlreadyRegistered,
+  passkeyAuthenticationFailed,
+  passkeyChallengeExpired,
+  passkeyCounterRegressed,
+  passkeyMalformed,
+  passkeyNotFound,
+  passkeyRegistrationFailed,
+  passkeyUnknown,
+} from './passkey-errors';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -24,6 +36,21 @@ import { refusal } from '../common/problem/refusal';
 // unique and unreplayable — relying on a client-supplied "expectedChallenge"
 // (the previous behavior) defeated the entire mechanism.
 const CHALLENGE_TTL_SECONDS = 5 * 60;
+// How long the browser keeps the ceremony open. The library's default is one
+// minute, which a phone scanned by QR code or a security key with a PIN often
+// does not finish in; the browser then ends the ceremony with the same error
+// as a cancel. As long as the challenge lives (WebAuthn L3 §15.1 recommends
+// five minutes with user verification).
+const CEREMONY_TIMEOUT_MS = CHALLENGE_TTL_SECONDS * 1000;
+
+/** Rows written long ago hold the credential id in base64; everything since, and every browser, in base64url. */
+const toBase64Url = (id: string): string =>
+  id.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const toBase64 = (id: string): string =>
+  id.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (id.length % 4)) % 4);
+
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message.slice(0, 200) : 'unknown';
 
 type Transport = 'usb' | 'nfc' | 'ble' | 'internal' | 'hybrid';
 const TRANSPORTS: readonly string[] = ['usb', 'nfc', 'ble', 'internal', 'hybrid'];
@@ -50,17 +77,21 @@ export class PasskeyService {
    * Attestation policy controls how much the RP demands of the
    * authenticator's identity.
    *
-   *   none       — Don't ask. Strongest privacy, weakest assurance.
+   *   none       — Don't ask (DEFAULT). Nothing here reads the statement:
+   *                no allowlist of makes, no AAGUID kept. Asking for one
+   *                only adds a consent prompt in some browsers and a
+   *                statement format that has to verify before a passkey
+   *                that is otherwise fine can be saved.
    *   indirect   — Anonymized attestation (browser may proxy).
-   *   direct     — Authenticator-issued statement (DEFAULT). Lets
-   *                downstream code verify make/model against a CA
-   *                allowlist if needed.
+   *   direct     — Authenticator-issued statement. Lets downstream code
+   *                verify make/model against a CA allowlist if needed.
    *   enterprise — Vendor-specific extension; reserved for managed
    *                fleets.
    *
    * Override via env WEBAUTHN_ATTESTATION_TYPE.
    */
   private readonly attestationType: AttestationConveyancePreference;
+  private readonly logger = new LoggerService();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -71,14 +102,15 @@ export class PasskeyService {
     this.rpID = this.configService.get<string>('RP_ID', 'localhost');
     this.origin = this.configService.get<string>('RP_ORIGIN', 'http://localhost:3000');
     const configured = (
-      this.configService.get<string>('WEBAUTHN_ATTESTATION_TYPE', 'direct') ?? 'direct'
+      this.configService.get<string>('WEBAUTHN_ATTESTATION_TYPE', 'none') ?? 'none'
     ).toLowerCase();
     const normalised = configured === 'indirect' ? 'direct' : configured;
     this.attestationType = (
       (['none', 'direct', 'enterprise'] as readonly string[]).includes(normalised)
         ? normalised
-        : 'direct'
+        : 'none'
     ) as AttestationConveyancePreference;
+    this.logger.setContext('PasskeyService');
   }
 
   /**
@@ -88,17 +120,19 @@ export class PasskeyService {
    * up the server-issued challenge in Redis.
    */
   private extractChallengeFromResponse(
-    response: { response: { clientDataJSON: string } },
+    response: { response?: { clientDataJSON?: unknown } },
   ): string {
     try {
-      const json = Buffer.from(response.response.clientDataJSON, 'base64url').toString('utf-8');
+      const encoded = response.response?.clientDataJSON;
+      if (typeof encoded !== 'string') throw new Error('missing clientDataJSON');
+      const json = Buffer.from(encoded, 'base64url').toString('utf-8');
       const parsed = JSON.parse(json) as { challenge?: string };
       if (typeof parsed.challenge !== 'string' || !parsed.challenge) {
         throw new Error('missing challenge');
       }
       return parsed.challenge;
     } catch {
-      throw refusal(new BadRequestException('Malformed WebAuthn response'), 'proof_failed');
+      throw passkeyMalformed();
     }
   }
 
@@ -124,11 +158,16 @@ export class PasskeyService {
       userName: user.email || user.did,
       userDisplayName: user.name || user.email || 'User',
       attestationType: this.attestationType,
-      excludeCredentials: existingPasskeys.length > 0 ? existingPasskeys.map((passkey) => ({
-        id: passkey.credentialId,
-        type: 'public-key' as const,
-        transports: transportsOf(passkey.transports),
-      })) : undefined,
+      timeout: CEREMONY_TIMEOUT_MS,
+      // The library refuses an id that is not base64url, so one row in the
+      // old encoding would keep its account from ever adding a passkey.
+      excludeCredentials: existingPasskeys
+        .map((passkey) => ({
+          id: toBase64Url(passkey.credentialId),
+          type: 'public-key' as const,
+          transports: transportsOf(passkey.transports),
+        }))
+        .filter((credential) => isoBase64URL.isBase64URL(credential.id)),
       // No authenticatorAttachment: 'platform' only ruled out security keys and
       // a phone scanned by QR, which the sign-in page offers. Resident keys are
       // required because sign-in is discoverable-only (see
@@ -137,7 +176,7 @@ export class PasskeyService {
       authenticatorSelection: {
         residentKey: 'required',
         // Said up front, as at registration.
-      userVerification: 'required',
+        userVerification: 'required',
       },
     });
 
@@ -159,6 +198,7 @@ export class PasskeyService {
   async verifyRegistrationResponse(
     userId: string,
     response: RegistrationResponseJSON,
+    about: { userAgent?: string | null } = {},
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -166,11 +206,7 @@ export class PasskeyService {
     }
 
     const expectedChallenge = await this.redis.getDel(REGISTRATION_KEY(userId));
-    if (!expectedChallenge) {
-      throw new UnauthorizedException(
-        'Registration challenge expired or not found — call options endpoint again',
-      );
-    }
+    if (!expectedChallenge) throw passkeyChallengeExpired();
 
     const verification = await verifyRegistrationResponse({
       response,
@@ -179,13 +215,18 @@ export class PasskeyService {
       expectedRPID: this.rpID,
       // Explicit, so the rule does not depend on a library default.
       requireUserVerification: true,
+    }).catch((error: unknown) => {
+      // The library throws on every check it fails. The reason names the
+      // check, not the person; it is logged and not sent back.
+      this.logger.auth('Passkey registration refused', { userId, reason: reasonOf(error) });
+      throw passkeyRegistrationFailed();
     });
 
     if (!verification.verified || !verification.registrationInfo) {
-      throw new BadRequestException('Passkey registration verification failed');
+      throw passkeyRegistrationFailed();
     }
 
-    const { credential } = verification.registrationInfo;
+    const { credential, credentialDeviceType } = verification.registrationInfo;
 
     const credentialIdToStore = typeof credential.id === 'string'
       ? credential.id
@@ -193,15 +234,29 @@ export class PasskeyService {
 
     const publicKeyBase64 = Buffer.from(credential.publicKey).toString('base64');
 
-    const passkey = await this.prisma.passkey.create({
-      data: {
-        userId,
-        credentialId: credentialIdToStore,
-        publicKey: publicKeyBase64,
-        counter: credential.counter,
-        transports: response.response.transports || [],
-      },
-    });
+    // One stamp for both: `lastUsedAt` says "never used" by being `createdAt`.
+    const now = new Date();
+    const passkey = await this.prisma.passkey
+      .create({
+        data: {
+          userId,
+          credentialId: credentialIdToStore,
+          publicKey: publicKeyBase64,
+          counter: credential.counter,
+          transports: response.response.transports || [],
+          // `multiDevice`: a synced passkey (iCloud Keychain, a password
+          // manager). `singleDevice`: it lives on one authenticator.
+          deviceType: credentialDeviceType,
+          deviceName: passkeyLabel(about.userAgent),
+          createdAt: now,
+          lastUsedAt: now,
+        },
+      })
+      .catch((error: unknown) => {
+        // The credential id is unique: the same authenticator answering twice.
+        if ((error as { code?: unknown })?.code === 'P2002') throw passkeyAlreadyRegistered();
+        throw error;
+      });
 
     return {
       verified: true,
@@ -209,9 +264,6 @@ export class PasskeyService {
     };
   }
 
-  /**
-   * Generate authentication options for WebAuthn
-   */
   /**
    * Discoverable-credential sign-in only: no allowCredentials. Scoping the
    * challenge to an email returned that address's credential ids to whoever
@@ -222,6 +274,7 @@ export class PasskeyService {
   async generateAuthenticationOptions(): Promise<PublicKeyCredentialRequestOptionsJSON> {
     const options = await generateAuthenticationOptions({
       rpID: this.rpID,
+      timeout: CEREMONY_TIMEOUT_MS,
       // Said up front, as at registration.
       userVerification: 'required',
     });
@@ -239,6 +292,21 @@ export class PasskeyService {
     return options;
   }
 
+  /** The stored passkey an assertion names, in either encoding of its id. */
+  private async findByCredentialId(credentialId: unknown) {
+    if (typeof credentialId !== 'string' || !credentialId) throw passkeyMalformed();
+    const passkey = await this.prisma.passkey.findUnique({
+      where: { credentialId },
+      include: { user: true },
+    });
+    if (passkey) return passkey;
+    // Fallback: base64 (rows stored before the id was kept in base64url).
+    return this.prisma.passkey.findUnique({
+      where: { credentialId: toBase64(credentialId) },
+      include: { user: true },
+    });
+  }
+
   /**
    * Verify authentication response.
    *
@@ -253,40 +321,21 @@ export class PasskeyService {
   ) {
     const expectedChallenge = this.extractChallengeFromResponse(response);
     const stored = await this.redis.getDel(AUTHENTICATION_KEY(expectedChallenge));
-    if (!stored) {
-      throw refusal(
-        new UnauthorizedException('Authentication challenge expired, already used, or never issued'),
-        'proof_failed',
-        'challenge_expired',
-      );
-    }
+    if (!stored) throw passkeyChallengeExpired();
 
-    const credentialIdBase64Url = response.id;
-
-    // Primary lookup - direct match with stored base64url
-    let passkey = await this.prisma.passkey.findUnique({
-      where: { credentialId: credentialIdBase64Url },
-      include: { user: true },
-    });
-
-    // Fallback: try base64 format (for old passkeys stored before fix)
-    if (!passkey) {
-      const credentialIdBase64 = credentialIdBase64Url
-        .replace(/-/g, '+')
-        .replace(/_/g, '/')
-        + '='.repeat((4 - credentialIdBase64Url.length % 4) % 4);
-
-      passkey = await this.prisma.passkey.findUnique({
-        where: { credentialId: credentialIdBase64 },
-        include: { user: true },
-      });
-    }
-
-    if (!passkey) {
-      throw refusal(new BadRequestException('Passkey not found. You may need to register a new passkey for this account.'), 'proof_failed', 'unknown_credential');
-    }
+    const passkey = await this.findByCredentialId(response.id);
+    if (!passkey) throw passkeyUnknown();
     // A passkey of a disabled account opens nothing (account-state.ts).
     assertAccountActive(passkey.user);
+
+    // The authenticator states whose credential it used (the user handle set
+    // at registration). It has to be the account the credential is stored
+    // under (WebAuthn §7.2 step 6).
+    const userHandle = response.response?.userHandle;
+    if (userHandle && Buffer.from(userHandle, 'base64url').toString('utf-8') !== passkey.userId) {
+      this.logger.auth('Passkey sign-in refused', { userId: passkey.userId, reason: 'user handle mismatch' });
+      throw passkeyAuthenticationFailed();
+    }
 
     const publicKeyBuffer = Buffer.from(passkey.publicKey, 'base64');
 
@@ -297,23 +346,22 @@ export class PasskeyService {
       expectedRPID: this.rpID,
       requireUserVerification: true,
       credential: {
-        id: passkey.credentialId,
+        id: toBase64Url(passkey.credentialId),
         publicKey: new Uint8Array(publicKeyBuffer),
         counter: passkey.counter,
       },
+    }).catch((error: unknown) => {
+      const reason = reasonOf(error);
+      this.logger.auth('Passkey sign-in refused', { userId: passkey.userId, reason });
+      // A signature counter that went backwards: a copy of the authenticator
+      // may be in use. Refused, and said apart from a bad signature.
+      throw /counter/i.test(reason) ? passkeyCounterRegressed() : passkeyAuthenticationFailed();
     });
 
-    if (!verification.verified) {
-      throw refusal(new BadRequestException('Passkey authentication verification failed'), 'proof_failed');
-    }
+    if (!verification.verified) throw passkeyAuthenticationFailed();
 
     const newCounter = verification.authenticationInfo.newCounter;
-    if (newCounter > 0 && newCounter <= passkey.counter) {
-      throw refusal(
-        new BadRequestException('Authenticator counter did not increase — possible cloned device detected'),
-        'proof_failed',
-      );
-    }
+    if (newCounter > 0 && newCounter <= passkey.counter) throw passkeyCounterRegressed();
 
     await this.prisma.passkey.update({
       where: { id: passkey.id },
@@ -329,27 +377,62 @@ export class PasskeyService {
   }
 
   /**
-   * Get user's passkeys
+   * The account's passkeys as its owner tells them apart: where each was
+   * made, whether it is synced, when it was added and last used.
    */
   async getUserPasskeys(userId: string) {
-    return await this.prisma.passkey.findMany({
+    const rows = await this.prisma.passkey.findMany({
       where: { userId },
       select: { id: true, deviceType: true, deviceName: true, createdAt: true, lastUsedAt: true },
+      orderBy: { createdAt: 'asc' },
     });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.deviceName,
+      deviceName: row.deviceName,
+      deviceType: row.deviceType,
+      synced: row.deviceType === 'multiDevice' ? true : row.deviceType === 'singleDevice' ? false : null,
+      createdAt: row.createdAt,
+      // Registration writes one stamp to both columns, so a passkey nobody
+      // has signed in with has no "last used". (A row from before that got
+      // the two a moment apart and shows its creation time, as it always did.)
+      lastUsedAt: row.lastUsedAt.getTime() === row.createdAt.getTime() ? null : row.lastUsedAt,
+    }));
   }
 
   /**
-   * Delete passkey
+   * Delete passkey.
+   *
+   * Refused when nothing else would let the account in afterwards: no other
+   * passkey, no address a code or link could be mailed to, no password, no
+   * linked wallet and no linked identity. Such an account could not be
+   * reached again by anyone, its owner included.
    */
   async deletePasskey(userId: string, passkeyId: string) {
     const passkey = await this.prisma.passkey.findFirst({
       where: { id: passkeyId, userId },
     });
 
-    if (!passkey) {
-      throw new BadRequestException('Passkey not found');
-    }
+    if (!passkey) throw passkeyNotFound();
+
+    if (!(await this.hasAnotherWayIn(userId))) throw lastSignInMethod();
 
     await this.prisma.passkey.delete({ where: { id: passkeyId } });
+  }
+
+  /** Whether the account can be reached without the one passkey about to go. */
+  private async hasAnotherWayIn(userId: string): Promise<boolean> {
+    const owner = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        passwordHash: true,
+        _count: { select: { passkeys: true, wallets: true, oauthIdentities: true } },
+      },
+    });
+    if (!owner) return false;
+    if (owner.email || owner.passwordHash) return true;
+    const { passkeys, wallets, oauthIdentities } = owner._count;
+    return passkeys > 1 || wallets > 0 || oauthIdentities > 0;
   }
 }

@@ -145,6 +145,15 @@ export const enAccount = {
   'account.passkeys.removed': 'Passkey removed',
   'account.passkeys.lastOne':
     'This is your only passwordless sign-in method. Removing it leaves your password as the only way in.',
+  'account.passkeys.unnamed': 'Passkey',
+  'account.passkeys.synced': 'synced across your devices',
+  'account.passkeys.oneDevice': 'on one device',
+  'account.passkeys.addedOn': 'Added',
+  'account.passkeys.lastUsed': 'Last used',
+  'account.passkeys.neverUsed': 'Not used yet',
+  'account.passkeys.exists': 'This device already has a passkey for this account',
+  'account.passkeys.lastOne.noPassword':
+    'This is your last passkey. After removing it you sign in with a code or a link sent to your email.',
 
   // Wallets
   'account.wallets.title': 'Linked wallets',

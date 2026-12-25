@@ -144,6 +144,15 @@ export const ptAccount: Partial<Dict> = {
   'account.passkeys.removed': 'Chave de acesso removida',
   'account.passkeys.lastOne':
     'Este é seu único método de acesso sem senha. Se você removê-lo, só restará a senha para entrar.',
+  'account.passkeys.unnamed': 'Chave de acesso',
+  'account.passkeys.synced': 'sincronizada entre seus dispositivos',
+  'account.passkeys.oneDevice': 'em um dispositivo',
+  'account.passkeys.addedOn': 'Adicionada',
+  'account.passkeys.lastUsed': 'Último uso',
+  'account.passkeys.neverUsed': 'Ainda não usada',
+  'account.passkeys.exists': 'Este dispositivo já tem uma chave de acesso para esta conta',
+  'account.passkeys.lastOne.noPassword':
+    'Esta é sua última chave de acesso. Depois de removê-la, você entra com um código ou link enviado ao seu e-mail.',
 
   // Wallets
   'account.wallets.title': 'Carteiras vinculadas',

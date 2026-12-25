@@ -136,6 +136,15 @@ export const ruAccount: Partial<Dict> = {
   'account.passkeys.removed': 'Passkey удалён',
   'account.passkeys.lastOne':
     'Это ваш единственный беспарольный способ входа. После удаления останется только пароль.',
+  'account.passkeys.unnamed': 'Passkey',
+  'account.passkeys.synced': 'синхронизируется между устройствами',
+  'account.passkeys.oneDevice': 'на одном устройстве',
+  'account.passkeys.addedOn': 'Добавлен',
+  'account.passkeys.lastUsed': 'Последний вход',
+  'account.passkeys.neverUsed': 'Ещё не использовался',
+  'account.passkeys.exists': 'На этом устройстве уже есть passkey для этого аккаунта',
+  'account.passkeys.lastOne.noPassword':
+    'Это ваш последний passkey. После удаления вход — по коду или ссылке из письма.',
 
   'account.wallets.title': 'Привязанные кошельки',
   'account.wallets.subtitle': 'Web3-адреса, которыми можно войти в аккаунт',

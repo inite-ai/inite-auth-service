@@ -99,6 +99,11 @@ export type SecurityEvent =
   | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' })
   | (Common & Target & { event: 'admin.action'; action: string; failed?: boolean })
   | (Common & { event: 'policy.refused'; reason: string; route: string })
+  /** A passkey added to or removed from an account; `targetId` is the passkey's row. */
+  | (Common & Target & { event: 'passkey.added'; door: 'passkey'; subjectUserId: string })
+  | (Common & Target & { event: 'passkey.removed'; door: 'passkey'; subjectUserId: string })
+  /** A passkey the account tried to add and the server did not accept. */
+  | (Common & { event: 'passkey.refused'; door: 'passkey'; subjectUserId: string; reason: string })
   | (Common & { event: 'email.change_requested'; subjectUserId: string })
   /** A mailed verification code that matched nothing; `details.attempts` when an account was counted. */
   | (Common & { event: 'email.verification_failed'; reason: string })
@@ -144,6 +149,9 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'client.registered': { outcome: 'success', class: 'change' },
   'admin.action': { outcome: 'success', class: 'change' },
   'policy.refused': { outcome: 'refused', class: 'volume', sampled: true },
+  'passkey.added': { outcome: 'success', class: 'change' },
+  'passkey.removed': { outcome: 'success', class: 'change' },
+  'passkey.refused': { outcome: 'refused', class: 'volume' },
   'email.change_requested': { outcome: 'success', class: 'change' },
   'email.verification_failed': { outcome: 'failure', class: 'volume' },
   'email.code_burned': { outcome: 'refused', class: 'change' },

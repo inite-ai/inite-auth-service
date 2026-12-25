@@ -10,6 +10,27 @@ import {
  * without its call site changing.
  */
 describe('an audited action is a security event', () => {
+  it.each(['passkey.added', 'passkey.removed'] as const)(
+    '%s is its own event: door passkey, the account, the passkey as the target',
+    (event) => {
+      expect(
+        securityEventFromAudit({
+          event,
+          sub: 'did:key:z1',
+          success: true,
+          metadata: { userId: 'u1', passkeyId: 'p1' },
+        }),
+      ).toMatchObject({
+        event,
+        door: 'passkey',
+        subjectUserId: 'u1',
+        actor: { kind: 'person', userId: 'u1' },
+        targetType: 'passkey',
+        targetId: 'p1',
+      });
+    },
+  );
+
   it.each([
     ['token.issued.authorization_code', { event: 'token.issued', grant: 'authorization_code' }],
     ['token.issued.client_credentials', { event: 'token.issued', grant: 'client_credentials' }],

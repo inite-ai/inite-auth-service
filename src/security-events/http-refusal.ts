@@ -1,3 +1,4 @@
+import { refusalMark } from '../common/problem/refusal';
 import { HttpException } from '@nestjs/common';
 import type { SecurityEventActor } from './catalogue';
 import { emitSecurityEvent } from './emit';
@@ -16,12 +17,15 @@ interface RefusedRequest {
 }
 
 /**
- * The reason code of a refusal: the `error` code of an OAuth-shaped body
+ * The reason code of a refusal: the one its throw site named
+ * (common/problem/refusal.ts), else the `error` code of an OAuth-shaped body
  * when there is one, else the status. Never the message: messages are free
  * text and some name the account.
  */
 export function refusalReason(exception: unknown): string {
   if (!(exception instanceof HttpException)) return 'error';
+  const marked = refusalMark(exception);
+  if (marked) return marked.reason;
   const body = exception.getResponse();
   const code =
     typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;

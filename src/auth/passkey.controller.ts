@@ -9,6 +9,7 @@ import {
   Res,
   HttpCode,
   ForbiddenException,
+  HttpException,
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,6 +37,9 @@ import { DeletePasskeyDto } from './dto/delete-passkey.dto';
 import { PasskeyNoticeService } from './passkey-notice.service';
 import { Access } from '../access/access.decorator';
 import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
+import { requestContext } from '../common/request-context';
+import { emitSecurityEvent } from '../security-events/emit';
+import { refusalReason } from '../security-events/http-refusal';
 
 @ApiTags('auth')
 @Access.person()
@@ -73,6 +77,7 @@ export class PasskeyController {
   // then registers the passkey through the authenticated endpoints below.
 
   @Post('passkey/registration/options')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async generateRegistrationOptions(
     @CurrentUserId() userId: string,
@@ -84,6 +89,7 @@ export class PasskeyController {
   }
 
   @Post('passkey/registration/verify')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(JwtAuthGuard, RecentAuthGuard)
   async verifyRegistration(
     @CurrentUserId() userId: string,
@@ -95,12 +101,26 @@ export class PasskeyController {
     // read from server-side Redis where it was stored by the options
     // endpoint. Trusting client-supplied challenge defeats WebAuthn replay
     // protection.
-    const result = await this.passkeyService.verifyRegistrationResponse(
-      userId,
-      body.response as unknown as RegistrationResponseJSON,
-    );
+    const result = await this.passkeyService
+      .verifyRegistrationResponse(userId, body.response as unknown as RegistrationResponseJSON, {
+        // The browser the passkey is made in names it in the account's list.
+        userAgent: requestContext.get()?.userAgent,
+      })
+      .catch((error: unknown) => {
+        // A refused ceremony is recorded against the account that tried it.
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          emitSecurityEvent({
+            event: 'passkey.refused',
+            door: 'passkey',
+            subjectUserId: userId,
+            actor: { kind: 'person', userId },
+            reason: refusalReason(error),
+          });
+        }
+        throw error;
+      });
     this.logger.auth('Passkey registered', { userId, verified: result.verified });
-    if (result.verified) await this.notice?.changed(userId, 'added');
+    if (result.verified) await this.notice?.changed(userId, 'added', result.passkeyId);
     return result;
   }
 

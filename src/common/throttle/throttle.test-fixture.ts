@@ -65,6 +65,10 @@ export function fakeThrottleRedis(startMs = 1_700_000_000_000) {
       step();
       values.set(key, { value, expiresAt: now + ttlSeconds * 1000 });
     },
+    async del(key: string) {
+      step();
+      values.delete(key);
+    },
     async exists(key: string) {
       step();
       return !!live(key);

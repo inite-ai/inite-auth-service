@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { PrismaModule } from '../prisma/prisma.module';
+import { AccountAutoSuspension } from './account-auto-suspension';
 import { SecurityAlertsEvaluator } from './security-alerts.evaluator';
 import { SecurityBurstsStore } from './security-bursts.store';
 import { SecurityEventsRetention } from './security-events.retention';
@@ -21,6 +22,7 @@ import { SignInEventsInterceptor } from './sign-in-events.interceptor';
     SecurityEventsService,
     SecurityEventsRetention,
     SecurityBurstsStore,
+    AccountAutoSuspension,
     SecurityAlertsEvaluator,
     { provide: APP_INTERCEPTOR, useClass: SignInEventsInterceptor },
   ],

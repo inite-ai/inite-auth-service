@@ -17,6 +17,7 @@ interface RefusedRequest {
   route?: { path?: unknown };
   user?: unknown;
   body?: unknown;
+  session?: { userId?: unknown } | null;
 }
 
 /** The address a refused request named, noted for its event: a guard refuses before any handler could. */
@@ -41,6 +42,19 @@ function actorOf(user: unknown): SecurityEventActor {
 }
 
 /**
+ * Who a limit refused. The per-address limit answers before any guard has
+ * read the token, so a browser signed in to the hosted pages is known by its
+ * session only: the account is the actor, so that its own refusals can be
+ * counted (security-bursts.store.ts `limitHits`).
+ */
+function limitedActor(req: RefusedRequest): SecurityEventActor {
+  const actor = actorOf(req.user);
+  const sessionUserId = req.session?.userId;
+  if (actor.kind !== 'anonymous' || typeof sessionUserId !== 'string') return actor;
+  return { kind: 'person', userId: sessionUserId };
+}
+
+/**
  * A request that was refused by a rule and not by its own handler: 403 is a
  * policy refusal (a guard, a scope, a role), 429 a rate-limit hit, which also
  * says at which door and against which identifier (as a keyed hash). Called by
@@ -58,7 +72,7 @@ export function reportHttpRefusal(req: RefusedRequest, exception: HttpException)
       bucket: route,
       door: ATTEMPT_ROUTE_DOORS[route],
       reason: reasonOfRefusal(exception),
-      actor,
+      actor: limitedActor(req),
     });
     return;
   }

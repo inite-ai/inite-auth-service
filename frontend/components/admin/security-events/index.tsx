@@ -54,7 +54,7 @@ export default function SecurityEventsSection({ accessToken }: { accessToken: st
     const bursts = (name: string, more = '') =>
       api.get(`${BASE}/bursts/${name}?window=${span}&limit=20${more}`, config)
     try {
-      const [networks, addresses, mailboxes, newAccounts, accounts, breakdown, alerts] =
+      const [networks, addresses, mailboxes, newAccounts, accounts, breakdown, alerts, suspensions] =
         await Promise.all([
           bursts('sources', '&by=network'),
           bursts('sources', '&by=address'),
@@ -63,6 +63,7 @@ export default function SecurityEventsSection({ accessToken }: { accessToken: st
           bursts('accounts', '&min=3'),
           bursts('breakdown'),
           api.get(`${BASE}?event=security.alert&limit=10`, config),
+          api.get(`${BASE}?event=account.suspended&limit=10`, config),
         ])
       setData({
         networks: networks.data.rows,
@@ -73,6 +74,7 @@ export default function SecurityEventsSection({ accessToken }: { accessToken: st
         breakdown: breakdown.data.rows,
         signups: breakdown.data.signups,
         alerts: alerts.data.rows,
+        suspensions: suspensions.data.rows,
       })
       setLoaded(true)
     } catch {
@@ -144,7 +146,7 @@ export default function SecurityEventsSection({ accessToken }: { accessToken: st
         />
       </div>
 
-      <AlertsPanel alerts={data.alerts} />
+      <AlertsPanel alerts={data.alerts} suspensions={data.suspensions} />
 
       <BurstTable
         title="Sources of refused attempts"

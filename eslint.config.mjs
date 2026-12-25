@@ -161,6 +161,35 @@ export default tseslint.config(
     },
   },
   {
+    // ── The environment is read at the edge ─────────────────────────
+    // Feature code takes its configuration from an injected ConfigService
+    // (or SettingsService); a helper outside the injector asks
+    // src/common/deployment-config.ts. The files below run before either
+    // exists: boot, tracing, the database URL, the log writers.
+    files: ['src/**/*.ts'],
+    ignores: [
+      '**/__tests__/**',
+      '**/*.spec.ts',
+      'src/main.ts',
+      'src/tracing.ts',
+      'src/prisma/prisma.service.ts',
+      'src/common/deployment-config.ts',
+      'src/common/log-writer.ts',
+      'src/common/logger.service.ts',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'process',
+          property: 'env',
+          message:
+            'Inject ConfigService, or outside the injector call deploymentSetting() from src/common/deployment-config.ts.',
+        },
+      ],
+    },
+  },
+  {
     // ── One place signs tokens ──────────────────────────────────────
     // Every token this server issues is built and signed by
     // TokenMintService (src/tokens/). Outside that folder nothing calls

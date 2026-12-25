@@ -1,3 +1,4 @@
+import { tokenIssuer } from '../tokens/issuer';
 import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuthClient } from '@prisma/client';
@@ -103,7 +104,7 @@ export class ClientAuthService {
   }
 
   private audiencesFor(path: string): string[] {
-    const issuer = this.config.get<string>('JWT_ISSUER', 'http://localhost:3002');
+    const issuer = tokenIssuer(this.config);
     return [issuer, `${issuer}${path}`];
   }
 }

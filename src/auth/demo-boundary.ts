@@ -16,8 +16,11 @@ import { isDemoPersonaEmail } from '../organizations/demo-tenant';
  *    address under `.invalid`, demo-tenant.ts).
  *
  * What still serves a demo token, on purpose: the demo grant itself,
- * introspection and revocation (the product authenticates as a client), and
- * the RFC 8693 exchange, which carries `demo` on to the target resource.
+ * revocation (the product authenticates as a client), and the RFC 8693
+ * exchange, which carries `demo` on to the target resource. Introspection
+ * answers `{active: false}` for the demo token itself: the product verifies
+ * it by signature (oauth/token-introspection.service.ts). The exchanged token
+ * introspects like any exchanged token, and says `demo`.
  */
 
 /** Any `demo` claim but an explicit false: the issuer only ever writes true. */

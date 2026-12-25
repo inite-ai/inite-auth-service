@@ -127,7 +127,7 @@ export class OtpService {
       where: { id: userId },
       select: { email: true, emailVerified: true, name: true },
     });
-    if (!user) throw new UnauthorizedException('User not found');
+    if (!user) throw refusal(new UnauthorizedException('User not found'), 'unauthenticated');
 
     if (channel === 'email') {
       // Only the account's own address, and only once its holder has proven
@@ -153,7 +153,7 @@ export class OtpService {
     // rather than sent wherever the request says.
     void phone;
     if (!this.sms.enabled) throw refusal(new BadRequestException('SMS channel is not configured'), 'invalid_request');
-    throw new BadRequestException('SMS step-up is unavailable: the account has no verified phone number');
+    throw refusal(new BadRequestException('SMS step-up is unavailable: the account has no verified phone number'), 'invalid_request');
   }
 
   /** Verify a step-up code for an authenticated user. */

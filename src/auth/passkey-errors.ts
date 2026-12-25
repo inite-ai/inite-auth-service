@@ -55,7 +55,7 @@ export const passkeyCounterRegressed = (): BadRequestException =>
   );
 
 export const passkeyNotFound = (): BadRequestException =>
-  new BadRequestException('Passkey not found');
+  refusal(new BadRequestException('Passkey not found'), 'invalid_request');
 
 export const lastSignInMethod = (): ConflictException =>
   refusal(

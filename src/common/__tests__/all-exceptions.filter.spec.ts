@@ -75,6 +75,17 @@ afterAll(() => {
   jest.restoreAllMocks();
 });
 
+// The `type` of a problem starts with FRONTEND_URL (problem.ts). These
+// expectations state the default, so a value set where the suite runs (the
+// dev container sets one) is put aside for this file.
+const ambientFrontendUrl = process.env.FRONTEND_URL;
+beforeAll(() => {
+  delete process.env.FRONTEND_URL;
+});
+afterAll(() => {
+  if (ambientFrontendUrl !== undefined) process.env.FRONTEND_URL = ambientFrontendUrl;
+});
+
 describe('AllExceptionsFilter on a protocol endpoint', () => {
   it('passes an OAuth RFC error body through unchanged with its status', () => {
     const sent = send('/v1/oauth/token', new BadRequestException({ error: 'invalid_grant' }));

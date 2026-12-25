@@ -58,6 +58,16 @@ describe('AccountStateService security events', () => {
     });
   });
 
+  it('a disable the server made by itself says so to the relying parties', async () => {
+    const ssf = { emit: jest.fn(async () => undefined) };
+    await build(active, ssf).service.disable(id, { actor: 'system:security-alerts', cause: 'auto_suspend' });
+    expect(ssf.emit).toHaveBeenCalledWith({
+      eventType: ACCOUNT_DISABLED,
+      subject: did,
+      claims: { reason: 'auto_suspend' },
+    });
+  });
+
   it('disable of an already disabled account emits again', async () => {
     const ssf = { emit: jest.fn(async () => undefined) };
     await build({ ...active, disabledAt: new Date() }, ssf).service.disable(id);
@@ -72,6 +82,24 @@ describe('AccountStateService security events', () => {
       subject: did,
       claims: { reason: 'admin_enable' },
     });
+  });
+
+  // A disabled account signs in nowhere: disabling the last superadmin would close the console.
+  it('the last superadmin cannot be disabled, and nothing is written or emitted', async () => {
+    const ssf = { emit: jest.fn(async () => undefined) };
+    const holder = { ...active, emailVerified: true, metadata: { roles: ['superadmin'] } };
+    const { service, prisma, audit } = build(holder, ssf);
+    const count = jest.fn(async () => 0);
+    Object.assign(prisma.user, { count });
+
+    await expect(service.disable(id)).rejects.toThrow(/last superadmin/);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(ssf.emit).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+    expect(audit.recordRow).not.toHaveBeenCalled();
+
+    count.mockResolvedValue(1 as never);
+    await expect(service.disable(id)).resolves.toEqual({ disabledAt: expect.any(String) });
   });
 
   it('enable that is refused emits nothing', async () => {

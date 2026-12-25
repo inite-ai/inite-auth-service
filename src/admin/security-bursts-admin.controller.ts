@@ -1,3 +1,4 @@
+import { queryText } from '../common/query-text';
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Access } from '../access/access.decorator';
@@ -18,8 +19,7 @@ const MAX_NEW_ACCOUNT_AGE = 30 * DAY;
 const MAX_LIMIT = 100;
 const BREAKDOWN_LIMIT = 200;
 
-const text = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() ? value.trim().slice(0, 40) : undefined;
+const text = (value: unknown): string | undefined => queryText(value, 40);
 
 /** A duration within bounds, or the default when none was given. Anything else is a 400. */
 function seconds(value: unknown, name: string, bounds: { fallback: number; max: number }): number {

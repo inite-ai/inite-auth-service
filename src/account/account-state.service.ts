@@ -14,8 +14,9 @@ import {
 import { setAccountMetadataKey } from '../identity/user-metadata';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
+import { assertNotLastSuperadmin } from '../admin/last-superadmin';
 import { SignupQuotaService } from '../common/signup/signup-quota.service';
-import type { EmailDoor } from '../security-events/catalogue';
+import type { EmailDoor, SecurityEvent } from '../security-events/catalogue';
 import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,6 +45,13 @@ export interface AccountActor {
   /** DID or client id of the operator, for the audit row. */
   actor?: string | null;
   reason?: string | null;
+  /** Why, for the relying parties (the CAEP event's reason). An operator's action when absent. */
+  cause?: 'auto_suspend';
+  /**
+   * Events that say more about a disable (the rule that made it): written in
+   * the transaction of the change, so the account is not disabled without them.
+   */
+  also?: SecurityEvent[];
 }
 
 /**
@@ -231,6 +239,8 @@ export class AccountStateService {
    */
   async disable(userId: string, by: AccountActor = {}): Promise<{ disabledAt: string }> {
     const user = await this.load(userId);
+    // A disabled account signs in nowhere, the console included.
+    await assertNotLastSuperadmin(this.prisma, user, null);
     const disabledAt = user.disabledAt ?? new Date();
     const ended = await changeWithSecurityEvents(
       this.prisma,
@@ -245,20 +255,24 @@ export class AccountStateService {
         });
         return this.endAccess(userId, tx);
       },
-      (ended) => ({
-        event: 'account.disabled',
-        subjectUserId: userId,
-        actor: { kind: 'operator', userId: by.actor ?? null },
-        details: {
-          sub: user.did,
-          from: user.disabledAt ? 'disabled' : 'active',
-          to: 'disabled',
-          reason: by.reason ?? null,
-          ...ended,
+      (ended) => [
+        {
+          event: 'account.disabled',
+          subjectUserId: userId,
+          actor: by.cause ? { kind: 'system' } : { kind: 'operator', userId: by.actor ?? null },
+          details: {
+            sub: user.did,
+            from: user.disabledAt ? 'disabled' : 'active',
+            to: 'disabled',
+            reason: by.reason ?? null,
+            cause: by.cause ?? null,
+            ...ended,
+          },
         },
-      }),
+        ...(by.also ?? []),
+      ],
     );
-    await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
+    await this.signal(CAEP_EVENTS.accountDisabled, user.did, by.cause ?? 'admin_disable');
     await this.audit?.recordRow({
       event: 'admin.user.disabled',
       sub: user.did,
@@ -315,6 +329,8 @@ export class AccountStateService {
         did: true,
         disabledAt: true,
         disabledReason: true,
+        emailVerified: true,
+        metadata: true,
         passwordHash: true,
         lockoutUntil: true,
         failedLoginCount: true,

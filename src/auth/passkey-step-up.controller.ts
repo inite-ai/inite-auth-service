@@ -1,3 +1,4 @@
+import { sessionSecret } from '../common/session-secret';
 import { principalOfRequest, requirePerson } from '../access/current-principal.decorator';
 import {
   Controller,
@@ -13,7 +14,6 @@ import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
-import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { AuthService } from './auth.service';
 import { PasskeyService } from './passkey.service';
 import { JwtOrSessionGuard } from './guards/jwt-or-session.guard';
@@ -21,7 +21,9 @@ import { LoggerService } from '../common/logger.service';
 import { establishSession } from './session/establish-session';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PASSKEY_AMR } from './operator-assurance';
+import { authenticationResponseOf } from './passkey-response';
 import { Access } from '../access/access.decorator';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * Passkey step-up (issue #363): a person who is already signed in performs a
@@ -45,8 +47,7 @@ export class PasskeyStepUpController {
     config: ConfigService,
   ) {
     this.logger.setContext('PasskeyStepUpController');
-    this.sessionSecret =
-      config.get<string>('SESSION_SECRET') || config.get<string>('JWT_SECRET') || '';
+    this.sessionSecret = sessionSecret(config);
   }
 
   @Post('options')
@@ -70,13 +71,13 @@ export class PasskeyStepUpController {
     const userId = requirePerson(principalOfRequest(req)).userId;
     // The challenge is read from Redis and consumed (see PasskeyController).
     const result = await this.passkeyService.verifyAuthenticationResponse(
-      body.response as unknown as AuthenticationResponseJSON,
+      authenticationResponseOf(body.response),
     );
     // A step-up never changes who is signed in: the assertion has to come
     // from a passkey of the same account.
     if (result.user.id !== userId) {
       this.logger.auth('Passkey step-up refused: passkey of another account', { userId });
-      throw new ForbiddenException('This passkey belongs to another account');
+      throw refusal(new ForbiddenException('This passkey belongs to another account'), 'forbidden');
     }
 
     const raised = result.userVerified ? [PASSKEY_AMR, 'mfa'] : [PASSKEY_AMR];

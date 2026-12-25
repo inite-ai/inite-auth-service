@@ -278,6 +278,98 @@ describe('AdminService', () => {
     });
   });
 
+  // The console must never be able to leave the deployment without a superadmin.
+  describe('the last superadmin', () => {
+    const holder = {
+      id: 's1',
+      did: 'did:key:s',
+      emailVerified: true,
+      disabledAt: null,
+      metadata: { roles: ['admin', 'superadmin'] },
+    };
+    const OTHER_HOLDERS = {
+      where: {
+        id: { not: 's1' },
+        emailVerified: true,
+        disabledAt: null,
+        metadata: { path: ['roles'], array_contains: ['superadmin'] },
+      },
+    };
+    beforeEach(() => {
+      mockPrisma.user.findUnique.mockResolvedValue(holder);
+      mockPrisma.user.update.mockResolvedValue(holder);
+      mockPrisma.user.delete.mockResolvedValue(holder);
+      mockPrisma.user.count.mockResolvedValue(0);
+    });
+
+    it('cannot lose the role through the roles route', async () => {
+      await expect(service.updateUserRoles('s1', ['admin'])).rejects.toThrow(/last superadmin/);
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('cannot lose the role through a metadata write', async () => {
+      await expect(service.updateUser('s1', { metadata: { roles: [] } })).rejects.toThrow(
+        /last superadmin/,
+      );
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('cannot have its e-mail marked unverified: the role would be on an account that cannot use it', async () => {
+      await expect(service.updateUser('s1', { emailVerified: false })).rejects.toThrow(
+        /last superadmin/,
+      );
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('cannot be deleted', async () => {
+      await expect(service.deleteUser('s1')).rejects.toThrow(/last superadmin/);
+      expect(mockPrisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps the role on an edit that leaves it alone', async () => {
+      await service.updateUserRoles('s1', ['superadmin']);
+      await service.updateUser('s1', { name: 'x', metadata: { note: 'y' } });
+      expect(mockPrisma.user.count).not.toHaveBeenCalled();
+      expect(mockPrisma.user.update).toHaveBeenCalledTimes(2);
+    });
+
+    it('can step down while another account holds the role and can use it', async () => {
+      mockPrisma.user.count.mockResolvedValue(1);
+      await service.updateUserRoles('s1', ['admin']);
+      expect(mockPrisma.user.count).toHaveBeenCalledWith(OTHER_HOLDERS);
+      expect(mockPrisma.user.update).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['unverified', { emailVerified: false }],
+      ['disabled', { disabledAt: new Date() }],
+    ])('an %s account with the role is nobody\'s last superadmin', async (_name, state) => {
+      mockPrisma.user.findUnique.mockResolvedValue({ ...holder, ...state });
+      await service.updateUserRoles('s1', ['admin']);
+      await service.deleteUser('s1');
+      expect(mockPrisma.user.count).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reports the admin tier of every listed user', async () => {
+    mockPrisma.user.findMany.mockResolvedValue([
+      { id: '1', metadata: { roles: ['superadmin'] } },
+      { id: '2', metadata: { isAdmin: true, companyId: 'acme' } },
+      { id: '3', metadata: { roles: ['user'] } },
+      { id: '4', metadata: { isSuperadmin: true } },
+      { id: '5', metadata: { roles: ['user', 'admin'], isAdmin: true } },
+    ]);
+    mockPrisma.user.count.mockResolvedValue(5);
+    const { users } = await service.getAllUsers();
+    expect(users.map((u) => u.adminTier)).toEqual([
+      'superadmin',
+      'company',
+      null,
+      'superadmin_by_flag',
+      'unscoped',
+    ]);
+  });
+
   describe('getAllOAuthClients', () => {
     it('should return clients without clientSecretHash', async () => {
       mockPrisma.oAuthClient.findMany.mockResolvedValue([

@@ -1,3 +1,4 @@
+import { deploymentSetting } from '../deployment-config';
 import { HttpException } from '@nestjs/common';
 import {
   LEGACY_ERROR_CODES,
@@ -73,7 +74,7 @@ export function problemCodeOf(exception: unknown): ProblemCode | `http_${number}
 
 /** Where the codes are documented: this deployment's own docs, one entry per code. */
 export function problemTypeBase(): string {
-  const docs = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const docs = (deploymentSetting('FRONTEND_URL') || 'http://localhost:3000').replace(/\/+$/, '');
   return `${docs}/docs/problems#`;
 }
 

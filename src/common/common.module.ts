@@ -1,3 +1,4 @@
+import { bindDeploymentConfig } from './deployment-config';
 import { Module, Global } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from './logger.service';
@@ -15,6 +16,16 @@ const fieldCryptoProvider = {
   provide: FieldCrypto,
   useFactory: (config: ConfigService): FieldCrypto =>
     FieldCrypto.fromEnv(config.get<string>('FIELD_ENCRYPTION_KEY')),
+  inject: [ConfigService],
+};
+
+// Helpers outside the injector read the same configuration (deployment-config.ts).
+const deploymentConfigBinding = {
+  provide: 'DEPLOYMENT_CONFIG_BINDING',
+  useFactory: (config: ConfigService): true => {
+    bindDeploymentConfig(config);
+    return true;
+  },
   inject: [ConfigService],
 };
 import { EvmSignatureService } from './evm-signature.service';
@@ -39,6 +50,7 @@ import { SignInPressureService } from './throttle/sign-in-pressure.service';
     DbHealthService,
     ReadinessService,
     fieldCryptoProvider,
+    deploymentConfigBinding,
     AppSettingsStore,
     SettingsService,
     EvmSignatureService,

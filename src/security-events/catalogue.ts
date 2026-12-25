@@ -95,6 +95,23 @@ interface Audited extends Target {
   failed?: boolean;
 }
 
+/** What `token.introspected` records beside the caller and the token's client. */
+export type IntrospectionEventDetails = {
+  result: 'active' | 'inactive';
+  /** Why the answer is what it is: a closed code (oauth/introspection-decision.ts). */
+  verdict: string;
+  /** The kind of token asked about (tokens/token-kinds.ts), `api_key` or `unknown`. */
+  issuedKind: string;
+  issuedTo: string | null;
+  callerClientId: string;
+  /** The token's audience includes the caller. */
+  audienceMatch: boolean;
+  /** The token was issued to the caller. */
+  clientMatch: boolean;
+  /** The caller rule's mode when the answer was given. */
+  mode: string;
+};
+
 export type SecurityEvent =
   | (Common & { event: 'signin.succeeded'; door: SignInDoor })
   | (Common & { event: 'signin.refused'; door: SignInDoor; reason: string })
@@ -111,6 +128,12 @@ export type SecurityEvent =
   | (Common & { event: 'token.refreshed' })
   | (Common & { event: 'token.revoked' })
   | (Common & { event: 'token.refused'; reason: string })
+  /**
+   * RFC 7662: a client asked about a token and was answered. `actor` is the
+   * caller, `clientId` the client the token was issued to; `details` holds the
+   * answer and whether the token names the caller.
+   */
+  | (Common & { event: 'token.introspected'; details: IntrospectionEventDetails })
   | (Common & {
       event: 'token.scopes_withheld.no_organisation';
       subjectUserId: string;
@@ -192,6 +215,12 @@ export type SecurityEvent =
    * keyed hash). Written by the server itself, once per wave.
    */
   | (Common & { event: 'security.alert'; rule: string })
+  /**
+   * The server disabled an account an alert was about, because nobody had
+   * proven a contact for it (account-auto-suspension.ts): `details` holds the
+   * rule and its counts. An operator gives the account back (`account.enabled`).
+   */
+  | (Common & { event: 'account.suspended'; rule: string; subjectUserId: string })
   /** An audit-trail entry that has no catalogue event of its own yet (audit-mapping.ts). */
   | (Common & { event: 'audit.recorded'; name: string; failed?: boolean });
 
@@ -236,6 +265,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'token.issued': { outcome: 'success', class: 'volume' },
   'token.refreshed': { outcome: 'success', class: 'volume' },
   'token.revoked': { outcome: 'success', class: 'volume' },
+  'token.introspected': { outcome: 'success', class: 'volume' },
   'token.refused': { outcome: 'refused', class: 'volume' },
   'token.scopes_withheld.no_organisation': { outcome: 'refused', class: 'volume' },
   'consent.granted': { outcome: 'success', class: 'change' },
@@ -283,6 +313,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'device.approved': { outcome: 'success', class: 'change' },
   'device.refused': { outcome: 'refused', class: 'volume', sampled: ATTEMPTS },
   'security.alert': { outcome: 'failure', class: 'change' },
+  'account.suspended': { outcome: 'success', class: 'change' },
   'audit.recorded': { outcome: 'success', class: 'change' },
 };
 

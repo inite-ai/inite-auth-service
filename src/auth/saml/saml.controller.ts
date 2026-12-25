@@ -1,3 +1,4 @@
+import { sessionSecret } from '../../common/session-secret';
 import {
   Controller,
   Get,
@@ -50,10 +51,7 @@ export class SamlController {
     private readonly config: ConfigService,
   ) {
     this.logger.setContext('SamlController');
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   @Access.public('SAML service-provider metadata of a connection')
@@ -110,21 +108,15 @@ export class SamlController {
       return;
     }
 
-    await this.establishSession(req, res, userId);
+    // Fresh session id (no fixation), the user bound, the signed first-party
+    // cookie set: the same as the social-federation callback.
+    await establishSession(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId,
+      amr: ['federated', 'saml'],
+    });
     this.logger.auth('SAML login complete', { slug, userId });
     res.redirect(this.safeReturnTo(body.RelayState));
-  }
-
-  /**
-   * Regenerate the session (no fixation), bind the user, set the signed
-   * first-party cookie — same shape as the social-federation callback.
-   */
-  private async establishSession(
-    req: Request,
-    res: Response,
-    userId: string,
-  ): Promise<void> {
-    await establishSession(req, res, { sessionSecret: this.sessionSecret, userId, amr: ['federated', 'saml'] });
   }
 
   /**

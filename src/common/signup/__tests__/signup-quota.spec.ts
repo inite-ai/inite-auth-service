@@ -1,5 +1,7 @@
 import { HttpException, Logger } from '@nestjs/common';
 import { fakeSettings } from '../../settings/settings.test-fixture';
+import { problemDocument } from '../../problem/problem';
+import { refusalMark } from '../../problem/refusal';
 import { settingDef } from '../../settings/settings.registry';
 import { captureSecurityEvents, type CapturedSecurityEvents } from '../../../security-events/security-events.test-fixture';
 import { MailDomainResolver, type MailDns } from '../mail-domain-resolver.service';
@@ -250,6 +252,24 @@ describe('new verified accounts are counted per mail domain and per mail host', 
       statusCode: 429,
       error: 'try_later',
       message: 'This cannot be completed right now. Try again later.',
+    });
+  });
+
+  it('the answer over the limit is the problem signup_limited, with the members it always had', async () => {
+    const b = build({ SIGNUP_VERIFIED_PER_DOMAIN_DAILY_LIMIT: '1', SIGNUP_MAIL_DOMAIN_LOOKUP_ENABLED: 'false' });
+    await b.quota.admitProof({ email: 'a@corp.example', door: 'email-code' });
+    const error: unknown = await b.quota
+      .admitProof({ email: 'b@corp.example', door: 'email-code' })
+      .catch((e: unknown) => e);
+    expect(refusalMark(error)).toEqual({ code: 'signup_limited', reason: 'signup_limited' });
+    expect(problemDocument(error)).toMatchObject({
+      status: 429,
+      body: {
+        code: 'signup_limited',
+        statusCode: 429,
+        error: 'try_later',
+        message: 'This cannot be completed right now. Try again later.',
+      },
     });
   });
 

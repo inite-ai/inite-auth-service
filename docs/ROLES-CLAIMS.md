@@ -12,7 +12,7 @@ roles. A resource server must read the one that answers its question.
 Rules the issuer keeps:
 
 1. `platform_role` comes from the account's own row (`users.metadata`:
-   `isSuperadmin: true` or the `superadmin` role). A membership never sets it.
+   the `superadmin` role). A membership never sets it.
 2. `org_role` is the person's role in the one organisation named by `org_id`.
    Everyone who signs up owns a personal organisation, and an owner can make
    anyone `admin` of theirs, so `org_role: "owner"` or `"admin"` means
@@ -80,12 +80,14 @@ admitted the admin of any organisation.
 `/v1/admin/*` and `/v1/ssf/*` read none of these claims. They read the
 account's row at every request (`src/admin/admin-scope.ts`):
 
-- superadmin: `isSuperadmin: true` or the `superadmin` role: every tenant;
+- superadmin: the `superadmin` role in `roles`, and nothing else: every tenant;
 - company admin: `isAdmin`/`admin` role AND `companyId`: that company only;
-- `admin` with no `companyId` and no superadmin signal: nothing (it used to be
-  read as superadmin). After upgrading, give such an account
-  `isSuperadmin: true` (or a `companyId`) in `users.metadata`;
-  `npm run create-admin` now writes it.
+- `admin` with no `companyId` and no `superadmin` role: nothing (it used to be
+  read as superadmin). Give such an account the role (Admin → Users, or
+  `superadmin.js grant`, [ADMIN-SETUP.md](../ADMIN-SETUP.md)) or a
+  `companyId`; `npm run create-admin` writes the role;
+- `isSuperadmin: true` is no longer read. The migrations of the release that
+  stopped reading it gave the role to every account that had only the flag.
 
 A machine token passes with the `admin` scope only when its client was
 provisioned by an operator: never a dynamically registered (`dcr_`) client,

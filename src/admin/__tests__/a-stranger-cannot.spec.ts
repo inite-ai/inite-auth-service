@@ -128,7 +128,7 @@ const ACCOUNTS: Record<string, Record<string, unknown>> = {
   owner: { didPublicKey: 'k' },
   'other-org-admin': { didPublicKey: 'k' },
   demo: { isDemo: true, persona: 'manager' },
-  operator: { roles: ['user', 'admin'], isAdmin: true, isSuperadmin: true },
+  operator: { roles: ['user', 'admin', 'superadmin'], isAdmin: true },
   'company-admin': { roles: ['admin'], isAdmin: true, companyId: 'co_acme' },
   'legacy-admin': { roles: ['user', 'admin'], isAdmin: true },
 };

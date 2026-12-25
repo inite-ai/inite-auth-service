@@ -20,7 +20,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
  */
 describe('issued roles and scopes: an organisation role is not a platform role', () => {
   const stranger = { id: 'u1', did: 'did:key:zU1', email: 'a@b.test', metadata: { didPublicKey: 'k' } } as unknown as User;
-  const operator = { ...stranger, id: 'u0', metadata: { roles: ['user', 'admin'], isAdmin: true, isSuperadmin: true } } as unknown as User;
+  const operator = { ...stranger, id: 'u0', metadata: { roles: ['user', 'admin', 'superadmin'], isAdmin: true } } as unknown as User;
   let signed: Array<Record<string, unknown>>;
 
   function issuer(memberships: unknown[], client: Record<string, unknown> = { clientId: 'inite-rent', companyId: null, operatorClaims: true }) {
@@ -100,7 +100,7 @@ describe('issued roles and scopes: an organisation role is not a platform role',
   it('a platform operator keeps `admin` in roles, beside platform_role', async () => {
     await issuer([org('personal', 'owner')]).generateTokens({ user: operator, clientId: 'inite-rent', scope: 'openid' });
     for (const claims of signed) {
-      expect(claims.roles).toEqual(['user', 'admin', 'owner']);
+      expect(claims.roles).toEqual(['user', 'admin', 'superadmin', 'owner']);
       expect(claims.platform_role).toBe('superadmin');
     }
   });

@@ -53,30 +53,25 @@ export function planGrant(
 }
 
 /**
- * Whether the role can become the only source of superadmin without locking
- * anybody out. `holders` carry the role on a verified account that is not
- * disabled. `byFlagOnly` are superadmins today by `isSuperadmin` alone: they
- * stop being one when the flag stops counting, unless the role is given
- * first (migration 0046 does that for every such row). `idle` carry the role
- * but cannot use it (unverified or disabled). `unscoped` are marked `admin`
- * with no company: they have no access today either.
+ * Whether somebody can reach the console. `holders` carry the role on a
+ * verified account that is not disabled; nothing else makes a superadmin.
+ * `idle` carry the role but cannot use it (unverified or disabled).
+ * `unscoped` are marked `admin` with neither the role nor a company: they
+ * have no access.
  *
- * `ok` is what a deploy checks: somebody can still reach the console. A
- * database with no admin at all passes (create-admin runs after the first
- * boot).
+ * `ok` is what a deploy checks before it starts a build. A database with no
+ * admin at all passes (create-admin runs after the first boot).
  */
 export function preflight(rows: SuperadminRow[]): {
   ok: boolean;
   holders: SuperadminRow[];
-  byFlagOnly: SuperadminRow[];
   idle: SuperadminRow[];
   unscoped: SuperadminRow[];
 } {
   const tierOf = (r: SuperadminRow) => adminTier(metadataOf(r));
   const holders = rows.filter(isSuperadminHolder);
-  const byFlagOnly = rows.filter((r) => tierOf(r) === 'superadmin_by_flag');
   const idle = rows.filter((r) => tierOf(r) === 'superadmin' && !isSuperadminHolder(r));
   const unscoped = rows.filter((r) => tierOf(r) === 'unscoped');
   const admins = rows.some((r) => tierOf(r) !== null);
-  return { ok: holders.length > 0 || !admins, holders, byFlagOnly, idle, unscoped };
+  return { ok: holders.length > 0 || !admins, holders, idle, unscoped };
 }

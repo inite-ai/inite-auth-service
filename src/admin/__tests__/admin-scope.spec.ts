@@ -13,11 +13,22 @@ describe('admin-scope', () => {
       expect(scope).toEqual({ kind: 'superadmin' });
     });
 
-    it('returns superadmin for explicit isSuperadmin flag', () => {
-      const scope = resolveAdminScope({
-        metadata: { isSuperadmin: true, roles: [] },
-      });
-      expect(scope).toEqual({ kind: 'superadmin' });
+    // Superadmin is a role somebody gave, never a flag beside it.
+    it.each([
+      [{ isSuperadmin: true }],
+      [{ isSuperadmin: true, roles: [] }],
+      [{ isSuperadmin: true, isAdmin: true }],
+      [{ isSuperadmin: true, roles: ['user', 'admin'], isAdmin: true }],
+      [{ roles: 'superadmin' }],
+      [{ roles: [['superadmin']] }],
+    ])('gives %j no scope at all', (metadata) => {
+      expect(resolveAdminScope({ metadata })).toBeNull();
+    });
+
+    it('an isSuperadmin flag does not widen a company admin', () => {
+      expect(
+        resolveAdminScope({ metadata: { isSuperadmin: true, roles: ['admin'], companyId: 'acme' } }),
+      ).toEqual({ kind: 'scoped', companyId: 'acme' });
     });
 
     it('returns scoped admin for admin with companyId', () => {
@@ -74,8 +85,9 @@ describe('admin-scope', () => {
     it.each([
       [{ roles: ['superadmin'] }, 'superadmin'],
       [{ roles: ['superadmin'], companyId: 'acme' }, 'superadmin'],
-      [{ isSuperadmin: true }, 'superadmin_by_flag'],
-      [{ isSuperadmin: true, roles: ['admin'], companyId: 'acme' }, 'superadmin_by_flag'],
+      [{ isSuperadmin: true }, null],
+      [{ isSuperadmin: true, isAdmin: true }, 'unscoped'],
+      [{ isSuperadmin: true, roles: ['admin'], companyId: 'acme' }, 'company'],
       [{ roles: ['admin'] }, 'unscoped'],
       [{ isAdmin: true, companyId: '' }, 'unscoped'],
       [{ roles: ['admin'], companyId: 'acme' }, 'company'],

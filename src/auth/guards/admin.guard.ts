@@ -9,7 +9,7 @@ import {
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { attachPrincipal } from '../../access/principal';
 import type { AuthenticatedUser, UserPrincipal } from '../authenticated-user';
-import { resolveAdminScope } from '../../admin/admin-scope';
+import { adminTier, resolveAdminScope } from '../../admin/admin-scope';
 import { SettingsService } from '../../common/settings/settings.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
@@ -20,11 +20,18 @@ import {
   PASSKEY_STEP_UP_REQUIRED,
 } from '../operator-assurance';
 
+/** Said to an account that is marked an admin and still has no scope, so it is not a riddle. */
+const NO_SCOPE =
+  'This admin account has no company and no superadmin role, so it has no access here. ' +
+  'A superadmin can give it either one.';
+
 /**
  * Admits a **person** to the admin endpoints: one whose own
  * row (`users.metadata`, read from the database on every request, never from
- * the token) says `isAdmin` or carries the `admin` / `superadmin` role, on
- * Auth's own first-party token (token-use.ts).
+ * the token) carries the `superadmin` role, or marks the admin of one
+ * company (`isAdmin` or the `admin` role, with a `companyId`), on Auth's own
+ * first-party token (token-use.ts). An admin with neither is refused and
+ * told why.
  *
  * A role in an organisation (a membership, the token's `roles` or
  * `org_role`) is never read here: owning or administering an organisation
@@ -77,7 +84,11 @@ export class AdminGuard extends JwtAuthGuard implements CanActivate {
     // must resolve to a scope, the platform's or one company's, and every
     // handler behind this guard filters by that same answer.
     if (!user || !resolveAdminScope(user)) {
-      throw new ForbiddenException('Admin access required');
+      throw new ForbiddenException(
+        user?.kind === 'user' && adminTier(user.metadata) === 'unscoped'
+          ? NO_SCOPE
+          : 'Admin access required',
+      );
     }
 
     if (user.kind === 'user') this.assertOperatorPasskey(context, user);

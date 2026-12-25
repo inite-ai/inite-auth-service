@@ -75,13 +75,27 @@ describe('AdminGuard — M2M admin scope', () => {
 
   // Fail closed: `admin` with neither a company nor the superadmin signal
   // used to pass here and be read as superadmin downstream.
-  it.each([{ isAdmin: true }, { roles: ['admin'] }])(
-    'rejects a user admin of no company who is not a superadmin: %j',
-    async (metadata) => {
+  it.each([
+    { isAdmin: true },
+    { roles: ['admin'] },
+    { roles: ['admin'], isSuperadmin: true },
+    { isAdmin: true, isSuperadmin: true, companyId: '' },
+  ])('refuses %j, an admin with neither the role nor a company, and says why', async (metadata) => {
+    const ctx = mockContext({ kind: 'user', userId: 'u1', metadata });
+    await expect(guard.canActivate(ctx)).rejects.toThrow(/no company and no superadmin role/);
+  });
+
+  it('the isSuperadmin flag alone is not an admin of anything', async () => {
+    const ctx = mockContext({ kind: 'user', userId: 'u1', metadata: { isSuperadmin: true } });
+    await expect(guard.canActivate(ctx)).rejects.toThrow(/Admin access required/);
+  });
+
+  it('admits the explicit superadmin role, with or without an admin mark', async () => {
+    for (const metadata of [{ roles: ['superadmin'] }, { roles: ['user', 'admin', 'superadmin'], isAdmin: true }]) {
       const ctx = mockContext({ kind: 'user', userId: 'u1', metadata });
-      await expect(guard.canActivate(ctx)).rejects.toThrow(/Admin access required/);
-    },
-  );
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    }
+  });
 
   it('rejects the admin scope on a self-registered client or an exchanged token', async () => {
     for (const extra of [{ dynamicClient: true }, { delegated: true }]) {

@@ -86,7 +86,6 @@ export function operatorNeedsPasskey(
  */
 export function asOrdinaryUser<T extends Pick<User, 'metadata'>>(user: T): T {
   const metadata = { ...((user.metadata as Record<string, unknown> | null) ?? {}) };
-  delete metadata.isSuperadmin;
   if (Array.isArray(metadata.roles)) {
     metadata.roles = metadata.roles.filter((r) => r !== 'superadmin');
   }

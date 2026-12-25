@@ -15,8 +15,11 @@ in here. Now each container is replaced by `deploy/gapless-swap.sh`.
 1. Writes `.env`, copies `deploy/docker-compose.prod.yml` to the host, pulls
    this commit's two images (`IMAGE_TAG` = the commit).
 2. **Migration, once, before anything changes**: `node scripts/migrate.js` in
-   a one-off container of the new API image. If it fails, no container is
-   started or stopped and the job fails.
+   a one-off container of the new API image, then
+   `node dist/cli/scripts/superadmin.js check --quiet` in the same one-off:
+   read-only, it fails when admins exist and no verified, enabled account
+   holds the `superadmin` role, the one thing that opens the admin console.
+   If either fails, no container is started or stopped and the job fails.
 3. **New API container beside the old one** (`compose up --no-recreate
    --scale auth-service=2`). It has routers of its own, named
    `…-<SWAP_ID>`, with a higher priority than the old container's.

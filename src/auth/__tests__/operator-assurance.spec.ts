@@ -46,12 +46,12 @@ describe('operator power needs a recent passkey', () => {
   it('takes the operator signal, and nothing else, out of the account', () => {
     const user = {
       id: 'u1',
-      metadata: { isSuperadmin: true, roles: ['superadmin', 'partner'], plan: 'x' },
+      metadata: { roles: ['superadmin', 'partner'], plan: 'x' },
     };
     const plain = asOrdinaryUser(user as never) as typeof user;
     expect(isOperatorAccount(plain)).toBe(false);
     expect(plain.metadata).toEqual({ roles: ['partner'], plan: 'x' });
-    expect(user.metadata.isSuperadmin).toBe(true); // the row itself is untouched
+    expect(user.metadata.roles).toEqual(['superadmin', 'partner']); // the row itself is untouched
   });
 
   it('reads a ceremony from a token only when it says fido and auth_time', () => {

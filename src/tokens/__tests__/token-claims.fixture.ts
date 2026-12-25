@@ -125,7 +125,7 @@ export const USERS = {
   /** A wallet sign-up: no address, no name, no picture. */
   wallet: user({ id: 'wallet', email: null, emailVerified: false, name: null, avatarUrl: null, metadata: null }),
   /** INITE's own operator (users.metadata, never a membership). */
-  operator: user({ id: 'operator', name: 'Olga Operator', metadata: { isSuperadmin: true, roles: ['superadmin', 'user'] } }),
+  operator: user({ id: 'operator', name: 'Olga Operator', metadata: { roles: ['superadmin', 'user'] } }),
 };
 
 export const ACME_MEMBERSHIP = {

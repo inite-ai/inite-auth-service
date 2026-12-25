@@ -1,7 +1,7 @@
 # Operator power needs a recent passkey
 
 A platform operator is an account whose own row says so (`users.metadata`:
-`isSuperadmin: true` or the `superadmin` role; see
+the `superadmin` role; see
 [ROLES-CLAIMS.md](ROLES-CLAIMS.md)). By default such an account is an operator
 in every token and at the admin API, however it signed in.
 

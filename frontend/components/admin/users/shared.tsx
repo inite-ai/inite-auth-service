@@ -13,14 +13,8 @@ export function initialAvatar(user: UserRow): string {
 
 const TIERS: Record<
   Exclude<AdminTier, 'superadmin'>,
-  { label: string; variant: 'accent' | 'warning' | 'danger' | 'neutral'; title: string }
+  { label: string; variant: 'danger' | 'neutral'; title: string }
 > = {
-  superadmin_by_flag: {
-    label: 'superadmin without the role',
-    variant: 'warning',
-    title:
-      'A superadmin by the isSuperadmin flag in its metadata, not by the role. Add the superadmin role: the flag is going away.',
-  },
   company: {
     label: 'company admin',
     variant: 'neutral',

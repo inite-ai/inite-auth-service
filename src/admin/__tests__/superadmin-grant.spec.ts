@@ -53,8 +53,8 @@ describe('preflight', () => {
     expect(preflight([row()]).ok).toBe(false);
     expect(preflight([row(), row({ id: 'u2', emailVerified: false, metadata: role })]).ok).toBe(false);
     expect(preflight([row(), row({ id: 'u2', disabledAt: new Date(), metadata: role })]).ok).toBe(false);
-    // The flag alone is not the role: a build that reads only the role would lock this one out.
-    expect(preflight([row({ metadata: { isSuperadmin: true } })]).ok).toBe(false);
+    // The flag is not the role, and is no longer read.
+    expect(preflight([row({ metadata: { isSuperadmin: true, isAdmin: true } })]).ok).toBe(false);
   });
 
   it('passes once a verified, enabled account holds the role, and sorts the rest', () => {
@@ -67,7 +67,6 @@ describe('preflight', () => {
     ]);
     expect(result.ok).toBe(true);
     expect(result.holders.map((r) => r.id)).toEqual(['u2']);
-    expect(result.byFlagOnly.map((r) => r.id)).toEqual(['u3']);
     expect(result.idle.map((r) => r.id)).toEqual(['u4']);
     expect(result.unscoped.map((r) => r.id)).toEqual(['u1']);
   });

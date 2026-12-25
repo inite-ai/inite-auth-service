@@ -81,6 +81,67 @@ one runs on the new schema from step 2 on.**
   cannot share a host port. Use `docker exec`.
 - `inite-auth-postgres`, `inite-auth-redis`: unchanged.
 
+## When a deploy stops half-way
+
+Run on the host, in `/opt/projects/inite-auth-service`. The same holds for
+`auth-frontend` / `inite-auth-frontend`. First look:
+
+```bash
+docker ps -a --filter label=com.docker.compose.service=auth-service \
+  --format '{{.Names}}\t{{.Status}}\t{{.CreatedAt}}'
+```
+
+In every state below, **running the deploy workflow again is enough**: the
+swap keeps the container named `inite-auth-service` as the live one, removes
+any other container of the service, and swaps afresh. By hand:
+
+- **Two running, the new one not yet named** (`inite-auth-service` is the old
+  one, the other is `inite-auth-service-auth-service-N`). Traefik already
+  sends requests to the newer one. To go back to the old one:
+  `docker rm -f inite-auth-service-auth-service-N`. To finish forward:
+
+  ```bash
+  docker rename inite-auth-service inite-auth-service-retiring
+  docker rename inite-auth-service-auth-service-N inite-auth-service
+  docker stop -t 30 inite-auth-service-retiring && docker rm inite-auth-service-retiring
+  ```
+
+- **Renamed, the old one still running** (`inite-auth-service` is the new
+  one, `inite-auth-service-retiring-<id>` is idle):
+  `docker stop -t 30 inite-auth-service-retiring-<id> && docker rm inite-auth-service-retiring-<id>`.
+
+- **Nothing running.** If a stopped container is listed, start the newest:
+  `docker start inite-auth-service` (or the `-retiring-<id>` one). If none is
+  left:
+
+  ```bash
+  SWAP_ID=$(date +%s) docker-compose up -d --no-deps auth-service
+  docker rename "$(docker-compose ps -q auth-service)" inite-auth-service
+  ```
+
+  Traefik routes to it when its healthcheck passes (`docker ps` shows
+  `healthy`).
+
+## Rolling back the deploy procedure
+
+Reverting the commit that introduced the swap needs no cleanup on the host.
+The previous workflow copies the previous compose file (with
+`container_name` and the `127.0.0.1:3002` port) and runs
+`docker-compose up -d auth-service auth-frontend`; compose recreates the
+service's container under the fixed name, and removes a second container of
+the service if one is left. This was run in the reproduction from both
+states (one container, and two) and came up each time. It replaces the
+containers in place, so that one deploy has the gap of several seconds again.
+Going forward again afterwards is the ordinary first run of the swap.
+
+By hand, the same thing (the old compose file is in git history):
+
+```bash
+cd /opt/projects/inite-auth-service
+git -C <a checkout of the repo> show <commit before the swap>:deploy/docker-compose.prod.yml > docker-compose.yml
+docker-compose up -d auth-service auth-frontend
+```
+
 ## The script on its own
 
 `deploy/gapless-swap.sh --help` lists the options. It has no knowledge of this

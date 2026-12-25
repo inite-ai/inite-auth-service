@@ -126,7 +126,14 @@ describe('what writes the revocation feed', () => {
         update: jest.fn(async () => row),
         count: jest.fn(async () => 0),
       },
-      refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
+      refreshToken: {
+        updateMany: jest.fn(async () => ({ count: 0 })),
+        findMany: jest.fn(async () => []),
+      },
+      agent: {
+        updateMany: jest.fn(async () => ({ count: 0 })),
+        findMany: jest.fn(async () => []),
+      },
       authorizationCode: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     });
     const feed = { clientSuspended: jest.fn(async () => true) };

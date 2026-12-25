@@ -41,6 +41,10 @@
       "since": "2026-12-25",
       "reason": "The metrics guard is built on the token guard. Goes when the guard moves next to the other guards."
     },
+    "common/readiness.controller.ts -> access/access.decorator": {
+      "since": "2026-12-25",
+      "reason": "The readiness route declares its access like every other route. Goes when the controller moves out of common."
+    },
     "common/settings/organisation-settings.ts -> oauth/scope-entitlement": {
       "since": "2026-12-25",
       "reason": "The default of SCOPES_WITHOUT_ORGANISATION is computed from the scope registries. Goes when the scope registries sit below the features, or a feature registers its own settings."

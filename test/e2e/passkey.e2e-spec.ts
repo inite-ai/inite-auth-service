@@ -3,7 +3,7 @@ import { SoftwareAuthenticator, type Ceremony } from './support/authenticator';
 import {
   authorize,
   exchangeCode,
-  mailTo,
+  mailedCode,
   pkce,
   registerPublicClient,
   signedInPerson,
@@ -111,7 +111,7 @@ describe('a passkey is added on the account page and signs in on the login page'
     const visitor = new Visitor();
     const email = `passkey@${unique()}.e2e.test`;
     expect((await visitor.post('/v1/auth/otp/request', { json: { email } })).status).toBe(200);
-    const code = /\b(\d{6})\b/.exec(await mailTo(email, /\b\d{6}\b/))?.[1];
+    const code = await mailedCode(email);
     const signedUp = await visitor.post('/v1/auth/otp/verify', { json: { email, code } });
     expect(signedUp.status).toBe(200);
 

@@ -64,6 +64,20 @@ export async function mailTo(email: string, matching: RegExp): Promise<string> {
   throw new Error(`no mail matching ${String(matching)} arrived for ${email}`);
 }
 
+const CODE_MAIL = /Your verification code: (\d{6})\b/;
+
+/**
+ * The newest one-time code mailed to an address, read from the subject of
+ * the mail that carries it. Any six digits will not do: other mail to the
+ * same person has them too (a colour in the HTML of the new-device notice,
+ * which is sent in the background and can arrive after the code).
+ */
+export async function mailedCode(email: string): Promise<string> {
+  const code = CODE_MAIL.exec(await mailTo(email, CODE_MAIL))?.[1];
+  if (!code) throw new Error(`no code in the mail for ${email}`);
+  return code;
+}
+
 /** Follow the verification link the sign-up mailed, as the login UI does. */
 export async function verifyEmail(visitor: Visitor, email: string): Promise<Reply> {
   const token = VERIFY_LINK.exec(await mailTo(email, VERIFY_LINK))?.[1];

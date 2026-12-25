@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import Redis from 'ioredis';
 import { closeDb, db } from './support/db';
 import { E2E_REDIS_HOST, E2E_REDIS_PASSWORD, E2E_REDIS_PORT } from './support/env';
-import { mailTo, unique } from './support/flows';
+import { mailedCode, mailTo, unique } from './support/flows';
 import { Visitor, type Reply } from './support/http';
 
 afterAll(closeDb);
@@ -119,7 +119,7 @@ describe('new verified accounts at one small domain in a day', () => {
     const email = `c6@${domain}`;
     const asked = await new Visitor().post('/v1/auth/otp/request', { json: { email } });
     expect(asked.status).toBeLessThan(300);
-    const code = /\b(\d{6})\b/.exec(await mailTo(email, /\b\d{6}\b/))?.[1];
+    const code = await mailedCode(email);
     const first = await new Visitor().post('/v1/auth/otp/verify', { json: { email, code } });
     expect(first.status).toBe(429);
     expect(await row(email)).toBeNull();

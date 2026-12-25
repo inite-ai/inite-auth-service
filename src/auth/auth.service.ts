@@ -391,7 +391,7 @@ export class AuthService {
       }
       return this.jwtService.verify<Record<string, unknown>>(token);
     } catch {
-      throw new UnauthorizedException('Invalid token');
+      throw refusal(new UnauthorizedException('Invalid token'), 'unauthenticated');
     }
   }
 

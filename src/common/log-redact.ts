@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { emailIdentifierHash, identifierHash as keyedHash } from './identifier-hash';
 import { networkOf } from './ip-subnet';
 
 /** The levels of a log record, as they are written. */
@@ -31,17 +31,25 @@ const IP_KEY = /^ip$|^ip_?address$|_ip$|[a-z]Ip$|[a-z]IpAddress$/;
 const URL_KEY = /^path$|ur[il]$/i;
 
 /**
- * A stable reference to an identifier (an address, a session id): the first
- * 16 hex characters of its SHA-256. The same shape as the `emailHash` of a
- * security event (security-events/scrub.ts), so a log line and an event that
- * name the same address carry the same value. One function, so that a keyed
- * hash can replace it in one place.
+ * A stable reference to an identifier (a session id, a phone number): the
+ * first 16 hex characters of its keyed hash (HMAC-SHA256 under a key derived
+ * from a secret of this deployment, identifier-hash.ts). Without the key a
+ * list of known values cannot be hashed and compared, and every replica
+ * writes the same value before and after a restart.
  */
 export function identifierHash(value: string): string {
-  return createHash('sha256').update(value).digest('hex').slice(0, 16);
+  return keyedHash(value).slice(0, 16);
 }
 
-const emailHash = (address: string): string => identifierHash(address.trim().toLowerCase());
+/**
+ * The reference to an e-mail address: the first 16 hex characters of the
+ * `identifierHash` a security event carries for the same mailbox
+ * (security-events/identifier-hash.ts), so a log line and an event that name
+ * one mailbox can be matched.
+ */
+export function emailHash(address: string): string {
+  return emailIdentifierHash(address).slice(0, 16);
+}
 
 /**
  * Text as it may be written: an e-mail address becomes its hash, a bearer

@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { refusal } from '../problem/refusal';
 import { RedisService } from '../redis.service';
 import { SettingsService } from '../settings/settings.service';
 import { settingDef } from '../settings/settings.registry';
@@ -29,9 +30,12 @@ interface OverLimit {
 
 /** The one answer a proof over a limit gets: nothing about which limit, or whose domain. */
 function tryLater(): HttpException {
-  return new HttpException(
-    { statusCode: 429, error: 'try_later', message: 'This cannot be completed right now. Try again later.' },
-    HttpStatus.TOO_MANY_REQUESTS,
+  return refusal(
+    new HttpException(
+      { statusCode: 429, error: 'try_later', message: 'This cannot be completed right now. Try again later.' },
+      HttpStatus.TOO_MANY_REQUESTS,
+    ),
+    'signup_limited',
   );
 }
 

@@ -5,6 +5,7 @@ import { assertAccountActive } from '../../account/account-state';
 import { resolveAdminScope } from '../../admin/admin-scope';
 import { logAccountCreated } from '../../common/signup/account-created';
 import type { NormalizedProfile } from '../federation/contracts/normalized-profile';
+import { refusal } from '../../common/problem/refusal';
 
 /**
  * Which account a SAML assertion signs in.
@@ -97,7 +98,7 @@ export class SamlAccountService {
 }
 
 const refused = (): ForbiddenException =>
-  new ForbiddenException('This account cannot sign in through this connection');
+  refusal(new ForbiddenException('This account cannot sign in through this connection'), 'forbidden');
 
 function snapshot(profile: NormalizedProfile) {
   return {

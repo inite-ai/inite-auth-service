@@ -1,3 +1,4 @@
+import { sessionSecret } from '../../common/session-secret';
 import {
   Controller,
   Get,
@@ -39,10 +40,7 @@ export class WalletAuthController {
     private readonly authService: AuthService,
     private readonly config: ConfigService,
   ) {
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   /** Runtime settings the wallet screens read: set in the admin, not at build. */

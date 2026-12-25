@@ -1,3 +1,4 @@
+import { queryText } from '../common/query-text';
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Access } from '../access/access.decorator';
@@ -10,8 +11,7 @@ import type { SecurityEventsQuery } from './dto/security-events-query';
 
 const OUTCOMES: readonly SecurityEventOutcome[] = ['success', 'failure', 'refused'];
 
-const text = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : undefined;
+const text = (value: unknown): string | undefined => queryText(value, 200);
 
 function when(value: unknown, name: string): Date | undefined {
   const raw = text(value);

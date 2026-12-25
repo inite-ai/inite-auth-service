@@ -1,4 +1,5 @@
 import { ForbiddenException, HttpException, ServiceUnavailableException } from '@nestjs/common';
+import { refusal } from '../problem/refusal';
 import type { ChallengeService } from './challenge.service';
 
 /** The request header the sign-in pages send the token in. */
@@ -80,11 +81,14 @@ export async function enforceChallenge(
       route: asked.route,
       details: { challengeAction: asked.action, codes: outcome.codes },
     });
-    throw new ForbiddenException({
-      statusCode: 403,
-      error: 'challenge_failed',
-      message: 'The verification challenge was not completed. Complete it and try again.',
-    });
+    throw refusal(
+      new ForbiddenException({
+        statusCode: 403,
+        error: 'challenge_failed',
+        message: 'The verification challenge was not completed. Complete it and try again.',
+      }),
+      'challenge_failed',
+    );
   }
 
   const letThrough = challenge.failOpen();
@@ -95,9 +99,12 @@ export async function enforceChallenge(
     details: { challengeAction: asked.action, letThrough },
   });
   if (letThrough) return;
-  throw new ServiceUnavailableException({
-    statusCode: 503,
-    error: 'challenge_unavailable',
-    message: 'The verification challenge could not be checked right now. Try again in a moment.',
-  });
+  throw refusal(
+    new ServiceUnavailableException({
+      statusCode: 503,
+      error: 'challenge_unavailable',
+      message: 'The verification challenge could not be checked right now. Try again in a moment.',
+    }),
+    'challenge_unavailable',
+  );
 }

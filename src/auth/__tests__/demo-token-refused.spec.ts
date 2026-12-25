@@ -8,6 +8,8 @@ import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
 import { OAuthClientInfoController } from '../../oauth/oauth-client-info.controller';
 import { OAuthConsentsController } from '../../oauth/oauth-consents.controller';
 import { OAuthIntrospectionController } from '../../oauth/oauth-introspection.controller';
+import { TokenIntrospectionService } from '../../oauth/token-introspection.service';
+import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { OAuthRevocationController } from '../../oauth/oauth-revocation.controller';
 import { OAuthSessionController } from '../../oauth/oauth-session.controller';
 import { OAuthUserinfoController } from '../../oauth/oauth-userinfo.controller';
@@ -30,7 +32,8 @@ const BEARER = { headers: { authorization: 'Bearer t' } } as never;
  * A demo token (demo-grant.ts) was accepted as an ordinary sign-in by Auth's
  * own endpoints. The property guarded here: neither a token that says `demo`
  * nor the account of a demo persona authenticates at this server, by bearer
- * token or by session; a product can still introspect the token.
+ * token or by session, and it does not introspect as active: a product
+ * verifies its demo token by signature.
  */
 
 const persona = {
@@ -157,17 +160,21 @@ describe('JwtOrSessionGuard refuses a session of a demo persona', () => {
 });
 
 describe('POST /oauth/introspect with a demo token', () => {
-  function build(payload: Record<string, unknown>) {
+  function build(payload: Record<string, unknown>, user: unknown = persona) {
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) } as unknown as AuthService;
+    const caller = { clientId: 'inite-rent', isPublic: false, redirectUris: [] };
     const clientRegistry = {
-      validateClientWithSecret: jest.fn().mockResolvedValue({ clientId: 'inite-rent' }),
+      validateClientWithSecret: jest.fn().mockResolvedValue(caller),
       isClientSuspended: jest.fn().mockResolvedValue(false),
     };
-    const controller = new OAuthIntrospectionController(
-      clientRegistry as never,
+    const introspection = new TokenIntrospectionService(
       verifying,
+      clientRegistry as never,
       { introspectionClaims: jest.fn().mockResolvedValue(null) } as never,
+      { user: { findUnique: jest.fn().mockResolvedValue(user) } } as never,
+      fakeSettings({}),
     );
+    const controller = new OAuthIntrospectionController(clientRegistry as never, introspection);
     return { controller };
   }
 
@@ -179,13 +186,18 @@ describe('POST /oauth/introspect with a demo token', () => {
     }
   });
 
-  it('kept: a product authenticated as a client can still introspect a demo token', async () => {
+  it('a demo token is not active at introspection, for the product it was made for either', async () => {
     const { controller } = build({ ...demoClaims, exp: 2, iat: 1, iss: 'https://auth.example' });
-    await expect(controller.introspect('raw.jwt', 'inite-rent', 'secret')).resolves.toMatchObject({
-      active: true,
-      sub: persona.did,
-      client_id: 'inite-rent',
-      org_role: 'admin',
+    await expect(controller.introspect('raw.jwt', 'inite-rent', 'secret')).resolves.toEqual({
+      active: false,
+    });
+  });
+
+  it('nor is a token of a demo persona that lost its `demo` claim', async () => {
+    const { demo: _demo, ...unmarked } = demoClaims;
+    const { controller } = build({ ...unmarked, exp: 2, iat: 1, iss: 'https://auth.example' });
+    await expect(controller.introspect('raw.jwt', 'inite-rent', 'secret')).resolves.toEqual({
+      active: false,
     });
   });
 });

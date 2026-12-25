@@ -90,6 +90,23 @@ interface Target {
   targetId?: string | null;
 }
 
+/** What `token.introspected` records beside the caller and the token's client. */
+export type IntrospectionEventDetails = {
+  result: 'active' | 'inactive';
+  /** Why the answer is what it is: a closed code (oauth/introspection-decision.ts). */
+  verdict: string;
+  /** The kind of token asked about (tokens/token-kinds.ts), `api_key` or `unknown`. */
+  issuedKind: string;
+  issuedTo: string | null;
+  callerClientId: string;
+  /** The token's audience includes the caller. */
+  audienceMatch: boolean;
+  /** The token was issued to the caller. */
+  clientMatch: boolean;
+  /** The caller rule's mode when the answer was given. */
+  mode: string;
+};
+
 export type SecurityEvent =
   | (Common & { event: 'signin.succeeded'; door: SignInDoor })
   | (Common & { event: 'signin.refused'; door: SignInDoor; reason: string })
@@ -106,6 +123,12 @@ export type SecurityEvent =
   | (Common & { event: 'token.refreshed' })
   | (Common & { event: 'token.revoked' })
   | (Common & { event: 'token.refused'; reason: string })
+  /**
+   * RFC 7662: a client asked about a token and was answered. `actor` is the
+   * caller, `clientId` the client the token was issued to; `details` holds the
+   * answer and whether the token names the caller.
+   */
+  | (Common & { event: 'token.introspected'; details: IntrospectionEventDetails })
   | (Common & {
       event: 'token.scopes_withheld.no_organisation';
       subjectUserId: string;
@@ -198,6 +221,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'token.issued': { outcome: 'success', class: 'volume' },
   'token.refreshed': { outcome: 'success', class: 'volume' },
   'token.revoked': { outcome: 'success', class: 'volume' },
+  'token.introspected': { outcome: 'success', class: 'volume' },
   'token.refused': { outcome: 'refused', class: 'volume' },
   'token.scopes_withheld.no_organisation': { outcome: 'refused', class: 'volume' },
   'consent.granted': { outcome: 'success', class: 'change' },

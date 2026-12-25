@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * The id of the person a request acts for, or 401.
@@ -12,10 +13,10 @@ export function requirePersonId(principal: unknown): string {
   const p = principal as { kind?: unknown; userId?: unknown } | null | undefined;
   // A session principal has no `kind`; a token principal must be a person's.
   if (!p || (p.kind !== undefined && p.kind !== 'user')) {
-    throw new UnauthorizedException('Authentication as a person is required');
+    throw refusal(new UnauthorizedException('Authentication as a person is required'), 'unauthenticated');
   }
   if (typeof p.userId !== 'string' || p.userId.length === 0) {
-    throw new UnauthorizedException('Authentication as a person is required');
+    throw refusal(new UnauthorizedException('Authentication as a person is required'), 'unauthenticated');
   }
   return p.userId;
 }

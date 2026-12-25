@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthenticatedUser } from '../authenticated-user';
+import { refusal } from '../../common/problem/refusal';
 
 /**
  * Injects the typed `req.user` principal (see AuthenticatedUser). Use behind a
@@ -33,7 +34,7 @@ export const CurrentUserId = createParamDecorator(
     const req = ctx.switchToHttp().getRequest<{ user?: AuthenticatedUser }>();
     const user = req.user;
     if (!user || user.kind !== 'user') {
-      throw new UnauthorizedException('user access token required');
+      throw refusal(new UnauthorizedException('user access token required'), 'unauthenticated');
     }
     return user.userId;
   },

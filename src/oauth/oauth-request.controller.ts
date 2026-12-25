@@ -1,3 +1,4 @@
+import { deploymentSetting } from '../common/deployment-config';
 import {
   Controller,
   Get,
@@ -31,7 +32,7 @@ import { Access } from '../access/access.decorator';
  * Falls back to the request host when FRONTEND_URL is unset (single-host dev).
  */
 export function deviceVerificationUri(req: Request): string {
-  const frontend = (process.env.FRONTEND_URL ?? '').replace(/\/$/, '');
+  const frontend = (deploymentSetting('FRONTEND_URL') ?? '').replace(/\/$/, '');
   if (frontend) return `${frontend}/device`;
   const proto = (req.headers['x-forwarded-proto'] as string | undefined)
     ?? req.protocol

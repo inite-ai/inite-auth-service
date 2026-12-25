@@ -38,6 +38,7 @@ import { ClientAuthService } from './client-auth.service';
 import { RequestObjectService } from './request-object.service';
 import { AuthorizationDetailsService } from './authorization-details.service';
 import { ApiKeysService } from './api-keys.service';
+import { TokenIntrospectionService } from './token-introspection.service';
 import { MtlsService } from './mtls.service';
 import { IdentityModule } from '../identity/identity.module';
 import { AuthModule } from '../auth/auth.module';
@@ -88,6 +89,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     RequestObjectService,
     AuthorizationDetailsService,
     ApiKeysService,
+    TokenIntrospectionService,
     MtlsService,
   ],
   controllers: [

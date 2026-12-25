@@ -1,3 +1,4 @@
+import { deploymentSetting } from '../common/deployment-config';
 import { BadRequestException } from '@nestjs/common';
 import { isDynamicClientId, isSelfRegisteredClientId } from './oauth-scopes.registry';
 
@@ -57,7 +58,7 @@ export const FAMILY_DOMAINS: readonly string[] = [
   'nobody-quits.com',
 ];
 
-function extraEntries(env: string | undefined = process.env.OAUTH_RESOURCE_REGISTRY): string[] {
+function extraEntries(env: string | undefined = deploymentSetting('OAUTH_RESOURCE_REGISTRY')): string[] {
   return (env ?? '')
     .split(',')
     .map((s) => s.trim().replace(/\/$/, ''))
@@ -146,7 +147,7 @@ export function isOwnResource(client: ResourceBoundClient, resource: string): bo
  */
 export function isAuthOwnResource(
   resource: string,
-  issuer: string = process.env.JWT_ISSUER || 'http://localhost:3002',
+  issuer: string = deploymentSetting('JWT_ISSUER') || 'http://localhost:3002',
 ): boolean {
   if (resource === issuer) return true;
   try {

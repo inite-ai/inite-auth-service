@@ -32,6 +32,7 @@ an event without the fields its entry requires, does not compile.
 | `passkey.added`, `passkey.removed`, `passkey.refused` | success / refused | door `passkey`, the account, the passkey's row id as the target; on a refused registration the reason (`proof_failed`, `challenge_expired`, `conflict`). A refused passkey sign-in is `signin.refused` with door `passkey` and the reason (`unknown_credential`, `proof_failed`, `counter_regressed`, `challenge_expired`) |
 | `account.disabled`, `account.enabled` | success | the account, the operator |
 | `token.issued`, `token.refreshed`, `token.revoked`, `token.refused` | success / refused | the grant, the client, the reason on refusal |
+| `token.introspected` | success | RFC 7662: the caller (`actorClientId`), the client the token was issued to (`clientId`), its audience; in `details` the answer (`result`), why (`verdict`), the kind of token (`issuedKind`), whether the token names the caller (`audienceMatch`, `clientMatch`) and the caller rule's `mode` |
 | `token.scopes_withheld.no_organisation` | refused | the account, the client, the scopes left out |
 | `consent.granted`, `consent.refused`, `consent.revoked` | success / refused | the account, the client, the scopes |
 | `client.registered` | success | the client, and whether it registered itself (`dcr`) or an operator created it (`admin`) |

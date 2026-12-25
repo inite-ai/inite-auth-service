@@ -17,6 +17,7 @@ import {
   type AccessPolicyMode,
   DEFAULT_ACCESS_POLICY_MODE,
 } from '../common/settings/access-policy-settings';
+import { refusal } from '../common/problem/refusal';
 import { SettingsService } from '../common/settings/settings.service';
 import { type AccessPolicy, declaredAccess, describeAccess } from './access.decorator';
 import { AccessObservationsService } from './access-observations.service';
@@ -102,11 +103,14 @@ export class AccessPolicyInterceptor implements NestInterceptor {
       this.fault(route.key, 'evaluate', error);
       const open = route.policy.kind === 'public' || route.policy.kind === 'client-auth';
       if (mode !== 'enforce' || open) return next.handle();
-      throw new ServiceUnavailableException({
-        statusCode: 503,
-        error: ACCESS_POLICY_UNAVAILABLE,
-        message: 'Access to this route could not be checked; try again',
-      });
+      throw refusal(
+        new ServiceUnavailableException({
+          statusCode: 503,
+          error: ACCESS_POLICY_UNAVAILABLE,
+          message: 'Access to this route could not be checked; try again',
+        }),
+        'unavailable',
+      );
     }
     if (verdict.allowed) return next.handle();
 
@@ -119,12 +123,15 @@ export class AccessPolicyInterceptor implements NestInterceptor {
       reason: verdict.reason,
     });
     if (mode !== 'enforce') return next.handle();
-    throw new ForbiddenException({
-      statusCode: 403,
-      error: ACCESS_POLICY_DENIED,
-      message: 'This credential is not accepted on this route',
-      reason: verdict.reason,
-    });
+    throw refusal(
+      new ForbiddenException({
+        statusCode: 403,
+        error: ACCESS_POLICY_DENIED,
+        message: 'This credential is not accepted on this route',
+        reason: verdict.reason,
+      }),
+      'forbidden',
+    );
   }
 
   /** The route's declaration and the mode in force. Unreadable: no route, which is "leave alone". */

@@ -1,5 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { refusal } from '../common/problem/refusal';
 import type { AuthenticatedUser } from './authenticated-user';
 
 /**
@@ -83,12 +84,12 @@ export function assertTokenAcceptedHere(
 ): void {
   if (!user) throw new UnauthorizedException();
   if (user.kind === 'machine') {
-    if (!opts.machines) throw new UnauthorizedException('user access token required');
+    if (!opts.machines) throw refusal(new UnauthorizedException('user access token required'), 'unauthenticated');
     return;
   }
   if (user.tokenUse === 'session') return;
   const rule = ruleOf(context);
   if (rule === 'any-audience') return;
   if (rule === 'auth-resource' && user.authResource === true) return;
-  throw new UnauthorizedException('This token was not issued for this server');
+  throw refusal(new UnauthorizedException('This token was not issued for this server'), 'unauthenticated');
 }

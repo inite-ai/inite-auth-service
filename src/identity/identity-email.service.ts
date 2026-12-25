@@ -12,6 +12,7 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { EmailCodeLimitsService } from './email-code-limits.service';
 import { emitSecurityEvent } from '../security-events/emit';
+import { refusal } from '../common/problem/refusal';
 
 const NO_PENDING_CHANGE = {
   pendingEmail: null,
@@ -76,7 +77,7 @@ export class IdentityEmailService {
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) {
-        throw new UnauthorizedException('Invalid password');
+        throw refusal(new UnauthorizedException('Invalid password'), 'bad_credentials');
       }
     }
 
@@ -84,7 +85,7 @@ export class IdentityEmailService {
 
     const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
     if (existingUser) {
-      throw new BadRequestException('Email is already in use');
+      throw refusal(new BadRequestException('Email is already in use'), 'conflict', 'address_taken');
     }
 
     await this.limits.countChangeRequest(userId);
@@ -234,7 +235,7 @@ export class IdentityEmailService {
 
     if (user) {
       if (user.emailVerificationExpires && user.emailVerificationExpires < new Date()) {
-        throw new BadRequestException('Verification link has expired');
+        throw refusal(new BadRequestException('Verification link has expired'), 'invalid_code', 'token_expired');
       }
       // Before the link is used: over the domain's share of new verified
       // accounts it answers 429 and works again later.
@@ -263,7 +264,7 @@ export class IdentityEmailService {
     }
 
     await this.limits.wrongCode(sessionUserId);
-    throw new BadRequestException('Invalid verification token');
+    throw refusal(new BadRequestException('Invalid verification token'), 'invalid_code', 'token_invalid');
   }
 
   /** The browser that chose the password confirms: the account stays as it is. One link, one use. */
@@ -272,7 +273,7 @@ export class IdentityEmailService {
       where: { id: userId, emailVerificationToken: tokenHash },
       data: { emailVerified: true, emailVerificationToken: null, emailVerificationExpires: null },
     });
-    if (count !== 1) throw new BadRequestException('Invalid verification token');
+    if (count !== 1) throw refusal(new BadRequestException('Invalid verification token'), 'invalid_code', 'token_invalid');
     return null;
   }
 
@@ -283,7 +284,7 @@ export class IdentityEmailService {
    */
   private async confirmFromElsewhere(userId: string): Promise<string> {
     const first = await this.accountState.proveEmail(userId, { method: 'email-verification' });
-    if (!first) throw new BadRequestException('Invalid verification token');
+    if (!first) throw refusal(new BadRequestException('Invalid verification token'), 'invalid_code', 'token_invalid');
     const token = crypto.randomBytes(32).toString('base64url');
     await this.prisma.user.update({
       where: { id: userId },
@@ -317,7 +318,7 @@ export class IdentityEmailService {
     tokenHash: string,
   ): Promise<EmailVerified> {
     if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
-      throw new BadRequestException('Verification link has expired');
+      throw refusal(new BadRequestException('Verification link has expired'), 'invalid_code', 'token_expired');
     }
     // Asked again here: a change requested before the address was on the
     // list (or before the rule covered this path) does not complete.
@@ -336,10 +337,10 @@ export class IdentityEmailService {
           passwordResetExpires: null,
         },
       });
-      if (count !== 1) throw new BadRequestException('Invalid verification token');
+      if (count !== 1) throw refusal(new BadRequestException('Invalid verification token'), 'invalid_code', 'token_invalid');
     } catch (error: unknown) {
       if ((error as { code?: unknown })?.code === 'P2002') {
-        throw new BadRequestException('Email is already in use');
+        throw refusal(new BadRequestException('Email is already in use'), 'conflict', 'address_taken');
       }
       throw error;
     }

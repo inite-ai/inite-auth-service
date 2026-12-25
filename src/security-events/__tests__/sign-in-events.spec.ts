@@ -243,9 +243,10 @@ describe('sign-in success and refusal, per door', () => {
       isHeadersSent: () => false,
       end: jest.fn(),
     } as never);
+    const res = { status: () => res, type: () => res, send: jest.fn() };
     filter.catch(refusal, {
-      switchToHttp: () => ({ getRequest: () => req, getResponse: () => ({}) }),
-      getArgByIndex: (i: number) => [req, {}][i],
+      switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
+      getArgByIndex: (i: number) => [req, res][i],
     } as never);
     expect(captured.records.map((r) => r.event)).toEqual(['signin.refused']);
   });

@@ -792,6 +792,69 @@ it was created with; `account-enabled` is in the default set of streams
 created from this version on. The operator's free-text reason is never in
 the event.
 
+## Errors: problem documents (RFC 9457)
+
+Every route outside `/v1/oauth/` and `/scim/v2/` answers an
+error (4xx, 5xx) as `application/problem+json`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "Invalid credentials",
+  "code": "bad_credentials",
+  "statusCode": 401,
+  "message": "Invalid credentials",
+  "error": "Unauthorized"
+}
+```
+
+- `code` is the stable member to branch on; it comes from the closed list
+  below (`src/common/problem/problem-codes.ts`). `detail` is text for a person
+  and may change.
+- `statusCode`, `message` and `error` are the members these bodies always
+  had. They stay, so a client that reads them needs no change. Parse the body
+  as JSON whatever the content type says: `application/problem+json` is JSON.
+- A `validation_failed` answer also carries `errors`: `[{ "field": "email" }]`,
+  the names of the fields at fault and never their values.
+- Where two cases must not be told apart from outside, they share a code: a
+  wrong password and an unknown account are both `bad_credentials`.
+- Everything under `/v1/oauth/` (token, authorize, device, introspection,
+  revocation, registration, PAR, userinfo, consent) keeps the error bodies of
+  its RFCs (`{ "error", "error_description" }`, as `application/json`), and
+  `/scim/v2/*` keeps RFC 7644's.
+
+| `code` | Status | Meaning |
+|---|---|---|
+| `validation_failed` | 400 | Validation failed |
+| `invalid_request` | 400 | Invalid request |
+| `invalid_code` | 400 | Invalid or expired code |
+| `challenge_failed` | 400 | Challenge failed |
+| `password_breached` | 400 | Password found in a breach |
+| `blocked_domain` | 400 | Address not accepted |
+| `email_unverified` | 400 | E-mail address not verified |
+| `bad_credentials` | 401 | Invalid credentials |
+| `unauthenticated` | 401 | Authentication required |
+| `insufficient_user_authentication` | 401 | Recent sign-in required |
+| `forbidden` | 403 | Forbidden |
+| `insufficient_scope` | 403 | Insufficient scope |
+| `account_disabled` | 403 | Account disabled |
+| `signup_disabled` | 403 | Sign-up not available by this method |
+| `not_found` | 404 | Not found |
+| `method_not_allowed` | 405 | Method not allowed |
+| `conflict` | 409 | Conflict |
+| `gone` | 410 | Gone |
+| `payload_too_large` | 413 | Payload too large |
+| `unsupported_media_type` | 415 | Unsupported media type |
+| `unprocessable` | 422 | Unprocessable |
+| `rate_limited` | 429 | Too many requests |
+| `signup_limited` | 429 | Sign-up is limited right now |
+| `internal` | 500 | Internal error |
+| `bad_gateway` | 502 | Bad gateway |
+| `unavailable` | 503 | Unavailable |
+| `timeout` | 504 | Timed out |
+
 ## Troubleshooting
 
 ### CORS errors

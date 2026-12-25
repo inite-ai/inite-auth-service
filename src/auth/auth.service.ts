@@ -23,6 +23,8 @@ import type { PasskeyAuthn } from './operator-assurance';
 import { firstPartyToken, type TokenSubject } from './first-party-token';
 import { assertAccountActive, isAccountDisabled, type AccountStateRow } from '../account/account-state';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
+import { refusal } from '../common/problem/refusal';
+import { notifyNewDevice } from './new-device-notice';
 
 
 @Injectable()
@@ -165,7 +167,7 @@ export class AuthService {
     });
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials', user ? 'no_password' : 'unknown_account');
     }
     // A disabled account gets the wrong-password answer, whatever was typed
     // (account-state.ts); only the backoff below says "locked".
@@ -175,7 +177,7 @@ export class AuthService {
       const retryAfter = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / 1000);
       this.logger.auth('Login blocked: account locked', { userId: user.id, retryAfter });
       this.loginSecurity.recordAttempt('locked');
-      throw new UnauthorizedException(`Account temporarily locked. Try again in ${retryAfter}s.`);
+      throw refusal(new UnauthorizedException(`Account temporarily locked. Try again in ${retryAfter}s.`), 'bad_credentials', 'account_locked');
     }
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
@@ -183,7 +185,7 @@ export class AuthService {
       this.loginSecurity.recordAttempt('invalid');
       this.loginSecurity.auditLoginFailed(user.did);
       await this.loginSecurity.recordFailedLogin(user.id, user.failedLoginCount);
-      throw new UnauthorizedException('Invalid credentials');
+      throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials');
     }
 
     if (user.failedLoginCount > 0 || user.lockoutUntil) {
@@ -300,11 +302,11 @@ export class AuthService {
     });
 
     if (!user || isAccountDisabled(user)) {
-      throw new BadRequestException('Invalid reset token');
+      throw refusal(new BadRequestException('Invalid reset token'), 'invalid_code', 'token_invalid');
     }
 
     if (!user.passwordResetExpires || user.passwordResetExpires < new Date()) {
-      throw new BadRequestException('Reset token expired');
+      throw refusal(new BadRequestException('Reset token expired'), 'invalid_code', 'token_expired');
     }
 
     await this.enforceHibp(newPassword);
@@ -402,47 +404,8 @@ export class AuthService {
     }
   }
 
-  /**
-   * If login is from a new device, record it and send "new device" email.
-   */
-  async notifyNewDeviceIfNeeded(
-    userId: string,
-    opts: { userAgent?: string; ip?: string },
-  ): Promise<void> {
-    const raw = [opts.userAgent || '', opts.ip || ''].join('|');
-    if (!raw.trim()) return;
-
-    const fingerprint = crypto.createHash('sha256').update(raw).digest('hex');
-
-    const existing = await this.prisma.userKnownDevice.findUnique({
-      where: { userId_fingerprint: { userId, fingerprint } },
-    });
-    if (existing) return;
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, email: true, name: true },
-    });
-    if (!user?.email) return;
-
-    await this.prisma.userKnownDevice.create({
-      data: { userId, fingerprint },
-    });
-
-    const deviceInfo = opts.userAgent
-      ? opts.userAgent.replace(/\s+/g, ' ').slice(0, 120)
-      : undefined;
-
-    try {
-      const sent = await this.emailService.sendNewDeviceLogin(
-        { email: user.email, name: user.name ?? undefined },
-        deviceInfo,
-      );
-      if (sent) {
-        this.logger.auth('New device login email sent', { userId, email: user.email });
-      }
-    } catch (error: unknown) {
-      this.logger.error('Failed to send new device email', error instanceof Error ? error.message : undefined, { userId });
-    }
+  /** If the sign-in is from a device this account has not used: remember it and say so by mail. */
+  async notifyNewDeviceIfNeeded(userId: string, opts: { userAgent?: string; ip?: string }): Promise<void> {
+    await notifyNewDevice({ prisma: this.prisma, emailService: this.emailService, logger: this.logger }, userId, opts);
   }
 }

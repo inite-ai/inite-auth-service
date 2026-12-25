@@ -7,6 +7,8 @@ export interface Reply {
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** The redirect target, parsed, when there is one. */
   location: URL | null;
+  /** The media type of the answer, without its parameters. */
+  contentType: string | null;
 }
 
 export interface Call {
@@ -107,6 +109,7 @@ export class Visitor {
       status: res.status,
       body: parse(text),
       location: location ? new URL(location, baseUrl()) : null,
+      contentType: res.headers.get('content-type')?.split(';')[0]?.trim() ?? null,
     };
   }
 

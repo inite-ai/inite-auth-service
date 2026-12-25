@@ -7,6 +7,7 @@ import { SubnetRateLimiter } from './subnet-rate-limiter.service';
 import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
 import { SignupQuotaService } from './signup-quota.service';
+import { refusal } from '../../common/problem/refusal';
 
 /**
  * The one answer a refused registration gets, whatever the reason behind it,
@@ -65,7 +66,7 @@ export class SignupPolicyService {
    * address, or take it as its own (an e-mail change, a provider's word).
    */
   assertEmailAllowed(email: string, door: EmailDoor): void {
-    if (this.isRefusedEmail(email, door)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+    if (this.isRefusedEmail(email, door)) throw refusal(new BadRequestException(SIGNUP_REFUSED_MESSAGE), 'blocked_domain');
   }
 
   /**
@@ -92,7 +93,7 @@ export class SignupPolicyService {
    * domain, or one no mail can reach.
    */
   async assertMayRegister(email: string, door: EmailDoor): Promise<void> {
-    if (!(await this.mayStart(email, door))) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+    if (!(await this.mayStart(email, door))) throw refusal(new BadRequestException(SIGNUP_REFUSED_MESSAGE), 'blocked_domain');
   }
 
   /**

@@ -34,7 +34,21 @@ describe('a refused request is a security event', () => {
   afterEach(() => captured.restore());
 
   const through = (req: Record<string, unknown>, exception: unknown): void => {
-    const args = [req, {}];
+    // The response as the filter uses it; what is sent is handed to `reply`.
+    const res = {
+      code: 0,
+      status(code: number) {
+        this.code = code;
+        return this;
+      },
+      type() {
+        return this;
+      },
+      send(text: string) {
+        reply(this, JSON.parse(text), this.code);
+      },
+    };
+    const args = [req, res];
     requestContext.run({ requestId: 'req-9', ip: '203.0.113.9' }, () =>
       filter.catch(exception, {
         switchToHttp: () => ({ getRequest: () => req, getResponse: () => args[1] }),

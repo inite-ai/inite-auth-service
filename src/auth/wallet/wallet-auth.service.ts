@@ -25,13 +25,16 @@ const WALLET_SIGNUP_ENABLED = 'WALLET_SIGNUP_ENABLED';
 
 /** A wallet with no account, while wallet sign-up is off: nothing is created. */
 const walletSignupDisabled = (): ForbiddenException =>
-  new ForbiddenException({
-    message:
-      'No account is linked to this wallet, and new accounts cannot be created by wallet sign-in. ' +
-      'Sign in another way and link the wallet in your account.',
-    error: 'signup_disabled',
-    statusCode: 403,
-  });
+  refusal(
+    new ForbiddenException({
+      message:
+        'No account is linked to this wallet, and new accounts cannot be created by wallet sign-in. ' +
+        'Sign in another way and link the wallet in your account.',
+      error: 'signup_disabled',
+      statusCode: 403,
+    }),
+    'signup_disabled',
+  );
 const NONCE_PREFIX = 'siwe:login:';
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 

@@ -2,6 +2,7 @@ import { Controller, Get, GoneException, NotFoundException, Param, Res, VERSION_
 import type { Response } from 'express';
 import { AgentsService } from './agents.service';
 import { Access } from '../access/access.decorator';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * did:web resolution for agents: `did:web:<host>:agents:<id>` is fetched from
@@ -16,9 +17,9 @@ export class AgentsController {
   @Get(':id/did.json')
   async didDocument(@Param('id') id: string, @Res({ passthrough: true }) res: Response) {
     const found = await this.agents.document(id);
-    if (!found) throw new NotFoundException('No such agent');
+    if (!found) throw refusal(new NotFoundException('No such agent'), 'not_found');
     // A retired agent's DID is deactivated: resolvers get 410 Gone.
-    if (found.deactivated) throw new GoneException('This agent was disconnected');
+    if (found.deactivated) throw refusal(new GoneException('This agent was disconnected'), 'gone');
     res.setHeader('Content-Type', 'application/did+json');
     res.setHeader('Cache-Control', 'public, max-age=300');
     return found.document;

@@ -23,6 +23,7 @@ import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PASSKEY_AMR } from './operator-assurance';
 import { authenticationResponseOf } from './passkey-response';
 import { Access } from '../access/access.decorator';
+import { refusal } from '../common/problem/refusal';
 
 /**
  * Passkey step-up (issue #363): a person who is already signed in performs a
@@ -76,7 +77,7 @@ export class PasskeyStepUpController {
     // from a passkey of the same account.
     if (result.user.id !== userId) {
       this.logger.auth('Passkey step-up refused: passkey of another account', { userId });
-      throw new ForbiddenException('This passkey belongs to another account');
+      throw refusal(new ForbiddenException('This passkey belongs to another account'), 'forbidden');
     }
 
     const raised = result.userVerified ? [PASSKEY_AMR, 'mfa'] : [PASSKEY_AMR];

@@ -18,6 +18,7 @@ import {
   tokenResponseOk,
 } from './providers';
 import { FederationConfigStore, FederationDbEntry } from './federation-config.store';
+import { refusal } from '../../common/problem/refusal';
 
 const DISCOVERY_TTL_MS = 60 * 60 * 1000; // cache OIDC discovery for 1h
 
@@ -146,7 +147,7 @@ export class FederationProviders {
       this.logger.error('Token exchange failed', tokens?.error ?? `HTTP ${res.status}`, {
         provider: cfg.id,
       });
-      throw new UnauthorizedException('Token exchange with provider failed');
+      throw refusal(new UnauthorizedException('Token exchange with provider failed'), 'unauthenticated', 'provider_refused');
     }
     return tokens;
   }
@@ -192,8 +193,10 @@ export class FederationProviders {
   ): Promise<unknown> {
     const res = await fetch(url, { headers });
     if (!res.ok) {
-      throw new UnauthorizedException(
-        `Provider profile request failed (HTTP ${res.status})`,
+      throw refusal(
+        new UnauthorizedException(`Provider profile request failed (HTTP ${res.status})`),
+        'unauthenticated',
+        'provider_refused',
       );
     }
     return res.json();

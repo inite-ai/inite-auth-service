@@ -2,6 +2,8 @@ import { WalletAuthService } from '../wallet/wallet-auth.service';
 import { FederationService } from '../federation/federation.service';
 import type { NormalizedProfile } from '../federation/contracts/normalized-profile';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { problemDocument } from '../../common/problem/problem';
+import { refusalMark } from '../../common/problem/refusal';
 import { fakeSubnetLimiter } from '../../common/signup/signup-policy.test-fixture';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { requestContext } from '../../common/request-context';
@@ -85,6 +87,21 @@ describe('doors that create an account from a sign-in', () => {
       });
       expect(w.identity.createIdentity).not.toHaveBeenCalled();
       expect(w.prisma.wallet.create).not.toHaveBeenCalled();
+    });
+
+    it('off, the refusal is the problem signup_disabled, with the members it always had', async () => {
+      const w = walletWorld({ WALLET_SIGNUP_ENABLED: 'false' });
+      const error: unknown = await w.signIn().catch((e: unknown) => e);
+      expect(refusalMark(error)).toEqual({ code: 'signup_disabled', reason: 'signup_disabled' });
+      expect(problemDocument(error)).toMatchObject({
+        status: 403,
+        body: {
+          code: 'signup_disabled',
+          statusCode: 403,
+          error: 'signup_disabled',
+          message: expect.stringContaining('No account is linked to this wallet'),
+        },
+      });
     });
 
     it('off, a wallet that has an account still signs in', async () => {
@@ -186,6 +203,21 @@ describe('doors that create an account from a sign-in', () => {
       await expect(f.service.resolveUser(profile())).resolves.toMatchObject({ isNewUser: true });
       await expect(f.service.resolveUser(profile({ provider: 'telegram' }))).resolves.toMatchObject({
         isNewUser: true,
+      });
+    });
+
+    it('a closed door answers the problem signup_disabled, with the members it always had', async () => {
+      const f = federation({ FEDERATION_SIGNUP_ENABLED: 'false' });
+      const error: unknown = await f.service.resolveUser(profile()).catch((e: unknown) => e);
+      expect(refusalMark(error)).toEqual({ code: 'signup_disabled', reason: 'signup_disabled' });
+      expect(problemDocument(error)).toMatchObject({
+        status: 403,
+        body: {
+          code: 'signup_disabled',
+          statusCode: 403,
+          error: 'signup_disabled',
+          message: expect.stringContaining('New accounts cannot be created by this sign-in method'),
+        },
       });
     });
 

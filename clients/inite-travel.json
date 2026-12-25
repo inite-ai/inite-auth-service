@@ -7,5 +7,32 @@
   ],
   "secret": {
     "name": "OAUTH_CLIENT_SECRET"
-  }
+  },
+  "demoPersonas": [
+    {
+      "key": "owner",
+      "orgRole": "owner",
+      "name": "Ana Demo"
+    },
+    {
+      "key": "manager",
+      "orgRole": "admin",
+      "name": "Bruno Demo"
+    },
+    {
+      "key": "staff",
+      "orgRole": "member",
+      "name": "Carla Demo"
+    },
+    {
+      "key": "partner_agent",
+      "orgRole": "member",
+      "name": "Diego Demo"
+    },
+    {
+      "key": "viewer",
+      "orgRole": "viewer",
+      "name": "Elisa Demo"
+    }
+  ]
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { billing } from '@/lib/billing';
+import { billingProblemOfError } from '@/lib/billing-problem';
 import { stampWithWalletPasskey } from '@/lib/wallet-passkey';
 
 export interface SitePreview {
@@ -39,7 +40,7 @@ export function useSiteApproval(accessToken: string | null, service: string, ses
       );
       setError(null);
     } catch (e: any) {
-      setError(e?.response?.data?.message ?? e?.message ?? 'Failed');
+      setError(billingProblemOfError(e).message ?? e?.message ?? 'Failed');
     }
   }, [api, service, session]);
 

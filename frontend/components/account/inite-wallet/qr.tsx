@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { billingProblemOfError } from '@/lib/billing-problem';
 
 /** A QR code for a string (an address, a PIX code), drawn locally. */
 export function Qr({ value, label }: { value: string; label: string }) {
@@ -27,8 +28,7 @@ export const explorer = {
 
 /** What went wrong, for a toast: billing's message, or the passkey prompt being dismissed. */
 export function failure(error: unknown): 'cancelled' | string | null {
-  const e = error as { name?: string; response?: { data?: { message?: string | string[] } } };
+  const e = error as { name?: string } | null;
   if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return 'cancelled';
-  const message = e?.response?.data?.message;
-  return Array.isArray(message) ? message.join('; ') : (message ?? null);
+  return billingProblemOfError(error).message;
 }

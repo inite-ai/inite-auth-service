@@ -1,0 +1,11 @@
+{
+  "access": {
+    "policy": "frontend/lib/access-policy.ts",
+    "matrix": "test/frontend-access-matrix.spec.ts",
+    "guards": {
+      "access": "frontend/lib/access.ts"
+    },
+    "pages": ["frontend/app/admin"],
+    "personas": "This service issues the family's demo personas (src/organizations/demo-tenant.ts) for the products to sign in with; none of them signs in to this UI, whose admin console and account page have no demo mode."
+  }
+}

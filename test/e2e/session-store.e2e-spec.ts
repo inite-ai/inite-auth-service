@@ -1,6 +1,13 @@
 import { SESSION_MAX_AGE_MS } from '../../src/common/session-cookie';
 import { closeDb } from './support/db';
-import { authorizeQuery, pkce, registerPublicClient, signedInPerson } from './support/flows';
+import { randomBytes } from 'node:crypto';
+import {
+  authorizeQuery,
+  mailTo,
+  pkce,
+  registerPublicClient,
+  signedInPerson,
+} from './support/flows';
 import { Visitor } from './support/http';
 import { sessionKeys } from './support/session-store';
 
@@ -79,5 +86,39 @@ describe('session keys in Redis', () => {
     await visitor.get('/v1/oauth/logout');
 
     expect((await sessionKeys()).has(key)).toBe(false);
+  });
+
+  it('a password reset gives the browser a session id it did not arrive with', async () => {
+    // The browser arrives with a session already: here, another person's sign-in.
+    const browser = new Visitor();
+    const earlier = await signedInPerson(browser);
+    const arrivedWith = browser.sessionId();
+    expect(arrivedWith).not.toBeNull();
+
+    const person = await signedInPerson(new Visitor());
+    const asked = await new Visitor().post('/v1/auth/password/reset-request', {
+      json: { email: person.email },
+    });
+    expect(asked.status).toBeLessThan(300);
+    const LINK = /reset-password\?token=([\w-]+)/;
+    const token = LINK.exec(await mailTo(person.email, LINK))?.[1];
+
+    const reset = await browser.post('/v1/auth/password/reset', {
+      json: { token, password: `E2e-${randomBytes(18).toString('base64url')}` },
+    });
+    expect(reset.status).toBeLessThan(300);
+
+    const after = browser.sessionId();
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(arrivedWith);
+    const me = await browser.get('/v1/auth/session/me');
+    expect(me.body).toMatchObject({ authenticated: true });
+    expect(JSON.stringify(me.body)).toContain(person.email);
+    expect(JSON.stringify(me.body)).not.toContain(earlier.email);
+
+    // The id it arrived with is gone from the store, not left bound to anyone.
+    const keys = await sessionKeys();
+    expect(keys.has(`sess:${arrivedWith}`)).toBe(false);
+    expect(keys.has(`sess:${after}`)).toBe(true);
   });
 });

@@ -40,8 +40,8 @@ It derives no redirect URIs, no back-channel, grants exactly
 `client_credentials`, scopes exactly as listed (no OIDC baseline; an OIDC
 scope is refused), audiences as listed, confidential with `client_secret_post`.
 `scopes` and `audiences` (https, on a family domain) are required; `origins`,
-`overrides`, `outsideFamily`, `customerLane`, `customerLanePrefix` and
-`orgsPrefix` are refused.
+`overrides`, `outsideFamily`, `customerLane`, `customerLanePrefix`,
+`orgsPrefix` and `demoPersonas` are refused.
 
 **A public client** (`overrides.public: true`): a sign-in with PKCE and no
 secret, auth method `none`. It is written as a product manifest whose
@@ -272,6 +272,74 @@ auth's user id.
 
 Products call it through `@inite/auth/appOrgs` (inite-shared). Rules:
 `src/app-orgs/app-orgs.ts`; design: issue #350.
+
+## Demo personas (`demoPersonas`)
+
+The family's demo has three personas every product's client may ask the demo
+grant for: `owner` (Ana, org role `owner`), `manager` (Bruno, `admin`) and
+`staff` (Carla, `member`). A product with other roles declares its own list,
+and the grant then issues for exactly that list:
+
+```json
+{
+  "clientId": "inite-health",
+  "demoPersonas": [
+    { "key": "owner",        "orgRole": "owner",  "name": "Ana Demo" },
+    { "key": "manager",      "orgRole": "admin",  "name": "Bruno Demo" },
+    { "key": "doctor",       "orgRole": "member", "name": "Carla Demo" },
+    { "key": "nurse",        "orgRole": "member", "name": "Dora Demo" },
+    { "key": "receptionist", "orgRole": "member", "name": "Elisa Demo" }
+  ]
+}
+```
+
+An entry is three fields and nothing else (`src/organizations/demo-personas.ts`):
+
+| Field | Rule |
+|---|---|
+| `key` | a slug of at most 32 characters (`nurse`, `partner_agent`); unique in the list. It is the `demo:<key>` the product asks for and the token's `demo_persona` |
+| `orgRole` | `owner`, `admin`, `member` or `viewer`: the account's role in the demo org, the token's `org_role`. Not the product's role: the product's demo seed gives the persona's account its real role (nurse, accountant) in the product's own tenant row |
+| `name` | the account's display name |
+
+What holds whatever a manifest says:
+
+- At most 12 personas a client. An unknown field, a repeated key, a role
+  outside the four or a malformed entry fails `clients:apply`; the same
+  declaration found in the database gives that client no demo at all
+  (`client_personas_invalid` in the audit), the family's three included.
+- `owner`, `manager` and `staff` in a list are the family's accounts with the
+  org role they always had. An entry cannot give one of them another role.
+- Any other key is an account of that client alone,
+  `<key>.<product>@demo.invalid`, marked with the client's id. Two products
+  that both declare `agent` get two accounts, and neither reaches the other's.
+- A persona's token is the demo token and nothing more: two hours, no refresh
+  token, scope `openid profile <product>:read`, `demo: true`, no
+  `platform_role`, refused by every endpoint of this server and by every
+  other grant. A declaration has no field for a scope, a platform role or
+  another org.
+- A key the client does not list is refused with `invalid_grant`
+  (`persona_not_declared`), `staff` included when the list leaves it out.
+- Never on a machine or a public client.
+
+To add a persona to a product:
+
+1. Add the entry to `clients/<id>.json` in a PR. A product that had no
+   `demoPersonas` lists the family's personas it keeps as well.
+2. After the merge, where `DATABASE_URL` reaches the auth database:
+   `clients-apply --apply` writes the row, then `seed-demo-org --apply` with
+   `DEMO_ORG_SEED=1` writes the persona's account (no credential, a member of
+   the demo org with the declared role). Both are compiled into the image
+   (`node dist/cli/scripts/<name>.js`) and both print what they would write
+   when run without `--apply`. Until
+   the account exists the key is refused (`persona_not_demo`); the other
+   personas keep working.
+3. The product declares the same persona in its own repo (`@inite/auth`
+   `defineDemoPersonas`: key, name, its real role, where it lands) and seeds
+   its seat. `demoRegistration(personas)` there prints the list this manifest
+   must hold, and the product's test compares the two.
+
+A persona taken out of a manifest is refused from the next `clients:apply`;
+its account stays, without a credential, and no client can ask for it.
 
 ## Partner roles from a product (`roles:partner`)
 

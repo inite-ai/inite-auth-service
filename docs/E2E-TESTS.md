@@ -48,7 +48,9 @@ These are read by the test setup only. The application has no new variable.
    database that is `prisma migrate deploy` over every migration, so a
    migration that does not apply from nothing fails the run
    (`migrations.e2e-spec.ts` then checks each one is recorded as applied).
-3. Seeds the demo organisation with `scripts/seed-demo-org.ts`.
+3. Seeds the demo organisation with `scripts/seed-demo-org.ts`: the family's
+   three personas and the ones the suite's clinic declares
+   (`test/e2e/fixtures/clients/`).
 4. Starts a mail sink on loopback: a minimal SMTP server the application
    delivers to, and an HTTP endpoint the tests read it through. The
    verification link a test follows is the one that was mailed.

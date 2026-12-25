@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { DEMO_PERSONAS, type DemoPersona } from '../organizations/demo-tenant';
+import { isDemoPersonaKey } from '../organizations/demo-personas';
 
 /**
  * The demo grant (family auth plan §4, owner decision 29.10.2026): a product's
@@ -10,7 +10,11 @@ import { DEMO_PERSONAS, type DemoPersona } from '../organizations/demo-tenant';
  *
  *   grant_type=urn:ietf:params:oauth:grant-type:token-exchange
  *   subject_token_type=urn:inite:params:oauth:token-type:demo-persona
- *   subject_token=demo:owner | demo:manager | demo:staff
+ *   subject_token=demo:<key>
+ *
+ * The key is one the client may ask for (organizations/demo-personas.ts):
+ * `owner`, `manager` or `staff` for a client that declares nothing, and
+ * exactly the keys of its `demoPersonas` for a client that declares them.
  */
 export const DEMO_SUBJECT_TOKEN_TYPE = 'urn:inite:params:oauth:token-type:demo-persona';
 
@@ -40,11 +44,15 @@ export function isDemoGrantRequest(body: unknown): boolean {
   );
 }
 
-/** `demo:<key>` → the persona, or null for anything else. */
-export function demoPersonaFor(subjectToken: unknown): DemoPersona | null {
+/**
+ * `demo:<key>` → the key, or null for anything that is not a persona key (a
+ * slug of bounded length). Whether the client may ask for it is the grant's
+ * question, not this one's.
+ */
+export function demoPersonaKey(subjectToken: unknown): string | null {
   if (typeof subjectToken !== 'string' || !subjectToken.startsWith('demo:')) return null;
   const key = subjectToken.slice('demo:'.length);
-  return DEMO_PERSONAS.find((p) => p.key === key) ?? null;
+  return isDemoPersonaKey(key) ? key : null;
 }
 
 /**
@@ -75,7 +83,12 @@ export type DemoRefusal =
   | 'disabled'
   | 'client_not_first_party'
   | 'client_no_scope'
+  /** The subject is not `demo:<key>`, or the key is none of the family's three. */
   | 'unknown_persona'
+  /** The client declares its personas and this key is not among them. */
+  | 'persona_not_declared'
+  /** The client's stored declaration is not a valid one: it gets no demo. */
+  | 'client_personas_invalid'
   | 'persona_not_demo';
 
 /** A refusal carrying its audit reason and the bare RFC error to answer with. */

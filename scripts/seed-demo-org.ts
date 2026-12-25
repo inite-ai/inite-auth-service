@@ -1,32 +1,45 @@
 /**
  * Seed the family demo tenant in auth: the «Atlântica Group» org and its
- * three credential-less personas (src/organizations/demo-tenant.ts).
+ * credential-less personas: the family's three (src/organizations/demo-tenant.ts)
+ * and every persona a product declares in clients/<id>.json `demoPersonas`
+ * (src/organizations/demo-personas.ts). Run it after `clients:apply` whenever
+ * a manifest's `demoPersonas` changed.
  *
  *   npm run seed-demo-org                         # dry run: what would be written
  *   DEMO_ORG_SEED=1 npm run seed-demo-org -- --apply
+ *   npm run seed-demo-org -- --clients <dir>       # manifests from another directory (the e2e suite's)
  *
  * Both the flag and --apply are needed to write. Idempotent: the org is keyed
  * by its fixed id, the personas by their reserved .invalid addresses, the
  * memberships by (user, org). A persona never gets a password, passkey or
- * federated identity; if one already has any, the run stops and touches
- * nothing. The owner runs it on prod; agents only prepare it.
+ * federated identity; if one already has any, or an address is held by an
+ * account that is not that persona, the run stops and touches nothing. A
+ * persona no manifest declares any more keeps its account and is refused by
+ * the grant. The owner runs it on prod; agents only prepare it.
  */
 
+import { resolve } from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigService } from '@nestjs/config';
 import { DidService } from '../src/identity/did.service';
-import {
-  DEMO_METADATA,
-  DEMO_ORG_COMPANY_ID,
-  DEMO_ORG_ID,
-  DEMO_ORG_NAME,
-  DEMO_ORG_SLUG,
-  DEMO_PERSONAS,
-} from '../src/organizations/demo-tenant';
+import { loadManifests } from '../src/clients/load';
+import { demoPersonaAccounts } from '../src/organizations/demo-personas';
+import { DEMO_METADATA, DEMO_ORG_COMPANY_ID, DEMO_ORG_ID, DEMO_ORG_NAME, DEMO_ORG_SLUG, type DemoPersona } from '../src/organizations/demo-tenant';
+
+/** What marks a persona's account: the demo, its key, and for a declared persona its client. */
+const markOf = (p: DemoPersona) => ({ ...DEMO_METADATA, persona: p.key, ...(p.client ? { demoClient: p.client } : {}) });
+
+/** Is this existing account the persona's own (same key, same client)? */
+function isAccountOf(metadata: unknown, p: DemoPersona): boolean {
+  const meta = metadata as { isDemo?: unknown; persona?: unknown; demoClient?: unknown } | null;
+  return meta?.isDemo === true && meta.persona === p.key && meta.demoClient === p.client;
+}
 
 async function main(): Promise<void> {
   const apply = process.argv.includes('--apply') && process.env.DEMO_ORG_SEED === '1';
+  const dir = process.argv.includes('--clients') ? process.argv[process.argv.indexOf('--clients') + 1] : undefined;
+  const DEMO_PERSONAS = demoPersonaAccounts(dir ? loadManifests(resolve(dir)) : loadManifests());
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   try {
     const org = await prisma.organization.findUnique({ where: { id: DEMO_ORG_ID } });
@@ -45,8 +58,14 @@ async function main(): Promise<void> {
       if (u.passwordHash || u.passkeys.length || u.oauthIdentities.length || u.wallets.length) {
         throw new Error(`demo persona ${u.email} has a credential; a persona never does. Nothing written.`);
       }
+      const persona = DEMO_PERSONAS.find((p) => p.email === u.email);
+      if (persona && !isAccountOf(u.metadata, persona)) {
+        throw new Error(`${u.email} is held by an account that is not the ${persona.key} persona${persona.client ? ` of ${persona.client}` : ''}. Nothing written.`);
+      }
     }
-    for (const p of DEMO_PERSONAS) console.log(`${users.some((u) => u.email === p.email) ? '=' : '+'} persona ${p.key} ${p.email} (${p.orgRole})`);
+    for (const p of DEMO_PERSONAS) {
+      console.log(`${users.some((u) => u.email === p.email) ? '=' : '+'} persona ${p.key} ${p.email} (${p.orgRole})${p.client ? ` for ${p.client}` : ''}`);
+    }
 
     if (!apply) {
       console.log('\n(dry run: DEMO_ORG_SEED=1 and --apply write it)');
@@ -66,7 +85,7 @@ async function main(): Promise<void> {
         const user =
           existing ??
           (await tx.user.create({
-            data: { did: (await did.generateDid()).did, email: p.email, emailVerified: false, name: p.name, metadata: { ...DEMO_METADATA, persona: p.key } },
+            data: { did: (await did.generateDid()).did, email: p.email, emailVerified: false, name: p.name, metadata: markOf(p) },
           }));
         await tx.membership.upsert({
           where: { userId_organizationId: { userId: user.id, organizationId: DEMO_ORG_ID } },

@@ -1,0 +1,11 @@
+{
+  "clientId": "inite-e2e-clinic",
+  "name": "E2E clinic",
+  "origins": ["https://e2e-clinic.inite.ai"],
+  "demoPersonas": [
+    { "key": "owner", "orgRole": "owner", "name": "Ana Demo" },
+    { "key": "manager", "orgRole": "admin", "name": "Bruno Demo" },
+    { "key": "nurse", "orgRole": "member", "name": "Dora Demo" },
+    { "key": "receptionist", "orgRole": "viewer", "name": "Elisa Demo" }
+  ]
+}

@@ -381,6 +381,12 @@ model OAuthClient {
   /// teams itself: orgs, members, custom roles and invites under
   /// /v1/app-orgs (scope orgs:manage, issue #350); null = it keeps none.
   orgsPrefix              String?   @map("orgsPrefix")
+  /// The demo personas this product's demo offers, from clients/<id>.json
+  /// demoPersonas: a list of { key, orgRole, name }
+  /// (src/organizations/demo-personas.ts). Null = the family's three (owner,
+  /// manager, staff). The demo grant issues for a key in this list and for no
+  /// other; an entry names no scope, no platform role and no other org.
+  demoPersonas            Json?     @map("demoPersonas")
   logoUrl                 String?   @map("logoUrl")
   privacyPolicyUrl        String?   @map("privacyPolicyUrl")
   termsOfServiceUrl       String?   @map("termsOfServiceUrl")

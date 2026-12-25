@@ -26,6 +26,7 @@ import { assertAccountActive, isAccountDisabled, type AccountStateRow } from '..
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { refusal } from '../common/problem/refusal';
 import { notifyNewDevice } from './new-device-notice';
+import { noteAttempt } from '../security-events/attempt';
 
 
 @Injectable()
@@ -119,7 +120,10 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing) return signupForExistingAddress(existing);
+    if (existing) {
+      noteAttempt({ userId: existing.id, reason: 'address_taken' });
+      return signupForExistingAddress(existing);
+    }
 
     let user: User;
     try {
@@ -127,6 +131,7 @@ export class AuthService {
     } catch (error: unknown) {
       // Two sign-ups for one address at once: the second finds it taken.
       if ((error as { code?: unknown })?.code !== 'P2002') throw error;
+      noteAttempt({ reason: 'address_taken' });
       return { userId: null, own: false, verifiedOwner: false };
     }
     logAccountCreated({ door: 'password', userId: user.id, contactProven: false });
@@ -173,6 +178,7 @@ export class AuthService {
       },
     });
 
+    noteAttempt({ userId: user?.id });
     if (!user || !user.passwordHash) {
       throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials', user ? 'no_password' : 'unknown_account');
     }
@@ -218,7 +224,9 @@ export class AuthService {
     // A link to a disposable-mail address would create the account on click.
     // Nothing is sent and the answer stays the generic one, so the endpoint
     // still does not say whether an address has an account.
+    noteAttempt({ userId: existingUser?.id });
     if (!existingUser && !(await this.signupPolicy.mayStart(email, 'magic-link'))) {
+      noteAttempt({ reason: 'blocked_domain' });
       this.logger.auth('Magic link not sent: sign-up refused for this address');
       return;
     }
@@ -227,7 +235,7 @@ export class AuthService {
     // Asked before the link is made: over the budget for unproven
     // addresses nothing is stored or sent, and the answer is the same.
     const admission = await requireMailBudget(this.mailBudgetService).admit({ to: email, door: 'magic-link' });
-    if (!admission) return;
+    if (!admission) return noteAttempt({ reason: 'mail_budget' });
 
     const token = await this.magicLinkService.generateMagicLink(email, purpose, { oauthParams, requester });
 
@@ -264,13 +272,14 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     // No reset mail for a disabled account: a reset is not a way back in.
-    if (!user || isAccountDisabled(user)) return;
+    noteAttempt({ userId: user?.id });
+    if (!user || isAccountDisabled(user)) return noteAttempt({ reason: user ? 'account_disabled' : 'unknown_account' });
 
     // An account whose address nobody proved: the reset mail goes to a
     // mailbox that may be a stranger's, so it is counted like a sign-up mail.
     // Asked before the token is replaced, so a refusal leaves an earlier link working.
     const admission = await requireMailBudget(this.mailBudgetService).admit({ to: user.email!, door: 'password-reset' });
-    if (!admission) return;
+    if (!admission) return noteAttempt({ reason: 'mail_budget' });
 
     const resetToken = crypto.randomBytes(32).toString('base64url');
     const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
@@ -308,6 +317,7 @@ export class AuthService {
       where: { passwordResetToken: tokenHash },
     });
 
+    noteAttempt({ userId: user?.id, email: user?.email });
     if (!user || isAccountDisabled(user)) {
       throw refusal(new BadRequestException('Invalid reset token'), 'invalid_code', 'token_invalid');
     }

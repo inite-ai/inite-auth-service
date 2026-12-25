@@ -1,5 +1,6 @@
 import { SECURITY_EVENTS, type SecurityEvent, type SecurityEventRecord } from './catalogue';
 import { toSecurityEventRecord } from './security-event-record';
+import { currentAttempt } from './attempt';
 
 /** Where an event goes. The line is always written; the rest is connected by SecurityEventsService. */
 export interface SecurityEventSinks {
@@ -32,18 +33,23 @@ export function securityEventLine(record: SecurityEventRecord, at: Date = new Da
 }
 
 /**
- * Events marked `sampled` in the catalogue (a rate-limit hit, a policy
- * refusal) are what a flood produces: per event and network, the first few
- * in a minute are written and stored, every one is counted.
+ * The volume rule. One request writes at most one row about its attempt
+ * (the interceptor skips its own when a more specific refusal was written),
+ * and an event the catalogue marks `sampled: N` is written at most N times a
+ * minute for one event, door and network (/24 or /64): 10 for what a guard
+ * or a limit refuses, 120 for attempts a door answered. Past that it is
+ * counted on /metrics and not written, so a flood from one network cannot
+ * fill the table, while a wave from many networks is recorded request by
+ * request.
  */
 const SAMPLE_WINDOW_MS = 60_000;
-const SAMPLE_PER_WINDOW = 10;
 const SAMPLE_KEYS_MAX = 10_000;
 const seen = new Map<string, { since: number; count: number }>();
 
 function overSample(record: SecurityEventRecord, now: number): boolean {
-  if (!SECURITY_EVENTS[record.event].sampled) return false;
-  const key = `${record.event}|${record.ipNet ?? 'none'}`;
+  const perWindow = SECURITY_EVENTS[record.event].sampled;
+  if (!perWindow) return false;
+  const key = `${record.event}|${record.door ?? ''}|${record.ipNet ?? 'none'}`;
   const entry = seen.get(key);
   if (!entry || now - entry.since >= SAMPLE_WINDOW_MS) {
     if (seen.size >= SAMPLE_KEYS_MAX) seen.clear();
@@ -51,7 +57,7 @@ function overSample(record: SecurityEventRecord, now: number): boolean {
     return false;
   }
   entry.count += 1;
-  return entry.count > SAMPLE_PER_WINDOW;
+  return entry.count > perWindow;
 }
 
 /**
@@ -63,6 +69,12 @@ export function emitSecurityEvent(event: SecurityEvent): void {
   try {
     const record = toSecurityEventRecord(event);
     sinks.count?.(record);
+    // The door's own refusal row is not written beside this one (attempt.ts).
+    const meta = SECURITY_EVENTS[record.event];
+    if (meta.attempt && record.outcome !== 'success') {
+      const note = currentAttempt();
+      if (note) note.refusalRecorded = true;
+    }
     if (overSample(record, Date.now())) return;
     sinks.write(securityEventLine(record));
     sinks.persist?.(record).catch((error: unknown) => sinks.persistFailed?.(record, error));

@@ -306,8 +306,9 @@ describe('the guard on a door', () => {
     expect(captured.records[0]).toMatchObject({
       event: 'challenge.failed',
       outcome: 'refused',
-      reason: 'invalid-input-response',
+      reason: 'challenge_failed',
       details: {
+        verifier: 'invalid-input-response',
         route: 'POST /v1/auth/register',
         challengeAction: 'signup',
         codes: ['invalid-input-response'],
@@ -326,8 +327,8 @@ describe('the guard on a door', () => {
     expect(captured.records[0]).toMatchObject({
       event: 'challenge.unavailable',
       outcome: 'failure',
-      reason: 'timeout',
-      details: { letThrough: false },
+      reason: 'challenge_unavailable',
+      details: { letThrough: false, verifier: 'timeout' },
     });
   });
 

@@ -11,6 +11,11 @@ export interface AuditEntry {
   userAgent?: string | null;
   success: boolean;
   metadata?: Record<string, unknown>;
+  /**
+   * For a token event: the person the grant is bound to and the audience
+   * of what was issued. Read here only; it is not part of the audit row.
+   */
+  principal?: { userId?: string | null; audience?: string | null };
 }
 
 /**
@@ -29,35 +34,72 @@ const ADMIN_ACTION = /^(admin|client|api_key|federation|saml|scim|ssf)\./;
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
-function common(entry: AuditEntry) {
+/**
+ * Who a token event is by. An agent names itself and whose authority it
+ * used; a grant bound to a person is that person's, through the client; a
+ * grant with a client and no person (client_credentials, a refused client
+ * authentication) is a machine's. Only a request that named no client at all
+ * is anonymous.
+ */
+function actorOf(entry: AuditEntry, userId: string | null): SecurityEvent['actor'] {
   const metadata = entry.metadata ?? {};
   const agentId = text(metadata.agentId) ?? text(metadata.agentDid);
-  const userId = text(metadata.userId);
+  const clientId = entry.clientId ?? null;
+  if (agentId) {
+    return {
+      kind: 'agent',
+      agentId,
+      clientId,
+      onBehalfOfUserId: userId,
+      grantId: text(metadata.grantId),
+    };
+  }
+  if (!/^(token|resource)\./.test(entry.event)) return undefined;
+  if (userId) return { kind: 'person', userId, clientId };
+  return clientId ? { kind: 'machine', clientId } : undefined;
+}
+
+function detailsOf(entry: AuditEntry): SecurityEvent['details'] {
+  const metadata = entry.metadata ?? {};
+  return {
+    ...metadata,
+    // `sub` is a DID or a client id: the pseudonym the audit trail already keeps.
+    sub: entry.sub ?? undefined,
+    scopes: entry.scopes?.length ? entry.scopes : undefined,
+    grant: text(metadata.grantType) ?? undefined,
+  } as SecurityEvent['details'];
+}
+
+function common(entry: AuditEntry) {
+  const userId = text(entry.metadata?.userId) ?? text(entry.principal?.userId);
+  const actor = actorOf(entry, userId);
   return {
     clientId: entry.clientId ?? null,
-    audience: entry.audience ?? null,
+    audience: entry.audience ?? text(entry.principal?.audience),
     subjectUserId: userId,
     ip: entry.ip ?? undefined,
     userAgent: entry.userAgent ?? undefined,
-    // A token that carries `act`: the agent, and the person whose authority it used.
-    ...(agentId
-      ? {
-          actor: {
-            kind: 'agent' as const,
-            agentId,
-            clientId: entry.clientId ?? null,
-            onBehalfOfUserId: userId,
-            grantId: text(metadata.grantId),
-          },
-        }
-      : {}),
-    details: {
-      ...metadata,
-      // `sub` is a DID or a client id: the pseudonym the audit trail already keeps.
-      sub: entry.sub ?? undefined,
-      scopes: entry.scopes?.length ? entry.scopes : undefined,
-    } as SecurityEvent['details'],
+    ...(actor ? { actor } : {}),
+    details: detailsOf(entry),
   };
+}
+
+/** A limit that held: which one, and at which door when the audit says. */
+function floodEvent(entry: AuditEntry, base: ReturnType<typeof common>): SecurityEvent {
+  return {
+    ...base,
+    event: 'rate_limit.hit',
+    bucket: entry.event,
+    reason: floodReason(entry.event),
+    door: text(entry.metadata?.door) ?? undefined,
+  };
+}
+
+/** The limit an `auth.flood.*` audit name stands for. */
+function floodReason(name: string): string {
+  if (name === 'auth.flood.signup_ceiling') return 'signup_global_limit';
+  if (name.startsWith('auth.flood.subnet_blocked')) return 'subnet_limit';
+  return 'rate_limited';
 }
 
 /** `token.failed.refresh_reuse` → `refresh_reuse`. */
@@ -72,7 +114,11 @@ function tokenEvent(entry: AuditEntry): SecurityEvent | null {
     return {
       ...base,
       event: 'token.refreshed',
-      details: { ...base.details, variant: suffix(name, 'token.refreshed.') },
+      details: {
+        ...base.details,
+        grant: 'refresh_token',
+        variant: suffix(name, 'token.refreshed.'),
+      },
     };
   }
   if (name.startsWith('token.failed.'))
@@ -132,7 +178,7 @@ export function securityEventFromAudit(entry: AuditEntry): SecurityEvent | null 
   const mapped = tokenEvent(entry) ?? accountEvent(entry);
   if (mapped) return mapped;
   const base = common(entry);
-  if (name.startsWith('auth.flood.')) return { ...base, event: 'rate_limit.hit', bucket: name };
+  if (name.startsWith('auth.flood.')) return floodEvent(entry, base);
   if (name === 'client.created' && entry.clientId) {
     return {
       ...base,

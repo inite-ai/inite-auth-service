@@ -209,7 +209,7 @@ describe('an audited action is a security event', () => {
         expect.objectContaining({
           event: 'token.refused',
           outcome: 'refused',
-          reason: 'invalid_credentials',
+          reason: 'invalid_client',
         }),
       ]);
     });

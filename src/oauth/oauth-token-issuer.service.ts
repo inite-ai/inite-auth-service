@@ -192,6 +192,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       expiresIn: sctx.accessTokenTtl,
       scope: input.scope,
       ...(input.dpopJkt ? { tokenType: 'DPoP' as const } : {}),
+      principal: { userId: input.user.id, audience: input.audience ?? input.clientId },
     };
     await this.persistRefreshToken(input, issued, gate);
     return issued;

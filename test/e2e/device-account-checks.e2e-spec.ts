@@ -15,8 +15,6 @@ import { claims, Visitor, type Reply } from './support/http';
 
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const SCOPE = 'openid profile email offline_access';
-const APPROVE_ROUTE = 'POST /v1/oauth/device/approve';
-
 afterAll(closeDb);
 
 /**
@@ -69,13 +67,18 @@ describe('device approval applies the account checks of the authorization endpoi
     return exchangeCode(person, { clientId, code, verifier: proof.verifier });
   };
 
-  const refusals = async (userId: string, route: string): Promise<Array<{ reason: string | null }>> => {
+  /**
+   * What the approval route recorded about this account: a refused device
+   * approval is `device.refused` for the person who was signed in
+   * (security-events/attempt-routes.ts), and the only device route this
+   * account was refused at here.
+   */
+  const refusals = async (userId: string): Promise<Array<{ reason: string | null }>> => {
     for (let attempt = 0; attempt < 50; attempt++) {
       const rows = await db().securityEvent.findMany({
-        where: { event: 'policy.refused', subjectUserId: userId },
+        where: { event: 'device.refused', subjectUserId: userId },
       });
-      const here = rows.filter((r) => (r.details as { route?: string } | null)?.route === route);
-      if (here.length > 0) return here;
+      if (rows.length > 0) return rows;
       await new Promise((r) => setTimeout(r, 100));
     }
     return [];
@@ -109,7 +112,7 @@ describe('device approval applies the account checks of the authorization endpoi
     expect(polled.body.access_token).toBeUndefined();
     expect(await grantRows(who.userId)).toBe(0);
 
-    const recorded = await refusals(who.userId, APPROVE_ROUTE);
+    const recorded = await refusals(who.userId);
     expect(recorded.length).toBeGreaterThan(0);
     expect(recorded[0]!.reason).toBe('access_denied');
   });

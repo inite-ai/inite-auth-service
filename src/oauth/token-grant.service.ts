@@ -80,6 +80,7 @@ export class TokenGrantService {
     this.logger.oauth('Token issued', { clientId, grantType: 'authorization_code' });
     await this.audit.record({
       event: 'token.issued.authorization_code',
+      principal: tokens.principal,
       clientId: client.clientId,
       scopes: tokens.scope ? tokens.scope.split(' ') : [],
       ip: ctx.ip,
@@ -104,6 +105,7 @@ export class TokenGrantService {
     this.logger.oauth('Token refreshed', { clientId });
     await this.audit.record({
       event: 'token.refreshed',
+      principal: tokens.principal,
       clientId: client.clientId,
       scopes: tokens.scope ? tokens.scope.split(' ') : [],
       ip: ctx.ip,
@@ -148,6 +150,7 @@ export class TokenGrantService {
     this.metrics.tokensIssued.inc({ grant_type: 'device_code' });
     await this.audit.record({
       event: 'token.issued.device_code',
+      principal: tokens.principal,
       clientId: client.clientId,
       sub: user.did,
       scopes: tokens.scope ? tokens.scope.split(' ') : [],

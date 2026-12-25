@@ -1,4 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { configureIdentifierHashKey } from './identifier-hash';
 import { MetricsService } from '../common/metrics.service';
 import type { SecurityEvent, SecurityEventRecord } from './catalogue';
 import { connectSecurityEventSinks, emitSecurityEvent, resetSecurityEventSinks } from './emit';
@@ -25,7 +27,15 @@ export class SecurityEventsService implements OnModuleDestroy {
   constructor(
     private readonly store: SecurityEventsStore,
     @Optional() private readonly metrics?: MetricsService,
+    @Optional() config?: ConfigService,
   ) {
+    // The key identifiers are hashed under is derived from a secret this
+    // deployment already has (identifier-hash.ts): no new variable.
+    const secret =
+      config?.get<string>('REFRESH_TOKEN_HMAC_SECRET') ||
+      config?.get<string>('SESSION_SECRET') ||
+      config?.get<string>('JWT_SECRET');
+    if (secret) configureIdentifierHashKey(secret);
     connectSecurityEventSinks({
       persist: (record) => this.store.insert(record),
       count: (record) => this.count(record),
@@ -43,6 +53,15 @@ export class SecurityEventsService implements OnModuleDestroy {
 
   private count(record: SecurityEventRecord): void {
     this.metrics?.securityEvents.inc({ event: record.event, outcome: record.outcome });
+    // Every refusal by event, door and reason: three closed sets, and never
+    // an identifier or a domain.
+    if (record.outcome !== 'success' && record.reason) {
+      this.metrics?.securityRefusals.inc({
+        event: record.event,
+        door: record.door ?? 'none',
+        reason: metricReason(record.reason),
+      });
+    }
     if (record.event === 'signin.succeeded' || record.event === 'signin.refused') {
       this.metrics?.signIns.inc({
         method: record.door ?? 'unknown',

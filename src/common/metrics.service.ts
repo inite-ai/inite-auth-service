@@ -36,6 +36,7 @@ export class MetricsService implements OnModuleInit {
   readonly signIns: Counter<string>;
   readonly challengeVerifications: Counter<string>;
   readonly accessPolicyWouldDeny: Counter<string>;
+  readonly securityRefusals: Counter<string>;
 
   constructor() {
     this.accessPolicyWouldDeny = new Counter({
@@ -114,6 +115,13 @@ export class MetricsService implements OnModuleInit {
       name: 'auth_signin_total',
       help: 'Sign-ins by method (door), outcome and reason code',
       labelNames: ['method', 'outcome', 'reason'] as const,
+      registers: [this.registry],
+    });
+
+    this.securityRefusals = new Counter({
+      name: 'security_event_refusals_total',
+      help: 'Refused or failed security events by catalogue name, door and reason code',
+      labelNames: ['event', 'door', 'reason'] as const,
       registers: [this.registry],
     });
   }

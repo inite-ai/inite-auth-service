@@ -13,6 +13,7 @@ import * as crypto from 'crypto';
 import { EmailCodeLimitsService } from './email-code-limits.service';
 import { emitSecurityEvent } from '../security-events/emit';
 import { refusal } from '../common/problem/refusal';
+import { noteAttempt } from '../security-events/attempt';
 
 const NO_PENDING_CHANGE = {
   pendingEmail: null,
@@ -234,6 +235,7 @@ export class IdentityEmailService {
     });
 
     if (user) {
+      noteAttempt({ userId: user.id, email: user.email });
       if (user.emailVerificationExpires && user.emailVerificationExpires < new Date()) {
         throw refusal(new BadRequestException('Verification link has expired'), 'invalid_code', 'token_expired');
       }
@@ -260,6 +262,7 @@ export class IdentityEmailService {
       select: { id: true, email: true, pendingEmail: true, pendingEmailExpires: true },
     });
     if (changing?.pendingEmail) {
+      noteAttempt({ userId: changing.id, email: changing.pendingEmail });
       return await this.completeEmailChange({ ...changing, pendingEmail: changing.pendingEmail }, tokenHash);
     }
 

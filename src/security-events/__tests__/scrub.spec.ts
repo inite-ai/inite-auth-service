@@ -8,7 +8,7 @@ describe('nothing that authenticates, and no address, survives into an event', (
   it('an e-mail address becomes a hash and its domain', () => {
     const ref = emailRef('  Someone@Example.TEST ');
     expect(ref).toEqual({
-      emailHash: expect.stringMatching(/^[0-9a-f]{16}$/),
+      identifierHash: expect.stringMatching(/^[0-9a-f]{32}$/),
       emailDomain: 'example.test',
     });
     expect(emailRef('someone@example.test')).toEqual(ref);

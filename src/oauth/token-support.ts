@@ -12,6 +12,8 @@ export interface IssuedTokens {
   scope: string;
   /** RFC 9449 §5: set when the access token is bound to a DPoP key. */
   tokenType?: 'DPoP';
+  /** For the audit of the grant: whose tokens these are and for which audience. Never in a response. */
+  principal?: { userId: string; audience: string };
 }
 
 /** RFC 8693 Token Exchange grant-type identifier. */

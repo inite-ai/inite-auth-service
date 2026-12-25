@@ -47,6 +47,12 @@ export interface AuditEventInput {
   success: boolean;
   errorMessage?: string | null;
   metadata?: Record<string, unknown>;
+  /**
+   * The person a token grant is bound to and the audience of what was
+   * issued, for the security event only (security-events/audit-mapping.ts):
+   * not written to the audit row and not sent to the audit webhook.
+   */
+  principal?: { userId?: string | null; audience?: string | null };
 }
 
 @Injectable()

@@ -72,6 +72,18 @@ const ONE_OF_EACH: SecurityEvent[] = [
   { event: 'email.verified', subjectUserId: 'u1', details: leaky },
   { event: 'rate_limit.hit', bucket: 'POST /v1/auth/password/login', details: leaky },
   { event: 'audit.recorded', name: 'member_upsert', details: leaky },
+  { event: 'signin.challenge_issued', door: 'email-code', details: leaky },
+  { event: 'signin.challenge_refused', door: 'magic-link', reason: 'mail_budget', details: leaky },
+  { event: 'password_reset.requested', details: leaky },
+  { event: 'password_reset.refused', reason: 'unknown_account', details: leaky },
+  { event: 'credential.changed', subjectUserId: 'u1', kind: 'password', details: leaky },
+  { event: 'credential.change_refused', kind: 'email', reason: 'bad_credentials', details: leaky },
+  { event: 'step_up.succeeded', kind: 'totp', details: leaky },
+  { event: 'step_up.refused', kind: 'passkey', reason: 'challenge_failed', details: leaky },
+  { event: 'session.revoked', subjectUserId: 'u1', details: leaky },
+  { event: 'device.code_requested', clientId: 'c1', details: leaky },
+  { event: 'device.approved', subjectUserId: 'u1', clientId: 'c1', details: leaky },
+  { event: 'device.refused', reason: 'access_denied', details: leaky },
 ];
 
 describe('the security event emitter', () => {
@@ -201,15 +213,33 @@ describe('the security event emitter', () => {
 
     it('no other event is ever dropped', () => {
       for (let i = 0; i < 40; i += 1)
-        emitSecurityEvent({ event: 'signin.refused', door: 'password', reason: 'http_401' });
+        emitSecurityEvent({ event: 'signin.succeeded', door: 'password' });
       expect(captured.records).toHaveLength(40);
-      expect(SECURITY_EVENT_NAMES.filter((n) => SECURITY_EVENTS[n].sampled)).toEqual([
-        'signup.refused',
-        'challenge.failed',
-        'challenge.unavailable',
-        'policy.refused',
-        'rate_limit.hit',
-      ]);
+      // What a guard or a limit refuses is written 10 times a minute per
+      // network; an attempt a door answered, 120 times.
+      const caps = Object.fromEntries(
+        SECURITY_EVENT_NAMES.filter((n) => SECURITY_EVENTS[n].sampled).map((n) => [
+          n,
+          SECURITY_EVENTS[n].sampled,
+        ]),
+      );
+      expect(caps).toEqual({
+        'challenge.failed': 10,
+        'challenge.unavailable': 10,
+        'policy.refused': 10,
+        'rate_limit.hit': 10,
+        'signin.refused': 120,
+        'signup.refused': 120,
+        'signin.challenge_issued': 120,
+        'signin.challenge_refused': 120,
+        'password_reset.requested': 120,
+        'password_reset.refused': 120,
+        'credential.change_refused': 120,
+        'passkey.refused': 120,
+        'step_up.refused': 120,
+        'device.code_requested': 120,
+        'device.refused': 120,
+      });
     });
   });
 
@@ -253,13 +283,22 @@ describe('the security event emitter', () => {
     expect([...VOLUME_EVENT_NAMES].sort()).toEqual([
       'challenge.failed',
       'challenge.unavailable',
+      'credential.change_refused',
+      'device.code_requested',
+      'device.refused',
       'email.verification_failed',
       'passkey.refused',
+      'password_reset.refused',
+      'password_reset.requested',
       'policy.refused',
       'rate_limit.hit',
+      'signin.challenge_issued',
+      'signin.challenge_refused',
       'signin.refused',
       'signin.succeeded',
       'signup.refused',
+      'step_up.refused',
+      'step_up.succeeded',
       'token.issued',
       'token.refreshed',
       'token.refused',

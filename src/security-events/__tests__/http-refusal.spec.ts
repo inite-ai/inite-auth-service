@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { AllExceptionsFilter } from '../../common/all-exceptions.filter';
 import { requestContext } from '../../common/request-context';
-import { refusalReason, routeTemplate } from '../http-refusal';
+import { routeTemplate } from '../http-refusal';
+import { reasonOfRefusal as refusalReason } from '../reasons';
 import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
@@ -72,7 +73,7 @@ describe('a refused request is a security event', () => {
       expect.objectContaining({
         event: 'policy.refused',
         outcome: 'refused',
-        reason: 'http_403',
+        reason: 'forbidden',
         actorKind: 'person',
         actorUserId: 'u1',
         subjectUserId: 'u1',
@@ -123,15 +124,16 @@ describe('a refused request is a security event', () => {
     expect(reply).toHaveBeenCalledTimes(3);
   });
 
-  it('the reason is an OAuth code when the body has one, else the status; never the message', () => {
+  it('the reason is one of the closed set: a known code of the body, else the status; never the message', () => {
     expect(
       refusalReason(new ForbiddenException({ error: 'consent_required', error_description: 'x' })),
-    ).toBe('consent_required');
+    ).toBe('access_denied');
+    expect(refusalReason(new ForbiddenException({ error: 'insufficient_scope' }))).toBe('insufficient_scope');
     expect(
       refusalReason(new ForbiddenException({ error: 'Not A Code, someone@example.test' })),
-    ).toBe('http_403');
-    expect(refusalReason(new ForbiddenException('free text'))).toBe('http_403');
-    expect(refusalReason(new Error('x'))).toBe('error');
+    ).toBe('forbidden');
+    expect(refusalReason(new ForbiddenException('free text'))).toBe('forbidden');
+    expect(refusalReason(new Error('x'))).toBe('internal');
   });
 
   it('a request that matched no route has no URL to record', () => {

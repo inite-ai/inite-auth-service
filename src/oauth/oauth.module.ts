@@ -14,6 +14,7 @@ import { OAuthSessionController } from './oauth-session.controller';
 import { OAuthUserinfoController } from './oauth-userinfo.controller';
 import { OAuthRevocationController } from './oauth-revocation.controller';
 import { OAuthIntrospectionController } from './oauth-introspection.controller';
+import { OAuthRevocationsController } from './oauth-revocations.controller';
 import { OAuthClientInfoController } from './oauth-client-info.controller';
 import { OAuthConsentsController } from './oauth-consents.controller';
 import { TokenController } from './token.controller';
@@ -99,6 +100,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     OAuthUserinfoController,
     OAuthRevocationController,
     OAuthIntrospectionController,
+    OAuthRevocationsController,
     OAuthSessionController,
     OAuthClientInfoController,
     OAuthConsentsController,

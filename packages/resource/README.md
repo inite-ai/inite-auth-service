@@ -59,4 +59,30 @@ search(@Req() req: AuthenticatedRequest) {
 
 Every failure throws `TokenVerificationError` with a stable `code`:
 `invalid_token`, `unsupported_credential` (opaque credential without
-introspection configured), `introspection_unavailable`.
+introspection configured), `introspection_unavailable`, `token_revoked`
+(the revocation feed lists the token's subject or client after its `iat`),
+`revocation_unavailable` (a `sensitive` verifier whose feed has not answered
+for longer than the grace).
+
+## Revocation
+
+A verified JWT is also checked against INITE Auth's revocation feed
+(`GET <issuer>/v1/oauth/revocations`, `docs/REVOCATION.md` in
+inite-auth-service): a token signed before its account was disabled, its
+sessions were ended or its client was suspended is refused within seconds
+instead of at `exp`. It is on by default and needs no configuration; the list
+is kept in memory and refreshed on demand every few seconds.
+
+```ts
+createTokenVerifier({
+  issuer,
+  audience: 'billing',
+  // Money or operator power: refuse rather than guess when the feed has
+  // not answered for longer than its grace. Default: admit and report.
+  revocation: { sensitive: true, onStale: (s) => metrics.staleFeed.inc() },
+});
+```
+
+`createRevocationReader({ issuer })` is the reader on its own, for a service
+with its own verifier: `await reader.check(claims, { sensitive })` answers
+`{ refused, why, stale }`.

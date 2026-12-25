@@ -17,6 +17,11 @@
  */
 
 import {
+  createRevocationReader,
+  type RevocationReader,
+  type RevocationReaderOptions,
+} from './revocation';
+import {
   createRemoteJWKSet,
   jwtVerify,
   type JWTPayload,
@@ -52,8 +57,22 @@ export interface ResourceVerifierConfig {
    * air-gapped key set. Defaults to createRemoteJWKSet(jwksUrl).
    */
   keySource?: JWTVerifyGetKey;
-  /** fetch override for introspection (tests / custom agents). */
+  /** fetch override for introspection and the revocation feed (tests / custom agents). */
   fetchFn?: typeof fetch;
+  /**
+   * The revocation feed (./revocation): a verified JWT is refused when its
+   * subject was disabled, its sessions were ended or its client was
+   * suspended after it was signed. On by default, against `issuer`.
+   *
+   *   - `sensitive: true` for a service where a wrong admission costs money
+   *     or operator power: with the feed unreachable past its grace, tokens
+   *     are refused (`revocation_unavailable`) instead of admitted;
+   *   - `reader` to share one list between verifiers, or to inject one in tests;
+   *   - `false` only where Auth cannot be reached at all (an air-gapped test).
+   */
+  revocation?:
+    | false
+    | (Partial<Omit<RevocationReaderOptions, 'issuer'>> & { sensitive?: boolean; reader?: RevocationReader });
 }
 
 /** The identity a verified token grants to the request. */
@@ -85,7 +104,9 @@ export class TokenVerificationError extends Error {
     readonly code:
       | 'invalid_token'
       | 'unsupported_credential'
-      | 'introspection_unavailable' = 'invalid_token',
+      | 'introspection_unavailable'
+      | 'token_revoked'
+      | 'revocation_unavailable' = 'invalid_token',
   ) {
     super(message);
     this.name = 'TokenVerificationError';
@@ -153,8 +174,21 @@ export function principalFromClaims(
 
 export class TokenVerifier {
   private readonly keySource: JWTVerifyGetKey;
+  private readonly revocations: RevocationReader | null;
+  private readonly sensitive: boolean;
 
   constructor(private readonly config: ResourceVerifierConfig) {
+    const revocation = config.revocation;
+    this.sensitive = revocation !== false && revocation?.sensitive === true;
+    this.revocations =
+      revocation === false
+        ? null
+        : (revocation?.reader ??
+          createRevocationReader({
+            issuer: config.issuer,
+            fetch: config.fetchFn,
+            ...revocation,
+          }));
     this.keySource =
       config.keySource ??
       createRemoteJWKSet(
@@ -184,6 +218,7 @@ export class TokenVerifier {
         algorithms: this.config.algorithms ?? ['RS256'],
         clockTolerance: this.config.clockToleranceSec ?? 5,
       });
+      await this.assertNotRevoked(payload);
       return principalFromClaims(payload as Record<string, unknown>, 'jwt');
     } catch (err) {
       if (err instanceof TokenVerificationError) throw err;
@@ -191,6 +226,17 @@ export class TokenVerifier {
         `JWT verification failed: ${err instanceof Error ? err.message : 'unknown'}`,
       );
     }
+  }
+
+  /** An introspected credential is not checked here: Auth has just answered for it. */
+  private async assertNotRevoked(payload: JWTPayload): Promise<void> {
+    if (!this.revocations) return;
+    const verdict = await this.revocations.check(payload, { sensitive: this.sensitive });
+    if (!verdict.refused) return;
+    if (verdict.why === 'revoked') {
+      throw new TokenVerificationError('Token was revoked', 'token_revoked');
+    }
+    throw new TokenVerificationError('Revocation state is unavailable', 'revocation_unavailable');
   }
 
   private async introspect(token: string): Promise<VerifiedPrincipal> {
@@ -234,3 +280,15 @@ export class TokenVerifier {
 export function createTokenVerifier(config: ResourceVerifierConfig): TokenVerifier {
   return new TokenVerifier(config);
 }
+
+export {
+  createRevocationReader,
+  issuedBefore,
+  revocableIdentities,
+  revocationHash,
+  type RevocableClaims,
+  type RevocationReader,
+  type RevocationReaderOptions,
+  type RevocationVerdict,
+  type StaleFeed,
+} from './revocation';

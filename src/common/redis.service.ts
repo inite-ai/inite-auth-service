@@ -212,4 +212,73 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
     return result === 'OK';
   }
+
+  /**
+   * An append-only list of changes, read by sequence (the revocation feed,
+   * revocation/revocation-feed.service.ts): `member` gets the next sequence
+   * number and its value; a member written again moves to the end. `nbf`
+   * never goes back: the stored value keeps the later of the two.
+   */
+  async changeAppend(
+    keys: { seq: string; index: string; values: string },
+    change: { member: string; nbf: number; value: Record<string, unknown> },
+  ): Promise<number> {
+    const seq = await this.client.eval(
+      `local old = redis.call('HGET', KEYS[3], ARGV[1])
+       local value = cjson.decode(ARGV[3])
+       value.nbf = tonumber(ARGV[2])
+       if old then
+         local ok, was = pcall(cjson.decode, old)
+         if ok and type(was.nbf) == 'number' and was.nbf > value.nbf then value.nbf = was.nbf end
+       end
+       local seq = redis.call('INCR', KEYS[1])
+       redis.call('ZADD', KEYS[2], seq, ARGV[1])
+       redis.call('HSET', KEYS[3], ARGV[1], cjson.encode(value))
+       return seq`,
+      3,
+      keys.seq,
+      keys.index,
+      keys.values,
+      change.member,
+      String(change.nbf),
+      JSON.stringify(change.value),
+    );
+    return Number(seq);
+  }
+
+  /** The changes after `after`, oldest first, at most `limit`: member, sequence, value. */
+  async changesAfter(
+    keys: { index: string; values: string },
+    range: { after: number; limit: number },
+  ): Promise<Array<{ member: string; seq: number; value: string | null }>> {
+    const flat = await this.client.zrangebyscore(
+      keys.index,
+      `(${range.after}`,
+      '+inf',
+      'WITHSCORES',
+      'LIMIT',
+      0,
+      range.limit,
+    );
+    const members: string[] = [];
+    const seqs: number[] = [];
+    for (let i = 0; i < flat.length; i += 2) {
+      members.push(flat[i]!);
+      seqs.push(Number(flat[i + 1]));
+    }
+    if (members.length === 0) return [];
+    const values = await this.client.hmget(keys.values, ...members);
+    return members.map((member, i) => ({ member, seq: seqs[i]!, value: values[i] ?? null }));
+  }
+
+  /** Whether the change list holds `member`. */
+  async changeHas(keys: { values: string }, member: string): Promise<boolean> {
+    return (await this.client.hexists(keys.values, member)) === 1;
+  }
+
+  /** Drop members from a change list (pruning). */
+  async changeDrop(keys: { index: string; values: string }, members: string[]): Promise<void> {
+    if (members.length === 0) return;
+    await this.client.multi().zrem(keys.index, ...members).hdel(keys.values, ...members).exec();
+  }
 }

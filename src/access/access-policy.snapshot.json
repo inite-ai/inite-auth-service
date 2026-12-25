@@ -449,6 +449,11 @@
     "access": "public: RP-initiated logout: ends the caller's own session",
     "guards": "none"
   },
+  "GET /v1/oauth/revocations": {
+    "handler": "OAuthRevocationsController.revocations",
+    "access": "public: revocation feed: hashed entries, read like the JWKS; client credentials when the setting asks",
+    "guards": "none"
+  },
   "GET /v1/oauth/userinfo": {
     "handler": "OAuthUserinfoController.userinfo",
     "access": "person audience=any",

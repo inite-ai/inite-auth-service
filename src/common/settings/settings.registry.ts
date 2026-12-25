@@ -9,6 +9,7 @@
 import { durationSeconds } from '../duration';
 import { ACCESS_POLICY_SETTINGS } from './access-policy-settings';
 import { INTROSPECTION_SETTINGS } from './introspection-settings';
+import { REVOCATION_SETTINGS } from './revocation-settings';
 import { CLIENT_REGISTRATION_SETTINGS } from './client-registration-settings';
 import { DPOP_SETTINGS } from './dpop-settings';
 import { PROBLEM_SETTINGS } from './problem-settings';
@@ -73,6 +74,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...SENSITIVE_ACTION_SETTINGS,
   ...ACCESS_POLICY_SETTINGS,
   ...INTROSPECTION_SETTINGS,
+  ...REVOCATION_SETTINGS,
   ...EMAIL_CODE_SETTINGS,
   ...M2M_TOKEN_SETTINGS,
   ...RAR_SETTINGS,

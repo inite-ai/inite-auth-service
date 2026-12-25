@@ -18,6 +18,7 @@ import { assertNotLastSuperadmin } from '../admin/last-superadmin';
 import { SignupQuotaService } from '../common/signup/signup-quota.service';
 import type { EmailDoor, SecurityEvent } from '../security-events/catalogue';
 import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
+import { RevocationFeedService } from '../revocation/revocation-feed.service';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -74,6 +75,7 @@ export class AccountStateService {
   // Property injection: the unit fixtures build this service without it.
   @Optional() @Inject(SsfEmitterService) private readonly ssf?: SsfEmitterService;
   @Optional() @Inject(SignupQuotaService) private readonly quota?: SignupQuotaService;
+  @Optional() @Inject(RevocationFeedService) private readonly feed?: RevocationFeedService;
 
   /**
    * Tell the relying parties (Shared Signals). They hold what this server
@@ -94,16 +96,19 @@ export class AccountStateService {
   /**
    * End what is signed in as this account: refresh tokens (and the pair the
    * reuse grace kept), sign-in links, and every browser session
-   * (session-cutoff.ts). Access tokens already issued run out on their own.
+   * (session-cutoff.ts). Access tokens already issued are refused by the
+   * resource servers from the revocation feed (revocation/revocation-feed.ts):
+   * the tokens held so far, and not the sign-in that follows. `disable` adds
+   * its own mark, behind which every token of the account is.
    *
-   * Inside a change (`db` is its transaction) the session cutoff is the one
-   * step a rollback does not undo. It is harmless then: the account's
-   * browsers sign in again and nothing else has changed.
+   * Inside a change (`db` is its transaction) the session cutoff and the
+   * feed's mark are the steps a rollback does not undo. They are harmless
+   * then: the account signs in again and nothing else has changed.
    */
   async endSessions(
     userId: string,
     db: ChangeTx = this.prisma,
-  ): Promise<{ refreshTokensRevoked: number }> {
+  ): Promise<{ refreshTokensRevoked: number; feedWritten: boolean }> {
     const now = new Date();
     const revoked = await db.refreshToken.updateMany({
       where: { userId, revoked: false },
@@ -115,14 +120,19 @@ export class AccountStateService {
     });
     await db.magicLink.deleteMany({ where: { userId } });
     await cutSessions(this.redis, userId, now.getTime());
-    return { refreshTokensRevoked: revoked.count };
+    let feedWritten = false;
+    if (this.feed) {
+      const user = await db.user.findUnique({ where: { id: userId }, select: { did: true } });
+      feedWritten = await this.feed.sessionsEnded(user?.did, now.getTime());
+    }
+    return { refreshTokensRevoked: revoked.count, feedWritten };
   }
 
   /** `endSessions`, and the account's agents: a disabled account acts through nothing. */
   async endAccess(
     userId: string,
     db: ChangeTx = this.prisma,
-  ): Promise<{ refreshTokensRevoked: number }> {
+  ): Promise<{ refreshTokensRevoked: number; feedWritten: boolean }> {
     const ended = await this.endSessions(userId, db);
     await db.agent.updateMany({
       where: { userId, revokedAt: null },
@@ -242,7 +252,7 @@ export class AccountStateService {
     // A disabled account signs in nowhere, the console included.
     await assertNotLastSuperadmin(this.prisma, user, null);
     const disabledAt = user.disabledAt ?? new Date();
-    const ended = await changeWithSecurityEvents(
+    const made = await changeWithSecurityEvents(
       this.prisma,
       async (tx) => {
         await tx.user.update({
@@ -265,6 +275,9 @@ export class AccountStateService {
         ...(by.also ?? []),
       ],
     );
+    // Once the state is stored and nothing more is issued: every token the
+    // account holds is behind this mark at the resource servers.
+    const ended = { ...made, feedWritten: await this.closeInFeed(user.did) };
     await this.signal(CAEP_EVENTS.accountDisabled, user.did, by.cause ?? 'admin_disable');
     await this.audit?.recordRow({
       event: 'admin.user.disabled',
@@ -273,6 +286,36 @@ export class AccountStateService {
       metadata: { userId, actor: by.actor ?? null, reason: by.reason ?? null, ...ended },
     });
     return { disabledAt: disabledAt.toISOString() };
+  }
+
+  private async closeInFeed(did: string | null | undefined): Promise<boolean> {
+    return this.feed ? this.feed.accountDisabled(did, Date.now()) : false;
+  }
+
+  /**
+   * Everything `disable` does after the state is written, again, for an
+   * account that is already disabled: refresh tokens, agents, browser
+   * sessions, the revocation feed and the Shared Signals event. For an
+   * account whose state was set where none of that ran (a row edited by
+   * hand), and for a receiver that missed the event. It changes no state and
+   * refuses an account that is not disabled.
+   */
+  async signalDisabled(
+    userId: string,
+    by: AccountActor = {},
+  ): Promise<{ signalled: true; feedWritten: boolean }> {
+    const user = await this.load(userId);
+    if (!isAccountDisabled(user)) throw new BadRequestException('The account is not disabled');
+    const made = await this.endAccess(userId);
+    const ended = { ...made, feedWritten: await this.closeInFeed(user.did) };
+    await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
+    await this.audit?.recordRow({
+      event: 'admin.user.disabled',
+      sub: user.did,
+      success: true,
+      metadata: { userId, actor: by.actor ?? null, reason: by.reason ?? null, again: true, ...ended },
+    });
+    return { signalled: true, feedWritten: ended.feedWritten };
   }
 
   /**

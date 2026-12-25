@@ -177,6 +177,12 @@ export type SecurityEvent =
    * keyed hash). Written by the server itself, once per wave.
    */
   | (Common & { event: 'security.alert'; rule: string })
+  /**
+   * The server disabled an account an alert was about, because nobody had
+   * proven a contact for it (account-auto-suspension.ts): `details` holds the
+   * rule and its counts. An operator gives the account back (`account.enabled`).
+   */
+  | (Common & { event: 'account.suspended'; rule: string; subjectUserId: string })
   /** An audit-trail entry that has no catalogue event of its own yet (audit-mapping.ts). */
   | (Common & { event: 'audit.recorded'; name: string; failed?: boolean });
 
@@ -251,6 +257,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'device.approved': { outcome: 'success', class: 'change' },
   'device.refused': { outcome: 'refused', class: 'volume', sampled: ATTEMPTS },
   'security.alert': { outcome: 'failure', class: 'change' },
+  'account.suspended': { outcome: 'success', class: 'change' },
   'audit.recorded': { outcome: 'success', class: 'change' },
 };
 

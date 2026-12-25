@@ -116,6 +116,27 @@ describe('a refused request is a security event', () => {
     expect(reply.mock.calls[0]![2]).toBe(429);
   });
 
+  it('a 429 answered before any guard read the token names the account of the browser session', () => {
+    through(
+      {
+        method: 'POST',
+        route: { path: '/v1/auth/identity/email/resend-verification' },
+        session: { userId: 'u-signed-in' },
+      },
+      new HttpException('Too Many Requests', 429),
+    );
+    expect(captured.records).toEqual([
+      expect.objectContaining({
+        event: 'rate_limit.hit',
+        actorKind: 'person',
+        actorUserId: 'u-signed-in',
+        // Whose account a refusal is about is not said by who made the request.
+        subjectUserId: null,
+        details: { bucket: 'POST /v1/auth/identity/email/resend-verification' },
+      }),
+    ]);
+  });
+
   it('other statuses and unknown errors are not security events here', () => {
     through(adminRoute, new BadRequestException({ error: 'invalid_grant' }));
     through(adminRoute, new UnauthorizedException());

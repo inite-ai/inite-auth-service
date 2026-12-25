@@ -161,6 +161,12 @@ function appEnvironment(
     SIGNUP_SHARED_MAIL_DOMAINS: `${settingDef('SIGNUP_SHARED_MAIL_DOMAINS')?.default},e2e.test`,
     // No name the suite uses exists in DNS, and the suite asks no resolver.
     SIGNUP_MAIL_DOMAIN_LOOKUP_ENABLED: 'false',
+    // The application's own alert pass suspends nobody here: a suite that
+    // signs in from many addresses and asks for admin routes as an ordinary
+    // person, on purpose, would lose accounts to it at some minute. The
+    // suspension is driven by the tests that are about it (security-bursts).
+    ALERT_AUTO_SUSPEND_ENABLED: 'false',
+    ALERT_ACCOUNT_ADMIN_REFUSALS: '0',
     // The list of disposable-mail domains is data the service fetches. The
     // suite reaches no network: the table is filled below as a refresh
     // would have left it a moment ago, for this source, so nothing is due.

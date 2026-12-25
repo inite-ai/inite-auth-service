@@ -62,6 +62,28 @@ export interface AccountRefusals {
   lastAt: Date;
 }
 
+/** A signed-in account, by the times a limit refused a request it made itself. */
+export interface AccountLimitHits {
+  subjectUserId: string;
+  refused: number;
+  addresses: number;
+  /** Which limits: `details.bucket` of the `rate_limit.hit` events. */
+  buckets: string[];
+  lastAt: Date;
+}
+
+/** A signed-in account, by the times it was refused on the admin routes. */
+export interface AccountAdminRefusals {
+  subjectUserId: string;
+  /** Refusals on admin routes, the admin page's own probe left out. */
+  refused: number;
+  /** Of those, on routes that change a privilege. */
+  privilegedWrites: number;
+  addresses: number;
+  routes: string[];
+  lastAt: Date;
+}
+
 /** Refusals of one event at one door for one reason. */
 export interface RefusalBreakdown {
   event: string;

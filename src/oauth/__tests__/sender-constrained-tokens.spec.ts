@@ -369,7 +369,6 @@ describe('a bound access token at this server’s own endpoints', () => {
       { validateUser: async () => person } as never,
       strategyConfig,
       {} as JwksService,
-      h.settings,
       undefined,
       h.dpop,
     );
@@ -475,8 +474,7 @@ describe('a bound access token at this server’s own endpoints', () => {
   });
 
   it('a strategy built without the DPoP check refuses a bound token outright', async () => {
-    const { settings } = harness();
-    const bare = new JwtStrategy({ validateUser: async () => person } as never, strategyConfig, {} as JwksService, settings);
+    const bare = new JwtStrategy({ validateUser: async () => person } as never, strategyConfig, {} as JwksService);
     await expect(bare.validate(userinfo('Bearer t'), claims('KEY-A'))).rejects.toBeInstanceOf(
       UnauthorizedException,
     );

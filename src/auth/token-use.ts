@@ -26,29 +26,6 @@ import type { AuthenticatedUser } from './authenticated-user';
 export const SESSION_TOKEN_USE = 'session';
 export const CLIENT_TOKEN_USE = 'client';
 
-/** Runtime key holding when audience enforcement began (migration 0039). */
-export const TOKEN_USE_SINCE_KEY = 'TOKEN_USE_ENFORCED_SINCE';
-
-/** Old code may still be signing for this long after the migration ran. */
-const ROLLOUT_SLACK_MS = 15 * 60 * 1000;
-/** After this the unmarked shape is never read again. */
-const GRACE_MS = 2 * 60 * 60 * 1000;
-
-/**
- * Tokens signed before the marker existed live at most one hour. They are
- * read by their old shape only if they were signed before the upgrade (plus
- * the roll-out slack) and only for two hours after it. No stamp = no grace.
- */
-export function withinLegacyGrace(
-  since: string | undefined,
-  iat: unknown,
-  now: number = Date.now(),
-): boolean {
-  const start = since ? Date.parse(since) : NaN;
-  if (!Number.isFinite(start) || typeof iat !== 'number') return false;
-  return now <= start + GRACE_MS && iat * 1000 <= start + ROLLOUT_SLACK_MS;
-}
-
 export function audienceIncludes(aud: unknown, value: string): boolean {
   if (typeof aud === 'string') return aud === value;
   return Array.isArray(aud) && aud.includes(value);

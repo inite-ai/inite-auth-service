@@ -648,8 +648,8 @@ expires.
 
 Auth's own endpoints accept only tokens made for Auth; a machine operator is
 an explicit, marked, audited client with granular read scopes; an operator's
-power travels only through marked clients. The rules, the routes and the
-upgrade grace are in [docs/TOKEN-ACCEPTANCE.md](docs/TOKEN-ACCEPTANCE.md).
+power travels only through marked clients. The rules and the routes
+are in [docs/TOKEN-ACCEPTANCE.md](docs/TOKEN-ACCEPTANCE.md).
 
 ## Refresh-token reuse grace
 

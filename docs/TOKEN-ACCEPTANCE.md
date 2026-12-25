@@ -14,13 +14,13 @@ and the verifier reads them (`src/auth/token-use.ts`).
 
 Introspection and revocation keep their RFC 7662 / RFC 7009 semantics.
 
-## Upgrade grace
+## Unmarked tokens
 
-Tokens signed by the previous release carry no marker and live at most one
-hour. Migration `0039` records when the upgrade ran; an unmarked first-party
-token (no `aud`, no `client_id`) or machine token is still read by its old
-shape only if it was signed no later than 15 minutes after that moment, and
-only for two hours after it. After that the old shape is never read.
+Tokens signed before the marker existed carry none and lived at most one
+hour. An unmarked first-party token (no `aud`, no `client_id`) or machine
+token is refused. The upgrade that introduced the marker read the old shape
+for two hours; that code is gone. Migration `0039` still records when that
+upgrade ran, and nothing reads the row.
 
 ## A product calling Auth for the signed-in person
 

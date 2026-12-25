@@ -135,7 +135,6 @@ describe('a person’s access token issued to a suspended client', () => {
       { validateUser: async () => person } as unknown as AuthService,
       config,
       {} as JwksService,
-      fakeSettings({}),
       prismaWith(row) as never,
     );
   const token = {

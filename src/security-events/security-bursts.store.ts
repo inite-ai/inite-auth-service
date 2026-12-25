@@ -7,6 +7,7 @@ import {
   REFUSED_ATTEMPT_EVENT_NAMES,
 } from './catalogue';
 import type {
+  AccountAdminRefusals,
   AccountLimitHits,
   AccountRefusals,
   BurstScope,
@@ -156,6 +157,38 @@ export class SecurityBurstsStore {
        GROUP BY 1
       HAVING count(*) >= ${scope.min}
        ORDER BY 2 DESC, 1
+       LIMIT ${scope.limit}`);
+  }
+
+  /**
+   * Signed-in accounts, by the times a guard refused a request the account
+   * made itself (`actorUserId`) on the admin routes. `probes` are left out
+   * of the count; an account is returned at `min` refusals, or at one on a
+   * route of `writes`. Only a bearer of the account's own first-party token
+   * reaches these guards: nobody else can add to the count.
+   */
+  adminRefusals(
+    scope: BurstScope & { like: string; probes: readonly string[]; writes: readonly string[] },
+  ): Promise<AccountAdminRefusals[]> {
+    const route = Prisma.sql`details->>'route'`;
+    const counted = Prisma.sql`count(*) FILTER (WHERE ${route} NOT IN (${names(scope.probes)}))`;
+    const written = Prisma.sql`count(*) FILTER (WHERE ${route} IN (${names(scope.writes)}))`;
+    return this.prisma.$queryRaw<AccountAdminRefusals[]>(Prisma.sql`
+      SELECT "actorUserId" AS "subjectUserId",
+             (${counted})::int AS "refused",
+             (${written})::int AS "privilegedWrites",
+             count(DISTINCT ${address()})::int AS "addresses",
+             coalesce(array_agg(DISTINCT ${route}), '{}') AS "routes",
+             max(ts) AS "lastAt"
+        FROM security_events
+       WHERE ts >= ${scope.since}
+         AND event = 'policy.refused'
+         AND "actorKind" = 'person'
+         AND "actorUserId" IS NOT NULL
+         AND ${route} LIKE ${scope.like}
+       GROUP BY 1
+      HAVING ${counted} >= ${scope.min} OR ${written} >= 1
+       ORDER BY 3 DESC, 2 DESC, 1
        LIMIT ${scope.limit}`);
   }
 

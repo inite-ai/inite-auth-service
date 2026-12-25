@@ -30,6 +30,16 @@ describe('the burst queries', () => {
     ['new accounts', (s) => s.newAccounts({ ...scope, createdSince: since })],
     ['accounts', (s) => s.accounts(scope)],
     ['limit hits', (s) => s.limitHits({ ...scope, buckets: ['email-change:daily'] })],
+    [
+      'admin refusals',
+      (s) =>
+        s.adminRefusals({
+          ...scope,
+          like: '% /v1/admin/%',
+          probes: ['GET /v1/admin/stats'],
+          writes: ['PUT /v1/admin/users/:userId/roles'],
+        }),
+    ],
     ['breakdown', (s) => s.breakdown(scope)],
     ['sign-ups', (s) => s.signups(since)],
   ];

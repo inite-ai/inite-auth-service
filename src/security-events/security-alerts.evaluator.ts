@@ -6,6 +6,9 @@ import { SettingsService } from '../common/settings/settings.service';
 import { AccountAutoSuspension, type SuspensionOutcome } from './account-auto-suspension';
 import {
   ACCOUNT_SENSITIVE_BUCKETS,
+  ADMIN_PRIVILEGED_WRITES,
+  ADMIN_PROBE_ROUTES,
+  ADMIN_ROUTE_LIKE,
   ALERT_RULES,
   ALERTS_PER_PASS,
   NEW_ACCOUNT_SECONDS,
@@ -39,6 +42,8 @@ export interface RaisedAlert extends Finding {
 }
 
 const MAX_WINDOW_MINUTES = 1440;
+/** An alert names at most this many of the routes an account was refused on. */
+const ROUTES_IN_DETAILS = 20;
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? (error.message.split('\n')[0] ?? 'unknown') : 'unknown';
@@ -122,6 +127,8 @@ export class SecurityAlertsEvaluator implements OnModuleInit, OnModuleDestroy {
         for (const finding of await this.findings(rule.rule, { since, min: threshold, now })) {
           const at = { threshold, windowSeconds };
           const suspension = await this.suspend(rule, finding, { ...at, now });
+          // An admin's console asks for lists it may not read: no alert about that.
+          if (rule.anyAccount && suspension === 'privileged') continue;
           if (await this.raise(rule, finding, { ...at, suspension })) {
             raised.push({ ...finding, rule: rule.rule, threshold, ...(suspension ? { suspension } : {}) });
           }
@@ -177,6 +184,24 @@ export class SecurityAlertsEvaluator implements OnModuleInit, OnModuleDestroy {
             details: { addresses: row.addresses, buckets: row.buckets },
           }),
         );
+      case 'account_admin_route_refusals':
+        return (
+          await this.bursts.adminRefusals({
+            ...scope,
+            like: ADMIN_ROUTE_LIKE,
+            probes: ADMIN_PROBE_ROUTES,
+            writes: ADMIN_PRIVILEGED_WRITES,
+          })
+        ).map((row) => ({
+          subject: row.subjectUserId,
+          count: row.refused,
+          subjectUserId: row.subjectUserId,
+          details: {
+            privilegedWrites: row.privilegedWrites,
+            addresses: row.addresses,
+            routes: row.routes.slice(0, ROUTES_IN_DETAILS),
+          },
+        }));
       case 'existing_account_refusals':
         return (await this.bursts.accounts(scope)).map((row) => ({
           subject: row.subjectUserId,
@@ -202,6 +227,7 @@ export class SecurityAlertsEvaluator implements OnModuleInit, OnModuleDestroy {
         threshold: at.threshold,
         windowSeconds: at.windowSeconds,
         details: finding.details,
+        anyAccount: rule.anyAccount,
       },
       at.now,
     );

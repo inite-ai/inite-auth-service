@@ -6,6 +6,8 @@ export const ALERT_NEW_ACCOUNT_MANY_ADDRESSES = 'ALERT_NEW_ACCOUNT_MANY_ADDRESSE
 export const ALERT_EXISTING_ACCOUNT_REFUSALS = 'ALERT_EXISTING_ACCOUNT_REFUSALS';
 export const ALERT_ACCOUNT_RATE_LIMIT_REFUSALS = 'ALERT_ACCOUNT_RATE_LIMIT_REFUSALS';
 export const ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES = 'ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES';
+export const ALERT_ACCOUNT_ADMIN_REFUSALS = 'ALERT_ACCOUNT_ADMIN_REFUSALS';
+export const ALERT_ACCOUNT_ADMIN_REFUSALS_WINDOW_MINUTES = 'ALERT_ACCOUNT_ADMIN_REFUSALS_WINDOW_MINUTES';
 export const ALERT_AUTO_SUSPEND_ENABLED = 'ALERT_AUTO_SUSPEND_ENABLED';
 export const ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS = 'ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS';
 export const ALERT_AUTO_SUSPEND_MAX_PER_HOUR = 'ALERT_AUTO_SUSPEND_MAX_PER_HOUR';
@@ -88,6 +90,31 @@ export const SECURITY_ALERT_SETTINGS: readonly SettingDef[] = [
     default: '60',
   },
   {
+    key: ALERT_ACCOUNT_ADMIN_REFUSALS,
+    type: 'text',
+    group: GROUP,
+    label: 'One account: refused on admin routes',
+    description:
+      'Alert when a signed-in account that is no operator and no admin of any tenant was refused on ' +
+      'the admin routes (/v1/admin/) at least this many times in the window below, or was refused ' +
+      'even once on an admin route that changes a privilege (roles, a user, a setting, a client or ' +
+      'its secret, an API key). The one request the admin page makes to see whether it may open is ' +
+      'not counted. With automatic suspension on, the account is suspended whether or not its ' +
+      'e-mail address is verified and whatever its age.' +
+      COMMON,
+    default: '5',
+  },
+  {
+    key: ALERT_ACCOUNT_ADMIN_REFUSALS_WINDOW_MINUTES,
+    type: 'text',
+    group: GROUP,
+    label: 'One account: refused on admin routes, window in minutes',
+    description:
+      'Over how many minutes the refusals above are counted: a whole number from 1 to 1440. Any other ' +
+      'value is not obeyed: the default applies.',
+    default: '15',
+  },
+  {
     key: ALERT_AUTO_SUSPEND_ENABLED,
     type: 'flag',
     group: GROUP,
@@ -99,7 +126,7 @@ export const SECURITY_ALERT_SETTINGS: readonly SettingDef[] = [
       'e-mail address is not verified, it has no Telegram or SAML sign-in and no organisation ' +
       'membership. An account with a verified address, an operator or tenant admin, a demo persona ' +
       'and an account older than the age below are never suspended: for those the alert is all there ' +
-      'is. The suspension is an `account.suspended` event; Admin → Users → Enable gives the account back.',
+      'is. Refusals on the admin routes are the exception: they suspend a verified account too. The suspension is an `account.suspended` event; Admin → Users → Enable gives the account back.',
     default: 'true',
   },
   {

@@ -110,6 +110,7 @@ export const ALERT_RULE_LABELS: Record<string, string> = {
   new_account_many_addresses: 'A new account signed in from many addresses',
   existing_account_refusals: 'Many refused attempts on one account',
   account_rate_limit_refusals: 'An account hit the limits on its e-mail address',
+  account_admin_route_refusals: 'An ordinary account refused on admin routes',
   auto_suspend_cap: 'Automatic suspension reached its hourly ceiling',
 }
 

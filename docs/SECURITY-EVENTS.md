@@ -129,6 +129,7 @@ table or the metric is the notification.
 | `ALERT_NEW_ACCOUNT_MANY_ADDRESSES` | `5` | `new_account_many_addresses` | distinct addresses an account created in the last 7 days signed in from | 24 hours |
 | `ALERT_EXISTING_ACCOUNT_REFUSALS` | `20` | `existing_account_refusals` | refused attempts on one existing account | 1 hour |
 | `ALERT_ACCOUNT_RATE_LIMIT_REFUSALS` | `10` | `account_rate_limit_refusals` | times a limit refused a request one signed-in account made itself, on changing its e-mail address or asking for its verification mail again | `ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES` (`60`; 1 to 1440) |
+| `ALERT_ACCOUNT_ADMIN_REFUSALS` | `5` | `account_admin_route_refusals` | times a signed-in account that is no operator and no admin of a tenant was refused on the admin routes (`policy.refused` under `/v1/admin/`), the admin page's own probe (`GET /v1/admin/stats`) left out. One refusal on a route that changes a privilege (roles, a user, a setting, a client or its secret, an API key, a member or role of an organisation) is enough whatever the count | `ALERT_ACCOUNT_ADMIN_REFUSALS_WINDOW_MINUTES` (`15`; 1 to 1440) |
 
 - `0` turns a rule off. A value that is not a whole number is not obeyed:
   the default applies.
@@ -144,8 +145,9 @@ table or the metric is the notification.
 
 ### Automatic suspension
 
-Two rules count only what an account did itself, signed in:
-`new_account_many_addresses` and `account_rate_limit_refusals`. For those the
+Three rules count only what an account did itself, signed in:
+`new_account_many_addresses`, `account_rate_limit_refusals` and
+`account_admin_route_refusals`. For those the
 evaluator also hands the account to
 `src/security-events/account-auto-suspension.ts`, which disables it by the
 path an operator's "disable" takes (`AccountStateService.disable`: sessions,
@@ -176,6 +178,17 @@ A verified account is never suspended by a count: a person who travels or
 changes network keeps their account. The rules about what anybody can do to
 an account (`same_mailbox_many_addresses`, `existing_account_refusals`) never
 suspend: they would let a stranger close somebody's account.
+
+`account_admin_route_refusals` is the exception to the second and fourth
+condition: it suspends an account whose address is verified, of any age,
+because no page of this server sends those requests for an account that is
+not an admin, and only the bearer of the account's own first-party token
+reaches the guards that refuse them. An operator, an admin of a tenant
+(`users.metadata`: `isAdmin`, `isSuperadmin`, the `admin` or `superadmin`
+role) and a demo persona are neither suspended nor alerted on by it: an
+admin's console asks for lists it may not read as a matter of course. A role
+in an organisation is not such a tier: no admin route admits it, and every
+account owns its personal organisation.
 
 The suspension is asked on every pass, not once per wave: an account left
 alone while the switch was off or the ceiling reached is taken when that is

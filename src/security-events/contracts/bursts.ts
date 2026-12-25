@@ -72,6 +72,18 @@ export interface AccountLimitHits {
   lastAt: Date;
 }
 
+/** A signed-in account, by the times it was refused on the admin routes. */
+export interface AccountAdminRefusals {
+  subjectUserId: string;
+  /** Refusals on admin routes, the admin page's own probe left out. */
+  refused: number;
+  /** Of those, on routes that change a privilege. */
+  privilegedWrites: number;
+  addresses: number;
+  routes: string[];
+  lastAt: Date;
+}
+
 /** Refusals of one event at one door for one reason. */
 export interface RefusalBreakdown {
   event: string;

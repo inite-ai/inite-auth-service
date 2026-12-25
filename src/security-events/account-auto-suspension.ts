@@ -48,6 +48,8 @@ export interface SuspensionCause {
   threshold: number;
   windowSeconds: number;
   details?: SecurityEventDetails;
+  /** The rule suspends whether or not a contact was proven, and whatever the age (alert-rules.ts). */
+  anyAccount?: boolean;
 }
 
 const ELIGIBILITY_SELECT = {
@@ -103,7 +105,8 @@ function hasProvenContact(user: Candidate): boolean {
  * it back.
  *
  * Only an account nobody has proven a contact for is suspended, and only
- * while it is new. A verified account, an organisation's member, an operator
+ * while it is new; a rule about something no honest account does
+ * (`anyAccount`: asking for the admin routes) suspends a verified one too. A verified account, an organisation's member, an operator
  * and a demo persona are never touched: a person who travels or changes
  * network must not lose their account to a count, and a suspension anybody
  * could provoke on somebody else's account would be a way to close it.
@@ -135,10 +138,16 @@ export class AccountAutoSuspension {
   }
 
   /** Why this account is not suspended, or null when it may be. */
-  private refusalOf(user: Candidate | null, now: Date): SuspensionOutcome | null {
+  private refusalOf(
+    user: Candidate | null,
+    at: { now: Date; anyAccount?: boolean },
+  ): SuspensionOutcome | null {
+    const { now } = at;
     if (!user) return 'no_account';
-    if (isAccountDisabled(user, now)) return 'already_disabled';
+    // Before anything else: for an admin a rule about admin routes raises no alert at all.
     if (isPrivileged(user.metadata)) return 'privileged';
+    if (isAccountDisabled(user, now)) return 'already_disabled';
+    if (at.anyAccount) return null;
     if (hasProvenContact(user)) return 'proven_contact';
     const maxAgeDays = this.wholeNumber(ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS, { min: 1, max: 365 });
     if (now.getTime() - user.createdAt.getTime() > maxAgeDays * DAY_MS) return 'too_old';
@@ -186,14 +195,14 @@ export class AccountAutoSuspension {
   /** Suspend the account the alert is about, when every condition holds. Never throws. */
   async consider(cause: SuspensionCause, now: Date = new Date()): Promise<SuspensionOutcome> {
     try {
-      if (!this.settings.flag(ALERT_AUTO_SUSPEND_ENABLED)) return 'switched_off';
       if (!UUID.test(cause.userId)) return 'no_account';
       const user: Candidate | null = await this.prisma.user.findUnique({
         where: { id: cause.userId },
         select: ELIGIBILITY_SELECT,
       });
-      const refused = this.refusalOf(user, now);
+      const refused = this.refusalOf(user, { now, anyAccount: cause.anyAccount });
       if (refused) return refused;
+      if (!this.settings.flag(ALERT_AUTO_SUSPEND_ENABLED)) return 'switched_off';
       const mark = handledKey(cause.userId);
       if (!(await this.redis.setIfAbsent(mark, cause.rule, HANDLED_SECONDS))) return 'recently_suspended';
       if (!(await this.disable(cause, mark))) return 'cap_reached';

@@ -18,6 +18,7 @@ function fakeBursts() {
     newAccounts: jest.fn().mockResolvedValue([]),
     accounts: jest.fn().mockResolvedValue([]),
     limitHits: jest.fn().mockResolvedValue([]),
+    adminRefusals: jest.fn().mockResolvedValue([]),
   };
 }
 
@@ -57,6 +58,7 @@ describe('the alert evaluator', () => {
       ['ALERT_NEW_ACCOUNT_MANY_ADDRESSES', '5'],
       ['ALERT_EXISTING_ACCOUNT_REFUSALS', '20'],
       ['ALERT_ACCOUNT_RATE_LIMIT_REFUSALS', '10'],
+      ['ALERT_ACCOUNT_ADMIN_REFUSALS', '5'],
     ]);
     for (const rule of ALERT_RULES) {
       expect(settingDef(rule.setting)).toMatchObject({ type: 'text', group: 'Security alerts' });
@@ -244,6 +246,7 @@ describe('the alert evaluator', () => {
       ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '0',
       ALERT_EXISTING_ACCOUNT_REFUSALS: '0',
       ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '0',
+      ALERT_ACCOUNT_ADMIN_REFUSALS: '0',
     });
     bursts.signups.mockResolvedValue({ addresses: 9000, networks: 9000, attempts: 9000, created: 0 });
     expect(await evaluator.evaluate(now)).toEqual([]);

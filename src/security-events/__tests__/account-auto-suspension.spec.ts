@@ -4,7 +4,8 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { settingDef } from '../../common/settings/settings.registry';
 import { fakeThrottleRedis } from '../../common/throttle/throttle.test-fixture';
 import { AccountAutoSuspension } from '../account-auto-suspension';
-import { ALERT_RULES } from '../alert-rules';
+import snapshot from '../../access/access-policy.snapshot.json';
+import { ADMIN_PRIVILEGED_WRITES, ADMIN_PROBE_ROUTES, ALERT_RULES } from '../alert-rules';
 import { emitSecurityEvent } from '../emit';
 import { SecurityAlertsEvaluator } from '../security-alerts.evaluator';
 import { captureSecurityEvents, type CapturedSecurityEvents } from '../security-events.test-fixture';
@@ -125,6 +126,7 @@ describe('automatic suspension of an account an alert is about', () => {
       newAccounts: jest.fn().mockResolvedValue([]),
       accounts: jest.fn().mockResolvedValue([]),
       limitHits: jest.fn().mockResolvedValue([]),
+      adminRefusals: jest.fn().mockResolvedValue([]),
     };
     const evaluator = new SecurityAlertsEvaluator(
       bursts as never,
@@ -166,6 +168,11 @@ describe('automatic suspension of an account an alert is about', () => {
     expect(ALERT_RULES.filter((r) => r.suspends).map((r) => r.rule)).toEqual([
       'new_account_many_addresses',
       'account_rate_limit_refusals',
+      'account_admin_route_refusals',
+    ]);
+    // And only the one about admin routes reaches an account with a proven contact.
+    expect(ALERT_RULES.filter((r) => r.anyAccount).map((r) => r.rule)).toEqual([
+      'account_admin_route_refusals',
     ]);
   });
 
@@ -240,10 +247,10 @@ describe('automatic suspension of an account an alert is about', () => {
     expect(await nonsense.suspension.consider(cause(uid(1)), now)).toBe('too_old');
   });
 
-  it('with the switch off nothing is read and nothing is disabled', async () => {
-    const { suspension, prisma, disable } = setup([account(1)], { ALERT_AUTO_SUSPEND_ENABLED: 'false' });
+  it('with the switch off nothing is disabled, whatever the rule', async () => {
+    const { suspension, disable } = setup([account(1)], { ALERT_AUTO_SUSPEND_ENABLED: 'false' });
     expect(await suspension.consider(cause(uid(1)), now)).toBe('switched_off');
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(await suspension.consider({ ...cause(uid(1)), anyAccount: true }, now)).toBe('switched_off');
     expect(disable).not.toHaveBeenCalled();
   });
 
@@ -382,6 +389,117 @@ describe('automatic suspension of an account an alert is about', () => {
       expect(raised.map((a) => a.suspension)).toEqual([undefined, undefined]);
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
       expect(disable).not.toHaveBeenCalled();
+    });
+
+    describe('refusals on the admin routes', () => {
+      const old = { emailVerified: true, memberships: 1, createdAt: new Date(now.getTime() - 400 * DAY) };
+      const refusals = (userId: string, refused: number, privilegedWrites = 0) => ({
+        subjectUserId: userId,
+        refused,
+        privilegedWrites,
+        addresses: 1,
+        routes: ['GET /v1/admin/users', 'PUT /v1/admin/users/:userId/roles'],
+        lastAt: now,
+      });
+
+      it('the routes that change a privilege, and the probe, are routes of this server', () => {
+        const routes = Object.keys(snapshot);
+        for (const route of [...ADMIN_PRIVILEGED_WRITES, ...ADMIN_PROBE_ROUTES]) expect(routes).toContain(route);
+        expect(ADMIN_PRIVILEGED_WRITES.every((r) => !r.startsWith('GET ') && r.includes(' /v1/admin/'))).toBe(true);
+        expect(ADMIN_PRIVILEGED_WRITES).toEqual(
+          expect.arrayContaining([
+            'PUT /v1/admin/users/:userId/roles',
+            'POST /v1/admin/users/:userId/disable',
+            'POST /v1/admin/users/:userId/enable',
+            'DELETE /v1/admin/users/:userId',
+            'PUT /v1/admin/settings/:key',
+            'POST /v1/admin/oauth-clients/:clientId/rotate-secret',
+          ]),
+        );
+      });
+
+      it('the question: 5 in 15 minutes, the probe left out, one privileged write enough', async () => {
+        const { evaluator, bursts } = setup([]);
+        await evaluator.evaluate(now);
+        expect(bursts.adminRefusals).toHaveBeenCalledWith({
+          since: new Date(now.getTime() - 900_000),
+          min: 5,
+          limit: 20,
+          like: '% /v1/admin/%',
+          probes: ['GET /v1/admin/stats'],
+          writes: ADMIN_PRIVILEGED_WRITES,
+        });
+        const set = setup([], {
+          ALERT_ACCOUNT_ADMIN_REFUSALS: '3',
+          ALERT_ACCOUNT_ADMIN_REFUSALS_WINDOW_MINUTES: '60',
+        });
+        await set.evaluator.evaluate(now);
+        expect(set.bursts.adminRefusals).toHaveBeenCalledWith(
+          expect.objectContaining({ since: new Date(now.getTime() - 3_600_000), min: 3 }),
+        );
+        const off = setup([], { ALERT_ACCOUNT_ADMIN_REFUSALS: '0' });
+        await off.evaluator.evaluate(now);
+        expect(off.bursts.adminRefusals).not.toHaveBeenCalled();
+      });
+
+      it('a verified, long-standing ordinary account is suspended: over the threshold, or at one privileged write', async () => {
+        const { evaluator, bursts, users, refreshTokens } = setup([account(1, old), account(2, old)]);
+        bursts.adminRefusals.mockResolvedValue([refusals(uid(1), 10), refusals(uid(2), 1, 1)]);
+        const raised = await evaluator.evaluate(now);
+        expect(raised.map((a) => [a.rule, a.subject, a.count, a.suspension])).toEqual([
+          ['account_admin_route_refusals', uid(1), 10, 'suspended'],
+          ['account_admin_route_refusals', uid(2), 1, 'suspended'],
+        ]);
+        for (const n of [1, 2]) {
+          expect(users.get(uid(n))).toMatchObject({ disabledReason: 'auto:account_admin_route_refusals' });
+          expect(users.get(uid(n))!.disabledAt).toBeInstanceOf(Date);
+        }
+        expect(refreshTokens.every((t) => t.revoked)).toBe(true);
+        expect(of('account.suspended').map((r) => r.details)).toEqual([
+          expect.objectContaining({ rule: 'account_admin_route_refusals', count: 10, threshold: 5, windowSeconds: 900 }),
+          expect.objectContaining({ count: 1, privilegedWrites: 1, routes: expect.arrayContaining(['PUT /v1/admin/users/:userId/roles']) }),
+        ]);
+      });
+
+      it.each([
+        ['a superadmin', { isSuperadmin: true }],
+        ['a superadmin by role', { roles: ['superadmin'] }],
+        ['a tenant admin', { isAdmin: true, companyId: 'tenant-1' }],
+        ['an admin by role', { roles: ['admin'], companyId: 'tenant-1' }],
+        ['a demo persona', { isDemo: true }],
+      ])('%s is neither suspended nor alerted on', async (_who, metadata) => {
+        const { evaluator, bursts, disable } = setup([account(1, { ...old, metadata })]);
+        bursts.adminRefusals.mockResolvedValue([refusals(uid(1), 40, 6)]);
+        expect(await evaluator.evaluate(now)).toEqual([]);
+        expect(disable).not.toHaveBeenCalled();
+        expect(of('security.alert')).toEqual([]);
+        expect(of('account.suspended')).toEqual([]);
+      });
+
+      it('the switch, the hourly ceiling and the grace after an operator enabled the account all hold', async () => {
+        const off = setup([account(1, old)], { ALERT_AUTO_SUSPEND_ENABLED: 'false' });
+        off.bursts.adminRefusals.mockResolvedValue([refusals(uid(1), 9)]);
+        expect(await off.evaluator.evaluate(now)).toMatchObject([{ suspension: 'switched_off' }]);
+        expect(off.users.get(uid(1))!.disabledAt).toBeNull();
+
+        const rows = [1, 2, 3].map((n) => account(n, old));
+        const capped = setup(rows, { ALERT_AUTO_SUSPEND_MAX_PER_HOUR: '2' });
+        capped.bursts.adminRefusals.mockResolvedValue(rows.map((r) => refusals(r.id, 9)));
+        expect((await capped.evaluator.evaluate(now)).map((a) => a.suspension)).toEqual([
+          'suspended',
+          'suspended',
+          'cap_reached',
+        ]);
+
+        const again = setup([account(1, old)]);
+        again.bursts.adminRefusals.mockResolvedValue([refusals(uid(1), 9)]);
+        await again.evaluator.evaluate(now);
+        Object.assign(again.users.get(uid(1))!, { disabledAt: null, disabledReason: null });
+        await again.evaluator.evaluate(now);
+        await again.evaluator.evaluate(now);
+        expect(again.disable).toHaveBeenCalledTimes(1);
+        expect(again.users.get(uid(1))!.disabledAt).toBeNull();
+      });
     });
 
     it('the ceiling holds across passes: a rule gone wrong cannot disable everybody', async () => {

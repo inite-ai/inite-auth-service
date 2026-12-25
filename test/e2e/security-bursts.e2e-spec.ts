@@ -316,6 +316,7 @@ describe('the alert evaluator, on real rows', () => {
       ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '0',
       ALERT_EXISTING_ACCOUNT_REFUSALS: '0',
       ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '0',
+      ALERT_ACCOUNT_ADMIN_REFUSALS: '0',
       ...env,
     });
     const events = new SecurityEventsService(new SecurityEventsStore(db() as never));
@@ -655,6 +656,140 @@ describe('the alert evaluator, on real rows', () => {
         count: 12,
         threshold: 10,
         buckets: ['email-change:daily'],
+      });
+    });
+
+    describe('refusals on the admin routes, whatever the account has proven', () => {
+      const READS = ['users', 'oauth-clients', 'settings', 'federation', 'security-events', 'signup/disposable-list'];
+      /** Ask for admin routes with the person's own first-party token: each is a 403. */
+      async function askAdmin(token: string, calls: Array<[method: 'get' | 'put' | 'post', path: string]>) {
+        for (const [method, path] of calls) {
+          const res = await new Visitor().request(method.toUpperCase(), `/v1/admin/${path}`, {
+            bearer: token,
+            ...(method === 'get' ? {} : { json: { roles: ['superadmin'] } }),
+          });
+          expect(res.status).toBe(403);
+        }
+      }
+      const reads = (count: number) => READS.slice(0, count).map((path) => ['get', path] as ['get', string]);
+      /** Passes until the account is in what was raised: the rows are written after the answers. */
+      async function passUntilAbout(job: SecurityAlertsEvaluator, userId: string) {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          const found = (await job.evaluate()).find((a) => a.subject === userId);
+          if (found) return found;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return undefined;
+      }
+      const job = (env: Record<string, string> = {}) => evaluator({ ALERT_ACCOUNT_ADMIN_REFUSALS: '5', ...env });
+      const untouched = { disabledAt: null, disabledReason: null };
+
+      it('a verified ordinary account past the threshold is suspended, and an operator gives it back for good', async () => {
+        const pair = await tokensForNewPerson();
+        const userId = pair.person.userId;
+        const token = await login(new Visitor(), pair.person);
+        await askAdmin(token, reads(4));
+        await new Promise((r) => setTimeout(r, 400));
+        expect((await job().evaluate()).find((a) => a.subject === userId)).toBeUndefined();
+        expect(await stateOf(userId)).toEqual(untouched);
+
+        await askAdmin(token, reads(6).slice(4));
+        expect(await passUntilAbout(job(), userId)).toMatchObject({
+          rule: 'account_admin_route_refusals',
+          count: 6,
+          threshold: 5,
+          suspension: 'suspended',
+        });
+        expect(await stateOf(userId)).toMatchObject({
+          disabledAt: expect.any(Date),
+          disabledReason: 'auto:account_admin_route_refusals',
+        });
+        expect((await refresh(pair.visitor, pair.clientId, pair.refresh_token)).status).toBe(400);
+        const [suspended] = await suspensionsOf(userId);
+        expect(suspended!.details).toMatchObject({
+          rule: 'account_admin_route_refusals',
+          count: 6,
+          windowSeconds: 900,
+          privilegedWrites: 0,
+          routes: expect.arrayContaining(['GET /v1/admin/users']),
+        });
+
+        const operator = await personWith({ roles: ['superadmin'] });
+        const enabled = await new Visitor().post(`/v1/admin/users/${userId}/enable`, {
+          bearer: operator,
+          json: { reason: 'checked' },
+        });
+        expect(enabled.status).toBeLessThan(300);
+        await job().evaluate();
+        await job().evaluate();
+        expect(await stateOf(userId)).toEqual(untouched);
+        expect(await suspensionsOf(userId)).toHaveLength(1);
+      });
+
+      it('one refused attempt to change a privilege is enough', async () => {
+        const person = await signedInPerson(new Visitor());
+        await askAdmin(person.accessToken, [['put', `users/${person.userId}/roles`]]);
+        expect(await passUntilAbout(job(), person.userId)).toMatchObject({ count: 1, suspension: 'suspended' });
+        expect(await stateOf(person.userId)).toMatchObject({ disabledReason: 'auto:account_admin_route_refusals' });
+        const [suspended] = await suspensionsOf(person.userId);
+        expect(suspended!.details).toMatchObject({
+          privilegedWrites: 1,
+          routes: ['PUT /v1/admin/users/:userId/roles'],
+        });
+      });
+
+      it('opening the admin page as an ordinary person, however often, is not counted', async () => {
+        const person = await signedInPerson(new Visitor());
+        await askAdmin(person.accessToken, Array.from({ length: 8 }, () => ['get', 'stats'] as ['get', string]));
+        await new Promise((r) => setTimeout(r, 500));
+        expect((await job().evaluate()).find((a) => a.subject === person.userId)).toBeUndefined();
+        expect(await stateOf(person.userId)).toEqual(untouched);
+      });
+
+      it('a tenant admin refused on platform routes, and a demo persona, are neither suspended nor alerted on', async () => {
+        const admin = await signedInPerson(new Visitor());
+        await db().user.update({
+          where: { id: admin.userId },
+          data: { metadata: { isAdmin: true, companyId: `tenant-${unique()}` } },
+        });
+        const adminToken = await login(new Visitor(), admin);
+        // Platform-only reads and a platform-only write, from a tenant admin's console.
+        await askAdmin(adminToken, [
+          ...reads(6),
+          ['put', `users/${admin.userId}/roles`],
+        ]);
+        const demo = await signedInPerson(new Visitor());
+        await askAdmin(demo.accessToken, [...reads(6), ['put', `users/${demo.userId}/roles`]]);
+        await db().user.update({ where: { id: demo.userId }, data: { metadata: { isDemo: true } } });
+
+        await new Promise((r) => setTimeout(r, 600));
+        const raised = [await job().evaluate(), await job().evaluate()].flat();
+        for (const userId of [admin.userId, demo.userId]) {
+          expect(raised.find((a) => a.subject === userId)).toBeUndefined();
+          expect(await stateOf(userId)).toEqual(untouched);
+          expect(await alertsAbout({ subjectUserId: userId }, 1)).toEqual([]);
+        }
+      });
+
+      it('a superadmin is refused nowhere, so there is nothing to count', async () => {
+        const operator = await personWith({ roles: ['superadmin'] });
+        for (const path of READS) {
+          expect((await new Visitor().get(`/v1/admin/${path}`, { bearer: operator })).status).not.toBe(403);
+        }
+      });
+
+      it('the hourly ceiling holds for this rule too', async () => {
+        const people = [];
+        for (let i = 0; i < 3; i++) {
+          const person = await signedInPerson(new Visitor());
+          await askAdmin(person.accessToken, [['put', `users/${person.userId}/roles`]]);
+          people.push(person);
+        }
+        const capped = job({ ALERT_AUTO_SUSPEND_MAX_PER_HOUR: '2' });
+        for (const person of people) await passUntilAbout(capped, person.userId);
+        await capped.evaluate();
+        const ids = people.map((p) => p.userId);
+        expect(await db().user.count({ where: { id: { in: ids }, disabledAt: { not: null } } })).toBe(2);
       });
     });
 

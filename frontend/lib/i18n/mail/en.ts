@@ -34,4 +34,41 @@ export const enMail = {
   'mail.notMe.failed.title': 'This link is no longer valid',
   'mail.notMe.failed.body': 'It was used already or has expired. You can ignore the mail: nothing happens without you.',
   'mail.notMe.missing': 'This link is incomplete. Open it again from the mail.',
+  // The step that adds an address to an account created without one (app/attach-email).
+  'attach.title':
+    'Add your email address',
+  'attach.body':
+    'This account has no email address yet. Add one and confirm it to continue: it is how you get back in if you lose access to your wallet or Telegram.',
+  'attach.email.label':
+    'Email address',
+  'attach.cta':
+    'Send confirmation link',
+  'attach.cta.loading':
+    'Sending…',
+  'attach.sent.title':
+    'Check your mailbox',
+  'attach.sent.body':
+    'If {email} can be used, a link to confirm it is on its way. Open the link in this browser. If the address already has an account, the mail says so: sign in to that account instead.',
+  'attach.sent.waiting':
+    'This page continues by itself once the address is confirmed.',
+  'attach.sent.again':
+    'Use another address or send again',
+  'attach.other.text':
+    'Already have an account with an email address?',
+  'attach.other.link':
+    'Sign in to it instead',
+  'attach.error.refused':
+    'This address cannot be used. Try another one.',
+  'attach.error.later':
+    'Too many requests. Try again later.',
+  'attach.error.failed':
+    'The link could not be sent. Try again.',
+  'attach.challenge.required':
+    'Complete the verification below, then sign in with Telegram again.',
+  'mail.verify.done.attached':
+    'Your address is confirmed and added to your account.',
+  'mail.verify.continue':
+    'Continue',
+  'mail.verify.failed.attach':
+    'Open the link in the browser where you signed in with your wallet or Telegram, while you are still signed in there. It may also have expired: sign in and ask for a new one.',
 } as const

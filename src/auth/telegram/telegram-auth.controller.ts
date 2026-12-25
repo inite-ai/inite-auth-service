@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Optional,
   Post,
   Query,
   Req,
@@ -24,6 +25,8 @@ import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
 import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
+import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { challengeTokenOf, isChallengeRefusal } from '../../common/challenge/challenge-enforce';
 
 const STATE_COOKIE = 'inite.tg_state';
 const STATE_COOKIE_PATH = '/v1/auth/telegram';
@@ -58,10 +61,14 @@ export class TelegramAuthController {
   private readonly logger = new LoggerService();
   private readonly sessionSecret: string;
 
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly telegram: TelegramAuthService,
     private readonly webApp: TelegramWebAppService,
     private readonly config: ConfigService,
+    // Optional: unit fixtures build the controller without it, and then no
+    // challenge token is looked at.
+    @Optional() private readonly signupPolicy?: SignupPolicyService,
   ) {
     this.logger.setContext('TelegramAuthController');
     this.sessionSecret =
@@ -83,10 +90,19 @@ export class TelegramAuthController {
   async start(
     @Query() query: Record<string, unknown>,
     @Res({ passthrough: true }) res: Response,
+    @Req() req?: Request,
   ): Promise<{ bot_username: string; bot_id: string; auth_url: string }> {
     const botName = typeof query.bot === 'string' ? query.bot : '';
     try {
-      const { state, bot } = await this.telegram.startWidget(botName, extractOAuthParams(query));
+      // The page's challenge token, when it sent one. It is not required
+      // here, where nobody knows yet who will sign in: the callback asks for
+      // it only if the sign-in creates an account.
+      const challengePassed = await this.signupPolicy?.passesCreationChallenge('telegram', {
+        token: challengeTokenOf(req?.headers ?? {}),
+        route: 'GET /v1/auth/telegram/start',
+      });
+      const oauthParams = extractOAuthParams(query);
+      const { state, bot } = await this.telegram.startWidget(botName, oauthParams, challengePassed === true);
       res.cookie(STATE_COOKIE, state, {
         httpOnly: true,
         secure: true,
@@ -117,6 +133,12 @@ export class TelegramAuthController {
     try {
       result = await this.telegram.completeWidget(query, browserState);
     } catch (err) {
+      // A new account without the challenge solved: back to the page, which
+      // shows the challenge and the button again.
+      if (isChallengeRefusal(err)) {
+        res.redirect(this.loginUrl({}, 'challenge_required'));
+        return;
+      }
       if (!(err instanceof TelegramAuthError)) throw err;
       this.logger.warn('Telegram widget sign-in refused', { reason: err.reason });
       emitSecurityEvent({ event: 'signin.refused', door: 'telegram', reason: err.reason });
@@ -140,7 +162,14 @@ export class TelegramAuthController {
   @ApiOperation({ summary: 'Exchange Mini App initData for an authorization code' })
   async webapp(@Body() body: TelegramWebAppDto) {
     try {
-      return await this.webApp.issueCode(body);
+      // A Mini App is the product's page inside Telegram: it has no screen of
+      // this server's and cannot show the challenge a new account answers on
+      // the hosted pages. What it brings is initData signed for the client's
+      // bot; an account it creates counts against the sign-up ceilings.
+      return await this.webApp.issueCode(body, {
+        noPage: true,
+        route: 'POST /v1/auth/telegram/webapp',
+      });
     } catch (err) {
       throw this.httpError(err);
     }

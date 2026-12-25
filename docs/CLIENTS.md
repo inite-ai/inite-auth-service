@@ -147,7 +147,17 @@ Two ways in, both ending in an ordinary INITE session and token:
 
 - **Mini App** (`POST /v1/auth/telegram/webapp`): the product's own page
   inside Telegram sends `initData`. Nothing to set in BotFather beyond the
-  Mini App itself.
+  Mini App itself. A Mini App has no screen of this server's, so an account
+  it creates has no e-mail address. It is issued a code all the same: the
+  `initData` verified against the bot's token is the proof of who the
+  person is, so the rule that holds an account without an address
+  (`SIGNUP_REQUIRE_EMAIL_FOR_TOKENS`) and the Turnstile challenge of the
+  sign-in pages do not apply to it. New accounts created this way count
+  against `SIGNUP_NO_EMAIL_HOURLY_LIMIT` (default 5 an hour for everyone
+  together; past it a new person gets 429 `signup_rate_limited` until the
+  hour ends, and people who have an account sign in as before). Raise it in
+  Admin → Settings → Sign-up protection for a product that expects more
+  new people an hour (SECURITY.md).
 - **Login Widget on auth.inite.ai/login**: shown when the `/authorize` in
   flight is for a client with a bound bot (`GET /v1/auth/telegram/bots`). The
   page and the widget's callback are both on auth.inite.ai, so in BotFather:

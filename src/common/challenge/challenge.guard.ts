@@ -1,19 +1,12 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-  ServiceUnavailableException,
-  SetMetadata,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { requestContext } from '../request-context';
-import { emitSecurityEvent } from '../../security-events/emit';
 import { ChallengeService, type ChallengeScope } from './challenge.service';
+import { CHALLENGE_HEADER, challengeTokenOf, enforceChallenge } from './challenge-enforce';
+import { emitSecurityEvent } from '../../security-events/emit';
 
-/** The request header the sign-in pages send the token in. */
-export const CHALLENGE_HEADER = 'x-turnstile-token';
+export { CHALLENGE_HEADER };
 
 interface ChallengeRequirement {
   scope: ChallengeScope;
@@ -51,41 +44,16 @@ export class ChallengeGuard implements CanActivate {
     if (!need || !this.challenge.applies(need.scope)) return true;
 
     const req = context.switchToHttp().getRequest<Request>();
-    const header = req.headers[CHALLENGE_HEADER];
-    const outcome = await this.challenge.verify({
-      token: Array.isArray(header) ? header[0] : header,
-      action: need.action,
-      ip: requestContext.get()?.ip,
-    });
-    if (outcome.result === 'passed') return true;
-
-    const route = `${req.method} ${String((req.route as { path?: unknown } | undefined)?.path ?? req.path)}`;
-    if (outcome.result === 'failed') {
-      emitSecurityEvent({
-        event: 'challenge.failed',
-        reason: outcome.codes[0] ?? 'failed',
-        route,
-        details: { challengeAction: need.action, codes: outcome.codes },
-      });
-      throw new ForbiddenException({
-        statusCode: 403,
-        error: 'challenge_failed',
-        message: 'The verification challenge was not completed. Complete it and try again.',
-      });
-    }
-
-    const letThrough = this.challenge.failOpen();
-    emitSecurityEvent({
-      event: 'challenge.unavailable',
-      reason: outcome.reason,
-      route,
-      details: { challengeAction: need.action, letThrough },
-    });
-    if (letThrough) return true;
-    throw new ServiceUnavailableException({
-      statusCode: 503,
-      error: 'challenge_unavailable',
-      message: 'The verification challenge could not be checked right now. Try again in a moment.',
-    });
+    await enforceChallenge(
+      this.challenge,
+      {
+        token: challengeTokenOf(req.headers),
+        action: need.action,
+        route: `${req.method} ${String((req.route as { path?: unknown } | undefined)?.path ?? req.path)}`,
+        ip: requestContext.get()?.ip,
+      },
+      emitSecurityEvent,
+    );
+    return true;
   }
 }

@@ -13,6 +13,7 @@ import { AppHeader } from '@/components/AppHeader'
 import { ConsentGrants } from '@/components/ConsentGrants'
 import { ConsentScopes } from '@/components/ConsentScopes'
 import { useT } from '@/lib/i18n'
+import { attachStatus } from '@/lib/emailAttach'
 
 interface UserInfo {
   id: string
@@ -65,6 +66,12 @@ function ConsentContent() {
         if (!follow(answer, params)) return
         if (answer.kind === 'ask') setScreen(answer.screen)
       } catch (err: any) {
+        // An account created without an e-mail address adds one first
+        // (app/attach-email), then comes back to this request.
+        if ((await attachStatus(token))?.required) {
+          window.location.replace(`/attach-email${window.location.search}`)
+          return
+        }
         setError(err.message || 'Failed to process authorization')
       }
 

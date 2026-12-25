@@ -8,7 +8,7 @@ export interface AccountCreated {
   userId: string;
   /** The OAuth client the sign-in was for, when the door knows it. */
   clientId?: string | null;
-  /** Whether the account starts with a contact address somebody proved or vouched for. */
+  /** Whether the account starts with a contact somebody proved or vouched for: an address, or a Telegram account. */
   contactProven: boolean;
 }
 

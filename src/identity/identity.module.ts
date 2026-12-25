@@ -9,6 +9,8 @@ import { DidService } from './did.service';
 import { IdentityController } from './identity.controller';
 import { EmailModule } from '../email/email.module';
 import { EmailCodeLimitsService } from './email-code-limits.service';
+import { EmailAttachService } from './email-attach.service';
+import { EmailAttachController } from './email-attach.controller';
 
 @Module({
   imports: [EmailModule],
@@ -18,11 +20,12 @@ import { EmailCodeLimitsService } from './email-code-limits.service';
     IdentityAccountService,
     IdentityEmailService,
     EmailCodeLimitsService,
+    EmailAttachService,
     TonWalletService,
     EvmWalletLinkService,
     DidService,
   ],
-  controllers: [IdentityController],
+  controllers: [IdentityController, EmailAttachController],
   exports: [IdentityService, DidService, IdentityEmailService],
 })
 export class IdentityModule {}

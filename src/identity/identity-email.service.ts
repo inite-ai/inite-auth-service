@@ -38,6 +38,13 @@ export interface EmailVerified {
   followUpToken?: string;
 }
 
+interface PendingChange {
+  id: string;
+  email: string | null;
+  pendingEmail: string;
+  pendingEmailExpires: Date | null;
+}
+
 @Injectable()
 export class IdentityEmailService {
   private readonly logger = new Logger(IdentityEmailService.name);
@@ -86,8 +93,12 @@ export class IdentityEmailService {
 
     const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
     if (existingUser) {
+      // An account with no address yet is answered as at its own step
+      // (email-attach.service.ts): not told whose the address is.
+      if (!user.email) return;
       throw refusal(new BadRequestException('Email is already in use'), 'conflict', 'address_taken');
     }
+    if (!user.email) await this.unverified?.displaceForAttach(userId, newEmail);
 
     await this.limits.countChangeRequest(userId);
 
@@ -263,7 +274,7 @@ export class IdentityEmailService {
     });
     if (changing?.pendingEmail) {
       noteAttempt({ userId: changing.id, email: changing.pendingEmail });
-      return await this.completeEmailChange({ ...changing, pendingEmail: changing.pendingEmail }, tokenHash);
+      return await this.completeEmailChange({ ...changing, pendingEmail: changing.pendingEmail, sessionUserId }, tokenHash);
     }
 
     await this.limits.wrongCode(sessionUserId);
@@ -316,13 +327,38 @@ export class IdentityEmailService {
     emitSecurityEvent({ event: 'email.verified', subjectUserId: userId, details: { kind } });
   }
 
+  /**
+   * The link adds an address to an account that has none (email-attach.service.ts).
+   * Anybody can ask for such a link to an address that is not theirs and
+   * wait for the person at the mailbox to follow it. So it completes only in
+   * a browser signed in to that account: the one who reads the mail and the
+   * one who holds the account are then the same person, and nothing else
+   * about the account has to change. From any other browser nothing happens
+   * and the link keeps working. It is the first proof of a new account's
+   * address, so the domain's and the mail host's share is asked first (429,
+   * and the link works again later).
+   */
+  private async admitFirstAddress(
+    change: { id: string; pendingEmail: string },
+    sessionUserId: string | undefined,
+  ): Promise<void> {
+    if (sessionUserId !== change.id) {
+      throw refusal(
+        new BadRequestException('Open this link in the browser where you are signed in to the account'),
+        'invalid_code',
+      );
+    }
+    await this.signupPolicy.admitProof({ email: change.pendingEmail, door: 'email-change', userId: change.id });
+  }
+
   private async completeEmailChange(
-    user: { id: string; email: string | null; pendingEmail: string; pendingEmailExpires: Date | null },
+    user: PendingChange & { sessionUserId?: string },
     tokenHash: string,
   ): Promise<EmailVerified> {
     if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
       throw refusal(new BadRequestException('Verification link has expired'), 'invalid_code', 'token_expired');
     }
+    if (user.email === null) await this.admitFirstAddress(user, user.sessionUserId);
     // Asked again here: a change requested before the address was on the
     // list (or before the rule covered this path) does not complete.
     this.signupPolicy.assertEmailAllowed(user.pendingEmail, 'email-change');
@@ -348,8 +384,9 @@ export class IdentityEmailService {
       throw error;
     }
     // The account now answers to another address: everything signed in
-    // before the change is signed out, and the old address is told.
-    await this.accountState.endSessions(user.id);
+    // before the change is signed out, and the old address is told. A first
+    // address was confirmed from the account's own session, which stays.
+    if (user.email !== null) await this.accountState.endSessions(user.id);
     await this.verified(user.id, 'change');
     await this.noticeBestEffort(user.email, user.pendingEmail, 'completed');
     return { success: true, message: 'Email changed successfully', credentialsKept: true };

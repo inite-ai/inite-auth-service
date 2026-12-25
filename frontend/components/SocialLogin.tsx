@@ -22,6 +22,8 @@ const ERROR_COPY: Record<string, TKey> = {
   email_conflict: 'auth.social.error.emailConflict',
   federation_failed: 'auth.social.error.failed',
   telegram_failed: 'auth.social.error.telegram',
+  // A first Telegram sign-in needs the page's verification solved (TelegramLogin).
+  challenge_required: 'attach.challenge.required',
 }
 
 /**

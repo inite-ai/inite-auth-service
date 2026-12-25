@@ -10,15 +10,28 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { domainList, domainOrParentIn, emailDomain } from '../common/signup/disposable-email';
 import { registrableDomain } from '../common/signup/registrable-domain';
 import { ACCOUNT_STATE_SELECT, BANNED_HASH_PREFIX, isAccountDisabled } from './account-state';
+import { emailRequiredSince, VOUCHED_IDENTITY } from '../auth/email-required';
 
 /** The one name the removal of unverified accounts is logged under. */
 export const UNVERIFIED_PRUNE_EVENT = 'account.unverified.prune';
+/** And the removal of accounts that never added an address. */
+export const UNATTACHED_PRUNE_EVENT = 'account.unattached.prune';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** One run removes at most this many; the next hour takes the rest. */
 const BATCH = 500;
 /** One sign-up removes at most this many older ones at its domain. */
 const DISPLACE_BATCH = 50;
+
+/** Nothing on the account that somebody could have earned or been given. */
+const NOTHING_GRANTED = {
+  memberships: { none: {} },
+  refreshTokens: { none: {} },
+  authorizationCodes: { none: {} },
+  apiKeys: { none: {} },
+  oauthConsents: { none: {} },
+  agents: { none: {} },
+} satisfies Prisma.UserWhereInput;
 
 /**
  * Accounts whose address nobody ever proved.
@@ -64,21 +77,48 @@ export class UnverifiedAccountsService {
     return {
       emailVerified: false,
       email: { not: null },
+      ...this.notDisabled(now),
+      ...NOTHING_GRANTED,
+      passkeys: { none: {} },
+      wallets: { none: {} },
+      oauthIdentities: { none: {} },
+    };
+  }
+
+  private notDisabled(now: Date): Prisma.UserWhereInput {
+    return {
       disabledAt: null,
       AND: [
         { OR: [{ passwordHash: null }, { NOT: { passwordHash: { startsWith: BANNED_HASH_PREFIX } } }] },
         // Any running lock, the wrong-password backoff included: it ends within a day.
         { OR: [{ lockoutUntil: null }, { lockoutUntil: { lt: now } }] },
       ],
-      memberships: { none: {} },
-      refreshTokens: { none: {} },
-      authorizationCodes: { none: {} },
-      apiKeys: { none: {} },
-      oauthConsents: { none: {} },
-      agents: { none: {} },
+    };
+  }
+
+  /**
+   * What the hourly run may remove among accounts created without an
+   * address: those the e-mail requirement holds (email-required.ts: created
+   * at or after its line, not signed in by an organisation's SAML and with
+   * no Telegram identity), older
+   * than the same TTL, not disabled, that never added an address and have
+   * nothing on them but the wallet or the sign-in they were created by: no
+   * membership, no token, no consent, no agent, no passkey, no password.
+   * Null while the requirement is off or its line is not drawn: such an
+   * account is then an ordinary one and is never removed.
+   */
+  unattachedWhere(now: Date = new Date()): Prisma.UserWhereInput | null {
+    const since = emailRequiredSince(this.settings);
+    if (!since) return null;
+    return {
+      email: null,
+      passwordHash: null,
+      disabledAt: null,
+      OR: [{ lockoutUntil: null }, { lockoutUntil: { lt: now } }],
+      createdAt: { gte: since, lt: new Date(now.getTime() - this.ttlHours() * HOUR_MS) },
+      ...NOTHING_GRANTED,
       passkeys: { none: {} },
-      wallets: { none: {} },
-      oauthIdentities: { none: {} },
+      oauthIdentities: { none: VOUCHED_IDENTITY },
     };
   }
 
@@ -164,6 +204,69 @@ export class UnverifiedAccountsService {
       metadata: { count, ttlHours },
     });
     return { dryRun: false, count };
+  }
+
+  /**
+   * The same hourly run for accounts that never added an address
+   * (`unattachedWhere`), under the same switch and TTL: off, it only counts
+   * and logs what turning it on would remove.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async pruneUnattached(now: Date = new Date()): Promise<{ dryRun: boolean; count: number }> {
+    const where = this.unattachedWhere(now);
+    if (!where) return { dryRun: true, count: 0 };
+    const ttlHours = this.ttlHours();
+    if (!this.settings.flag('UNVERIFIED_ACCOUNT_PRUNE_ENABLED')) {
+      const count = await this.prisma.user.count({ where });
+      this.logger.log(`${UNATTACHED_PRUNE_EVENT} ${JSON.stringify({ dryRun: true, count, ttlHours })}`);
+      return { dryRun: true, count };
+    }
+    const stale = await this.prisma.user.findMany({ where, select: { id: true }, take: BATCH });
+    if (stale.length === 0) return { dryRun: false, count: 0 };
+    // The conditions again, with the ids: an account that added an address
+    // or was given something since the read above is left alone.
+    const { count } = await this.prisma.user.deleteMany({
+      where: { AND: [where, { id: { in: stale.map((u) => u.id) } }] },
+    });
+    this.logger.log(`${UNATTACHED_PRUNE_EVENT} ${JSON.stringify({ dryRun: false, count, ttlHours })}`);
+    await this.audit?.record({ event: UNATTACHED_PRUNE_EVENT, success: true, metadata: { count, ttlHours } });
+    return { dryRun: false, count };
+  }
+
+  /**
+   * An account without an address (`userId`) asked for a verification link
+   * to one. Like a sign-up it is never refused for the others waiting at
+   * the domain: the domain keeps the newest SIGNUP_PENDING_PER_DOMAIN_LIMIT
+   * requests of such accounts and the older ones are dropped, so their links
+   * stop working. The accounts themselves stay (they sign in by their wallet
+   * or Telegram and can ask again). Shared mailbox providers are not
+   * counted. Returns how many requests were dropped.
+   */
+  async displaceForAttach(userId: string, email: string): Promise<number> {
+    const limit = this.pendingLimit();
+    const full = emailDomain(email);
+    if (limit === 0 || !full || this.isShared(full)) return 0;
+    const domain = registrableDomain(full);
+    const older = await this.prisma.user.findMany({
+      where: {
+        email: null,
+        id: { not: userId },
+        OR: [
+          { pendingEmail: { endsWith: `@${domain}`, mode: 'insensitive' } },
+          { pendingEmail: { endsWith: `.${domain}`, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true },
+      orderBy: { pendingEmailExpires: 'asc' },
+      take: DISPLACE_BATCH,
+    });
+    const dropped = older.slice(0, Math.max(0, older.length - limit + 1)).map((u) => u.id);
+    if (dropped.length === 0) return 0;
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: { in: dropped }, email: null },
+      data: { pendingEmail: null, pendingEmailTokenHash: null, pendingEmailExpires: null },
+    });
+    return count;
   }
 
   /**

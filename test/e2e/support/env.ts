@@ -18,6 +18,17 @@ export const RESOURCE_SERVER = 'https://api.e2e.test';
 export const baseUrl = (): string => need('E2E_BASE_URL');
 export const mailUrl = (): string => need('E2E_MAIL_URL');
 
+/**
+ * The suite's Telegram bot and the one client it is bound to (TELEGRAM_BOTS).
+ * The bot does not exist at Telegram: its token is made for one run by the
+ * global setup, and the suite signs Mini App initData with it as Telegram
+ * would (account-without-email.e2e-spec.ts).
+ */
+export const TELEGRAM_BOT_NAME = 'e2e';
+export const TELEGRAM_CLIENT_ID = 'e2e-telegram-app';
+export const TELEGRAM_BOT_TOKEN_KEY = 'TELEGRAM_BOT_TOKEN_E2E';
+export const telegramBotToken = (): string => need(TELEGRAM_BOT_TOKEN_KEY);
+
 function need(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set: the e2e global setup did not run`);

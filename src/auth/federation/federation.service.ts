@@ -12,7 +12,7 @@ import { FederationEmailConflictError } from './contracts/federation-email-confl
 import { FederationProviders } from './federation-providers.service';
 import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
-import { SignupPolicyService } from '../../common/signup/signup-policy.service';
+import { SignupPolicyService, type CreationChallenge } from '../../common/signup/signup-policy.service';
 import { TELEGRAM_PROVIDER } from '../telegram/contracts/telegram-provider';
 import { logAccountCreated, type SignupDoor } from '../../common/signup/account-created';
 
@@ -161,6 +161,8 @@ export class FederationService {
    */
   async resolveUser(
     profile: NormalizedProfile,
+    /** What the sign-in brought for the challenge a new account without an address needs. */
+    creation?: CreationChallenge,
   ): Promise<{ user: FederationResult['user']; isNewUser: boolean }> {
     const existing = await this.prisma.oAuthIdentity.findUnique({
       where: {
@@ -189,12 +191,13 @@ export class FederationService {
 
     if (emailUser) return this.linkByEmail(emailUser, profile);
 
-    return this.createFromProfile(profile);
+    return this.createFromProfile(profile, creation);
   }
 
   /** Rules 3 and 5: nobody is linked and no account matches. */
   private async createFromProfile(
     profile: NormalizedProfile,
+    creation?: CreationChallenge,
   ): Promise<{ user: FederationResult['user']; isNewUser: boolean }> {
     // JIT-create. Reuse identity issuance so the new user gets a DID.
     // An address the provider does not vouch for is not written as the
@@ -203,7 +206,7 @@ export class FederationService {
     // Nobody is linked and no account matches: whether this door creates
     // one is the operator's choice, and a new account counts against the
     // sign-up limits like any other (signup-policy.service.ts).
-    const door = await this.admitNewAccount(profile);
+    const door = await this.admitNewAccount(profile, creation);
     let user = await this.identityService.createIdentity(
       (profile.emailVerified ? profile.email : null) ?? undefined,
       profile.displayName ?? undefined,
@@ -221,7 +224,8 @@ export class FederationService {
     logAccountCreated({
       door,
       userId: user.id,
-      contactProven: Boolean(profile.emailVerified && profile.email),
+      // A provider's verified address, or the Telegram account a bot's signature proved.
+      contactProven: door === 'telegram' || Boolean(profile.emailVerified && profile.email),
     });
     this.logger.auth('Federated identity JIT-created new user', {
       provider: profile.provider,
@@ -234,12 +238,27 @@ export class FederationService {
    * Whether an account may be created for this profile: the address a
    * provider vouches for becomes the account's address, so it answers to
    * the same disposable-mail rule as one typed at sign-up; then the door's
-   * switch and the sign-up limits.
+   * switch and the sign-up limits. An account that will have no address is
+   * counted against the ceiling for those as well.
    */
-  private async admitNewAccount(profile: NormalizedProfile): Promise<SignupDoor> {
+  private async admitNewAccount(
+    profile: NormalizedProfile,
+    creation?: CreationChallenge,
+  ): Promise<SignupDoor> {
     const door: SignupDoor = profile.provider === TELEGRAM_PROVIDER ? 'telegram' : 'federation';
-    if (profile.emailVerified && profile.email) this.signupPolicy?.assertEmailAllowed(profile.email, door);
-    await this.signupPolicy?.admit(door);
+    const withAddress = Boolean(profile.emailVerified && profile.email);
+    if (withAddress) this.signupPolicy?.assertEmailAllowed(profile.email as string, door);
+    // Telegram never names an address: its new accounts answer the
+    // challenge where the sign-in has a page of this server's (the widget,
+    // not a Mini App) and the ceiling for accounts without one.
+    if (door === 'telegram') await this.signupPolicy?.admitWithoutEmail(door, creation);
+    else if (withAddress) await this.signupPolicy?.admit(door);
+    else {
+      // A provider that vouches for no address: the same ceiling, no challenge
+      // (the provider's redirect carries no token of this server's page).
+      this.signupPolicy?.assertDoorOpen(door);
+      await this.signupPolicy?.countWithoutEmail(door);
+    }
     return door;
   }
 

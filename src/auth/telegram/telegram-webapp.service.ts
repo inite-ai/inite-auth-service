@@ -13,6 +13,7 @@ import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { TelegramLinkService } from './telegram-link.service';
 import { TelegramNotLinkedError } from './contracts/telegram-not-linked.error';
+import type { CreationChallenge } from '../../common/signup/signup-policy.service';
 
 /** Telegram is a single factor, recorded the way other federated logins are. */
 export const TELEGRAM_AMR = ['federated'];
@@ -46,6 +47,8 @@ export class TelegramWebAppService {
 
   async issueCode(
     body: TelegramWebAppDto,
+    /** How the door treats the challenge a new account answers (none for a Mini App: it has no page here). */
+    creation?: CreationChallenge,
   ): Promise<{ code: string; state?: string; is_new_user: boolean }> {
     this.telegram.assertEnabled();
     const client = await this.clientRegistry.validateClient(body.client_id);
@@ -56,7 +59,7 @@ export class TelegramWebAppService {
     assertResourceAllowed(client, body.resource);
     const scope = this.oauthService.normalizeScope(body.scope || '', client);
 
-    const { user, isNewUser } = await this.verify(body);
+    const { user, isNewUser } = await this.verify(body, creation);
 
     const mustAsk = await this.consent.isRequired({
       userId: user.id,
@@ -89,10 +92,11 @@ export class TelegramWebAppService {
    * The verified user; with `create_user: false`, a Telegram user nobody
    * linked gets a 409 carrying a link ticket instead of a new account.
    */
-  private async verify(body: TelegramWebAppDto) {
+  private async verify(body: TelegramWebAppDto, creation?: CreationChallenge) {
     try {
       return await this.telegram.verifyWebApp(body.init_data, body.client_id, {
         createUser: body.create_user !== false,
+        creation,
       });
     } catch (err) {
       if (!(err instanceof TelegramNotLinkedError)) throw err;

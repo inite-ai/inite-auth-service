@@ -32,8 +32,27 @@ const BUCKETS = {
 
 export type SubnetBucket = keyof typeof BUCKETS;
 
-const GLOBAL_SIGNUP_LIMIT = 'SIGNUP_GLOBAL_HOURLY_LIMIT';
 const GLOBAL_SIGNUP_WINDOW_SECONDS = 3600;
+
+/** A ceiling for everyone together, in a fixed hour: its setting, its counter and what a refusal is logged as. */
+interface Ceiling {
+  limit: string;
+  key: string;
+  what: string;
+  event: string;
+}
+const GLOBAL_CEILING: Ceiling = {
+  limit: 'SIGNUP_GLOBAL_HOURLY_LIMIT',
+  key: 'signup:global',
+  what: 'signup limit',
+  event: 'auth.flood.signup_ceiling',
+};
+const NO_EMAIL_CEILING: Ceiling = {
+  limit: 'SIGNUP_NO_EMAIL_HOURLY_LIMIT',
+  key: 'signup:no-email',
+  what: 'signup limit (no e-mail)',
+  event: 'auth.flood.signup_ceiling.no_email',
+};
 
 /**
  * Limits per network (IPv4 /24, IPv6 /64), next to the per-address ones.
@@ -109,18 +128,31 @@ export class SubnetRateLimiter {
    * this one does not ask where the caller is.
    */
   async consumeGlobalSignup(door: string): Promise<void> {
-    const limit = this.wholeNumber(GLOBAL_SIGNUP_LIMIT);
+    await this.consumeCeiling(GLOBAL_CEILING, door);
+  }
+
+  /**
+   * The same for an account about to be created without an e-mail address
+   * (SIGNUP_NO_EMAIL_HOURLY_LIMIT): a narrower ceiling of its own, counted
+   * for everyone together, on top of the two above.
+   */
+  async consumeNoEmailSignup(door: string): Promise<void> {
+    await this.consumeCeiling(NO_EMAIL_CEILING, door);
+  }
+
+  private async consumeCeiling(ceiling: Ceiling, door: string): Promise<void> {
+    const limit = this.wholeNumber(ceiling.limit);
     if (limit === 0) return;
-    const count = await this.count('signup:global', GLOBAL_SIGNUP_WINDOW_SECONDS, 'closed');
+    const count = await this.count(ceiling.key, GLOBAL_SIGNUP_WINDOW_SECONDS, 'closed');
     if (count === null || count <= limit) return;
 
     this.logger.warn(
-      `signup limit: ${count} accounts asked for in ${GLOBAL_SIGNUP_WINDOW_SECONDS}s (limit ${limit}), door ${door}`,
+      `${ceiling.what}: ${count} accounts asked for in ${GLOBAL_SIGNUP_WINDOW_SECONDS}s (limit ${limit}), door ${door}`,
     );
     // Best effort: an observability failure must not turn a 429 into a 500.
     this.audit
       .record({
-        event: 'auth.flood.signup_ceiling',
+        event: ceiling.event,
         success: false,
         errorMessage: `${count} accounts asked for in ${GLOBAL_SIGNUP_WINDOW_SECONDS}s`,
         metadata: { door, count, limit, windowSeconds: GLOBAL_SIGNUP_WINDOW_SECONDS },

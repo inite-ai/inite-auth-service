@@ -10,6 +10,8 @@ import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
 import { Button, Card, CardHeader } from '@/components/ui'
 import { discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { EvmWalletChooser } from '@/components/EvmWalletChooser'
+import { useChallenge } from '@/components/Challenge'
+import { attachStatus } from '@/lib/emailAttach'
 
 interface WalletAuthProps {
   oauthParams: OAuthParams
@@ -28,6 +30,10 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
   // null until the browser has been asked which wallets it has.
   const [wallets, setWallets] = useState<EvmWallet[] | null>(null)
   const [choosing, setChoosing] = useState(false)
+  // Shown whenever the challenge is on for sign-ups. The server asks for the
+  // token only when this sign-in creates an account, which nobody knows
+  // before the wallet has signed: so the page always sends one.
+  const challenge = useChallenge('signup', 'wallet_signup')
 
   useEffect(() => {
     let live = true
@@ -58,27 +64,33 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
         method: 'personal_sign',
         params: [message, addr],
       })
-      const { data } = await api.post('/auth/wallet/siwe/verify', {
-        message,
-        signature,
-      })
+      const { data } = await api.post(
+        '/auth/wallet/siwe/verify',
+        { message, signature },
+        { headers: challenge.headers() },
+      )
       toast.success('Signed in')
       authStorage.save({
         accessToken: data.access_token,
         userId: data.user?.id,
       })
-      if (isOAuthFlow(oauthParams)) {
+      // An account created without an e-mail address adds one first.
+      if ((await attachStatus(data.access_token))?.required) {
+        window.location.href = `/attach-email${isOAuthFlow(oauthParams) ? window.location.search : ''}`
+      } else if (isOAuthFlow(oauthParams)) {
         window.location.href = buildConsentUrl(oauthParams)
       } else {
         router.push('/account')
       }
     } catch (error: any) {
       toast.error(
-        error.response?.data?.message ||
+        challenge.errorMessage(error) ||
+          error.response?.data?.message ||
           error?.message ||
           'Could not sign in with your wallet',
       )
     } finally {
+      challenge.reset()
       setLoading(false)
     }
   }
@@ -104,9 +116,11 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
         title="Sign in with your wallet"
         description="Connect your Web3 wallet and sign a message — no password needed."
       />
+      {challenge.widget}
       <Button
         type="button"
         loading={loading || wallets === null}
+        disabled={challenge.pending}
         onClick={start}
         icon={<Wallet className="w-5 h-5" />}
       >

@@ -37,6 +37,7 @@ function prismaWith(user: Record<string, unknown> | null) {
     oAuthConsent: { findUnique: jest.fn(async () => null), upsert: jest.fn(), create: jest.fn() },
     oAuthClient: { findUnique: jest.fn(async () => null) },
     deviceAuthorization: { findUnique: jest.fn(async () => null), findFirst: jest.fn(async () => null) },
+    oAuthIdentity: { findFirst: jest.fn(async () => null) },
   };
 }
 

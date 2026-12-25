@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { AuthPageFallback } from '@/components/auth-page/shared'
 import { MailLinkPage, type MailLinkStatus } from '@/components/MailLinkPage'
 import { useT, type TKey } from '@/lib/i18n'
+import { attachReturnHref } from '@/lib/emailAttach'
 
 interface Verified {
   credentials_kept?: boolean
@@ -18,6 +19,8 @@ function VerifyEmailContent() {
   const params = useSearchParams()
   const token = params.get('token')
   const isChange = params.get('type') === 'change'
+  // A first address for an account created without one (app/attach-email).
+  const isAttach = params.get('type') === 'attach'
   const [status, setStatus] = useState<MailLinkStatus>(token ? 'confirm' : 'failed')
   const [next, setNext] = useState<{ href: string; label: TKey; text: TKey } | null>(null)
 
@@ -35,7 +38,11 @@ function VerifyEmailContent() {
       const data = (await response.json()) as Verified
       // The tab the sign-up was sent from still holds the application the
       // person was going to; this one continues at the plain pages.
-      if (data.set_password_token) {
+      if (isAttach) {
+        // Confirmed in the browser that is signed in: on to where the person
+        // was going, which the step remembered.
+        setNext({ href: attachReturnHref(), label: 'mail.verify.continue', text: 'mail.verify.done.attached' })
+      } else if (data.set_password_token) {
         setNext({
           href: `/reset-password?token=${encodeURIComponent(data.set_password_token)}`,
           label: 'mail.verify.setPassword',
@@ -63,7 +70,7 @@ function VerifyEmailContent() {
   const body = done
     ? t(next.text)
     : status === 'failed'
-      ? t(token ? 'mail.verify.failed.body' : 'mail.verify.missing')
+      ? t(!token ? 'mail.verify.missing' : isAttach ? 'mail.verify.failed.attach' : 'mail.verify.failed.body')
       : t('mail.verify.body')
 
   return (

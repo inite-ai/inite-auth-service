@@ -57,6 +57,8 @@ const INTERNAL_REASONS = [
   'authorization_pending',
   'slow_down',
   'access_denied',
+  // An account created without an e-mail address, held until it adds one (auth/email-required.ts).
+  'email_missing',
   'expired_token',
   'token_exchange_refused',
   'other',

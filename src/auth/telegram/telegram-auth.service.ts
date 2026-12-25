@@ -13,6 +13,7 @@ import { TelegramUser } from './contracts/telegram-user';
 import { TelegramBot, TelegramWidgetState } from './contracts/telegram-bot';
 import { verifyLoginWidget, verifyWebAppInitData } from './telegram-signature';
 import { TELEGRAM_PROVIDER } from './contracts/telegram-provider';
+import type { CreationChallenge } from '../../common/signup/signup-policy.service';
 
 export { TELEGRAM_PROVIDER };
 const DEFAULT_MAX_AGE = '1d';
@@ -70,6 +71,8 @@ export class TelegramAuthService {
   async startWidget(
     botName: string,
     oauthParams: Record<string, string>,
+    /** Whether the page's challenge token verified (TelegramAuthController.start). */
+    challengePassed = false,
   ): Promise<{ state: string; bot: TelegramBot }> {
     this.assertEnabled();
     const clientId = oauthParams.client_id;
@@ -81,7 +84,7 @@ export class TelegramAuthService {
       throw new TelegramAuthError('bot_not_bound');
     }
     const state = crypto.randomBytes(32).toString('base64url');
-    const data: TelegramWidgetState = { bot: bot.name, clientId, oauthParams };
+    const data: TelegramWidgetState = { bot: bot.name, clientId, oauthParams, challengePassed };
     await this.redis.set(STATE_KEY(state), JSON.stringify(data), STATE_TTL_SECONDS);
     return { state, bot };
   }
@@ -120,7 +123,11 @@ export class TelegramAuthService {
     const tgUser = verifyLoginWidget(stringFields(rest), bot.token, {
       maxAgeSeconds: this.maxAgeSeconds(),
     });
-    const { user, isNewUser } = await this.signIn(tgUser, bot);
+    // Telegram's redirect carries no header: the challenge a new account
+    // needs was answered at /start, and the state remembers it.
+    const { user, isNewUser } = await this.signIn(tgUser, bot, {
+      creation: { passed: saved.challengePassed === true, route: 'GET /v1/auth/telegram/callback' },
+    });
     return { user, isNewUser, returnTo: '', oauthParams: saved.oauthParams };
   }
 
@@ -131,7 +138,7 @@ export class TelegramAuthService {
   async verifyWebApp(
     initData: string,
     clientId: string,
-    opts: { createUser?: boolean } = {},
+    opts: { createUser?: boolean; creation?: CreationChallenge } = {},
   ): Promise<{ user: FederationResult['user']; isNewUser: boolean; bot: TelegramBot }> {
     this.assertEnabled();
     const bound = this.bots.forClient(clientId);
@@ -141,7 +148,8 @@ export class TelegramAuthService {
     for (const bot of bound) {
       try {
         const tgUser = verifyWebAppInitData(initData, bot.token, verify);
-        return { ...(await this.signIn(tgUser, bot, opts.createUser !== false)), bot };
+        const how = { createUser: opts.createUser !== false, creation: opts.creation };
+        return { ...(await this.signIn(tgUser, bot, how)), bot };
       } catch (err) {
         if (!(err instanceof TelegramAuthError)) throw err;
         // A signature that is not this bot's says nothing yet; a valid
@@ -161,7 +169,7 @@ export class TelegramAuthService {
   private async signIn(
     tgUser: TelegramUser,
     bot: TelegramBot,
-    createUser = true,
+    how: { createUser?: boolean; creation?: CreationChallenge } = {},
   ): Promise<{ user: FederationResult['user']; isNewUser: boolean }> {
     const fresh = await this.redis.setIfAbsent(
       USED_KEY(bot.name, tgUser.hash),
@@ -169,13 +177,13 @@ export class TelegramAuthService {
       this.maxAgeSeconds() + 120,
     );
     if (!fresh) throw new TelegramAuthError('replayed');
-    if (!createUser) {
+    if (how.createUser === false) {
       const linked = await this.federation.findLinkedUser(TELEGRAM_PROVIDER, tgUser.id);
       if (!linked) throw new TelegramNotLinkedError(tgUser, bot);
       this.logger.auth('Telegram sign-in', { bot: bot.name, userId: linked.id, isNewUser: false });
       return { user: linked, isNewUser: false };
     }
-    const result = await this.federation.resolveUser(toProfile(tgUser, bot));
+    const result = await this.federation.resolveUser(toProfile(tgUser, bot), how.creation);
     this.logger.auth('Telegram sign-in', {
       bot: bot.name,
       userId: result.user.id,

@@ -20,4 +20,6 @@ export interface TelegramWidgetState {
   clientId: string;
   /** OAuth-continuation params of the /authorize that sent the person to /login. */
   oauthParams: Record<string, string>;
+  /** The page's challenge token verified at /start, for a sign-in that creates an account. */
+  challengePassed?: boolean;
 }

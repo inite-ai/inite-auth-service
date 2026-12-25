@@ -36,4 +36,41 @@ export const ptMail: Partial<Dict> = {
   'mail.notMe.failed.title': 'Este link não é mais válido',
   'mail.notMe.failed.body': 'Ele já foi usado ou expirou. Pode ignorar o e-mail: nada acontece sem você.',
   'mail.notMe.missing': 'Este link está incompleto. Abra-o de novo a partir do e-mail.',
+  // The step that adds an address to an account created without one (app/attach-email).
+  'attach.title':
+    'Adicione seu endereço de e-mail',
+  'attach.body':
+    'Esta conta ainda não tem endereço de e-mail. Adicione um e confirme para continuar: é por ele que você recupera a conta se perder o acesso à carteira ou ao Telegram.',
+  'attach.email.label':
+    'Endereço de e-mail',
+  'attach.cta':
+    'Enviar link de confirmação',
+  'attach.cta.loading':
+    'Enviando…',
+  'attach.sent.title':
+    'Confira sua caixa de entrada',
+  'attach.sent.body':
+    'Se {email} puder ser usado, um link para confirmá-lo está a caminho. Abra o link neste navegador. Se o endereço já tiver uma conta, o e-mail avisa: entre nessa conta.',
+  'attach.sent.waiting':
+    'Esta página continua sozinha assim que o endereço for confirmado.',
+  'attach.sent.again':
+    'Usar outro endereço ou enviar de novo',
+  'attach.other.text':
+    'Já tem uma conta com endereço de e-mail?',
+  'attach.other.link':
+    'Entre nela',
+  'attach.error.refused':
+    'Este endereço não pode ser usado. Tente outro.',
+  'attach.error.later':
+    'Muitas solicitações. Tente mais tarde.',
+  'attach.error.failed':
+    'Não foi possível enviar o link. Tente de novo.',
+  'attach.challenge.required':
+    'Conclua a verificação abaixo e entre com o Telegram de novo.',
+  'mail.verify.done.attached':
+    'Seu endereço foi confirmado e adicionado à sua conta.',
+  'mail.verify.continue':
+    'Continuar',
+  'mail.verify.failed.attach':
+    'Abra o link no navegador em que você entrou com a carteira ou o Telegram, enquanto ainda estiver conectado. Ele também pode ter expirado: entre e peça um novo.',
 }

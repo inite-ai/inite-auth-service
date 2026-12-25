@@ -20,7 +20,7 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { CustomerLaneService } from './customer-lane.service';
 import type { LaneClient, LaneOrg } from './customer-lane';
 import { telegramIdClaim, type TelegramClaimQuery } from './telegram-claim';
-import { refuseCodeFor } from './grant-valves';
+import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 import type { IssuedTokens } from './token-support';
 
@@ -100,7 +100,7 @@ export class OAuthService {
     // The single valve again: no code-issuing path (authorize, create-code,
     // Telegram) hands a code to a demo persona, a disabled account or a
     // password account with an unverified address (grant-valves.ts).
-    await refuseCodeFor(this.prisma, this.settings, input.userId);
+    await refuseGrantFor(this.prisma, this.settings, input.userId);
     const code = crypto.randomBytes(32).toString('base64url');
 
     const expiresAt = new Date();

@@ -4,7 +4,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApiKeysService } from '../api-keys.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
-import { refuseCodeFor } from '../grant-valves';
+import { refuseGrantFor } from '../grant-valves';
 
 /**
  * Nothing a disabled account holds is a grant: no token pair on a new grant
@@ -100,7 +100,7 @@ describe.each(DISABLED)('an account disabled by %s', (_marker, user) => {
 
   it('gets no authorization code, consent or device approval', async () => {
     const prisma = { user: { findUnique: jest.fn(async () => user) } };
-    await expect(refuseCodeFor(prisma as never, fakeSettings({}), 'u1')).rejects.toThrow('Invalid credentials');
+    await expect(refuseGrantFor(prisma as never, fakeSettings({}), 'u1')).rejects.toThrow('Invalid credentials');
   });
 
   it('has its API keys introspect as inactive', async () => {

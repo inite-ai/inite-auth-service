@@ -9,10 +9,8 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { OAuthClient, DeviceAuthorization } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
-import { refuseDemoPersona } from '../auth/demo-boundary';
-import { refuseUnverifiedEmail } from '../auth/verified-email';
+import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
-import { refuseDisabledAccount } from '../account/account-state';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -190,11 +188,10 @@ export class DeviceFlowService {
     /** When the approving session's last passkey ceremony completed, if any. */
     passkeyAt?: Date | null;
   }): Promise<DeviceAuthorization> {
-    // A demo persona approves no device (demo-boundary.ts).
-    await refuseDemoPersona(this.prisma, opts.userId);
-    await refuseDisabledAccount(this.prisma, opts.userId);
-    // Nor does a password account with an unverified address (verified-email.ts).
-    await refuseUnverifiedEmail(this.prisma, this.settings, opts.userId);
+    // The account checks of the authorization endpoint: a demo persona, a
+    // disabled account and a password account with an unverified address
+    // approve no device (grant-valves.ts).
+    await refuseGrantFor(this.prisma, this.settings, opts.userId);
     const normalised = opts.userCode.trim().toUpperCase();
     const row = await this.findByUserCode(normalised);
     if (!row) {

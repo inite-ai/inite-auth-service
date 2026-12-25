@@ -14,6 +14,7 @@ import { PROBLEM_SETTINGS } from './problem-settings';
 import { EMAIL_CODE_SETTINGS } from './email-code-settings';
 import { ORGANISATION_SETTINGS } from './organisation-settings';
 import { MAIL_SETTINGS } from './mail-settings';
+import { SECURITY_ALERT_SETTINGS } from './security-alert-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
 import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
 import { SENSITIVE_ACTION_SETTINGS } from './sensitive-action-settings';
@@ -67,6 +68,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...DPOP_SETTINGS,
   ...PROBLEM_SETTINGS,
   ...SECURITY_EVENTS_SETTINGS,
+  ...SECURITY_ALERT_SETTINGS,
   ...SENSITIVE_ACTION_SETTINGS,
   ...ACCESS_POLICY_SETTINGS,
   ...EMAIL_CODE_SETTINGS,

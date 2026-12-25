@@ -84,6 +84,7 @@ const ONE_OF_EACH: SecurityEvent[] = [
   { event: 'device.code_requested', clientId: 'c1', details: leaky },
   { event: 'device.approved', subjectUserId: 'u1', clientId: 'c1', details: leaky },
   { event: 'device.refused', reason: 'access_denied', details: leaky },
+  { event: 'security.alert', rule: 'signup_burst', actor: { kind: 'system' }, details: leaky },
 ];
 
 describe('the security event emitter', () => {

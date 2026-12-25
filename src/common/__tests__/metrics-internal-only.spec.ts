@@ -87,7 +87,8 @@ describe('/metrics is answered to a machine holding metrics:read', () => {
 
   it('the auth.inite.ai path router does not route /metrics', () => {
     const text = readFileSync(join(__dirname, '../../../deploy/docker-compose.prod.yml'), 'utf8');
-    const rule = text.split('\n').find((l) => l.includes('routers.auth-api-path.rule=')) ?? '';
+    // The router's name carries the deploy's SWAP_ID suffix (docs/DEPLOY.md).
+    const rule = text.split('\n').find((l) => /routers\.auth-api-path-[^.]*\.rule=/.test(l)) ?? '';
     expect(rule).not.toBe('');
     expect(rule).not.toContain('/metrics');
   });

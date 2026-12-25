@@ -92,6 +92,10 @@ jobs:
 
   deploy:
     needs: [backend-image, frontend-image]
+    # One deploy at a time, and never cancelled half-way through a swap.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     # Pin to the SFO self-hosted runner so this job never lands on a
     # different host that wouldn't have /opt/projects, traefik-global
     # network, or the docker volumes this deploy step expects.
@@ -99,8 +103,9 @@ jobs:
 
     steps:
     - name: Checkout code
-      # We need deploy/docker-compose.prod.yml from the repo on the
-      # runner so we can copy it into /opt/projects/.
+      # We need deploy/docker-compose.prod.yml (copied into /opt/projects/)
+      # and deploy/gapless-swap.sh from the repo on the runner. Nothing is
+      # built here: the runner pulls the images and swaps containers.
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
     - name: Login to Docker Hub
@@ -134,6 +139,10 @@ jobs:
           echo "SMTP_USER=${{ secrets.SMTP_USER }}"
           echo "SMTP_PASS=${{ secrets.SMTP_PASS }}"
           echo "DOCKERHUB_USERNAME=${{ secrets.DOCKERHUB_USERNAME }}"
+          # The images of this commit, not :latest: a deploy starts exactly
+          # what its own build pushed, and a re-run of an older commit's
+          # workflow brings that commit's images back.
+          echo "IMAGE_TAG=${{ github.sha }}"
           # Telegram sign-in: the switch is a repository variable; a bot's
           # token is the organization secret its product reads too, so it
           # lives in one place (BREAK3_TELEGRAM_BOT_TOKEN: inite-auth-service
@@ -167,7 +176,7 @@ jobs:
 
         cd "$DEPLOY_DIR"
 
-        echo "🔄 Pulling latest Docker images..."
+        echo "🔄 Pulling this commit's Docker images..."
         docker-compose pull auth-service auth-frontend
 
         # Bring up infra first, then migrate against it, then bring up
@@ -193,52 +202,37 @@ jobs:
           sleep 2
         done
 
-        # One migration entrypoint for every install (scripts/migrate.js, the
-        # same command the container CMD runs at boot): it records
-        # 0000_baseline as applied on this already-tracked database (once —
-        # a no-op afterwards), then runs the pinned prisma CLI's
-        # `migrate deploy`. Replaces the old per-deploy
-        # `migrate resolve --applied 0001…` + `npx prisma migrate deploy`:
-        # the CLI was pruned from the image, so npx downloaded whatever
-        # prisma version npm served on each deploy. It is now a runtime
-        # dependency, pinned by the lockfile.
-        echo "🗄️ Running database migrations..."
-        if ! docker-compose run --rm --no-deps auth-service node scripts/migrate.js; then
-          echo "❌ Migration failed — refusing to bring app up against partial schema"
-          docker-compose logs postgres
-          exit 1
-        fi
+        # The two app containers are replaced by deploy/gapless-swap.sh (the
+        # steps and their reasons: docs/DEPLOY.md). Each new container starts
+        # beside the old one; Traefik moves to it once its healthcheck passes
+        # and only then is the old one stopped, so no request meets a gap. A
+        # container that never becomes healthy is removed, the old one keeps
+        # serving, and this job fails.
+        #
+        # The migration is the API swap's one-off step: scripts/migrate.js
+        # (the one migration entrypoint, the same command the container CMD
+        # runs at boot) in the new image, before any container changes. If it
+        # fails nothing is started. The old container keeps running on the
+        # migrated schema until the swap ends, so a migration must be one the
+        # previous release can work with (docs/MIGRATIONS.md).
+        SWAP="$GITHUB_WORKSPACE/deploy/gapless-swap.sh"
+        export COMPOSE=docker-compose
 
-        echo "🚀 Starting app (auth-service, auth-frontend)..."
-        docker-compose up -d auth-service auth-frontend
+        echo "🚀 Swapping auth-service..."
+        "$SWAP" --service auth-service --name inite-auth-service \
+          --image "${{ secrets.DOCKERHUB_USERNAME }}/inite-auth-service:${{ github.sha }}" \
+          --pre 'node scripts/migrate.js' \
+          --health-timeout 180 --stop-grace 30 \
+          --traefik traefik-global \
+          --probe-url "https://${{ env.API_DOMAIN }}/health" \
+          --probe-url "https://${{ env.DOMAIN }}/.well-known/openid-configuration"
 
-        echo "⏳ Polling backend /health (up to 120s)..."
-        for i in $(seq 1 60); do
-          if docker exec inite-auth-service wget --spider -q http://localhost:3002/health 2>/dev/null; then
-            echo "✅ Backend healthy"
-            break
-          fi
-          if [ "$i" = "60" ]; then
-            echo "❌ Backend failed to respond on /health in 120s"
-            docker-compose logs --tail=200 auth-service
-            exit 1
-          fi
-          sleep 2
-        done
-
-        echo "⏳ Polling frontend (up to 60s)..."
-        for i in $(seq 1 30); do
-          if docker exec inite-auth-frontend wget --spider -q http://localhost:3003/ 2>/dev/null; then
-            echo "✅ Frontend healthy"
-            break
-          fi
-          if [ "$i" = "30" ]; then
-            echo "❌ Frontend failed to respond in 60s"
-            docker-compose logs --tail=200 auth-frontend
-            exit 1
-          fi
-          sleep 2
-        done
+        echo "🚀 Swapping auth-frontend..."
+        "$SWAP" --service auth-frontend --name inite-auth-frontend \
+          --image "${{ secrets.DOCKERHUB_USERNAME }}/inite-auth-frontend:${{ github.sha }}" \
+          --health-timeout 120 --stop-grace 30 \
+          --traefik traefik-global \
+          --probe-url "https://${{ env.DOMAIN }}/"
 
         # Seed admin & OAuth clients — non-fatal if they already exist,
         # but a hard failure (script crash) should still surface.

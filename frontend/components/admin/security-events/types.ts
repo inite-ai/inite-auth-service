@@ -69,6 +69,8 @@ export interface AlertRow {
     windowSeconds?: number
     identifierHash?: string
     emailDomain?: string
+    /** What became of the account, for a rule that may suspend it. */
+    suspension?: string
   } | null
 }
 
@@ -81,6 +83,8 @@ export interface Bursts {
   breakdown: RefusalBreakdown[]
   signups: SignupBurst
   alerts: AlertRow[]
+  /** The latest `account.suspended` rows: the same shape as an alert. */
+  suspensions: AlertRow[]
 }
 
 export const EMPTY_BURSTS: Bursts = {
@@ -92,6 +96,7 @@ export const EMPTY_BURSTS: Bursts = {
   breakdown: [],
   signups: { addresses: 0, networks: 0, attempts: 0, created: 0 },
   alerts: [],
+  suspensions: [],
 }
 
 /** The windows the view offers; the API takes any duration from 1m to 7d. */
@@ -104,6 +109,22 @@ export const ALERT_RULE_LABELS: Record<string, string> = {
   same_mailbox_many_addresses: 'One mailbox tried from many addresses',
   new_account_many_addresses: 'A new account signed in from many addresses',
   existing_account_refusals: 'Many refused attempts on one account',
+  account_rate_limit_refusals: 'An account hit the limits on its e-mail address',
+  auto_suspend_cap: 'Automatic suspension reached its hourly ceiling',
+}
+
+/** Why an alert about an account did not suspend it (`details.suspension`). */
+export const SUSPENSION_LABELS: Record<string, string> = {
+  suspended: 'suspended',
+  proven_contact: 'not suspended: proven contact',
+  privileged: 'not suspended: operator, admin or demo',
+  too_old: 'not suspended: older than the age limit',
+  already_disabled: 'already disabled',
+  recently_suspended: 'not suspended: enabled again by an operator',
+  cap_reached: 'not suspended: hourly ceiling reached',
+  switched_off: 'not suspended: switched off',
+  no_account: 'not suspended: no such account',
+  failed: 'not suspended: the disable failed',
 }
 
 /** A long id or hash, shortened for a table cell; the full value is the cell's title. */

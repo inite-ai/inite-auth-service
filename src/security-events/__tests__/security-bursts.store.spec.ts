@@ -29,6 +29,7 @@ describe('the burst queries', () => {
     ['mailboxes', (s) => s.mailboxes(scope)],
     ['new accounts', (s) => s.newAccounts({ ...scope, createdSince: since })],
     ['accounts', (s) => s.accounts(scope)],
+    ['limit hits', (s) => s.limitHits({ ...scope, buckets: ['email-change:daily'] })],
     ['breakdown', (s) => s.breakdown(scope)],
     ['sign-ups', (s) => s.signups(since)],
   ];

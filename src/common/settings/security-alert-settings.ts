@@ -4,6 +4,11 @@ export const ALERT_SIGNUP_BURST_ADDRESSES = 'ALERT_SIGNUP_BURST_ADDRESSES';
 export const ALERT_SAME_MAILBOX_ADDRESSES = 'ALERT_SAME_MAILBOX_ADDRESSES';
 export const ALERT_NEW_ACCOUNT_MANY_ADDRESSES = 'ALERT_NEW_ACCOUNT_MANY_ADDRESSES';
 export const ALERT_EXISTING_ACCOUNT_REFUSALS = 'ALERT_EXISTING_ACCOUNT_REFUSALS';
+export const ALERT_ACCOUNT_RATE_LIMIT_REFUSALS = 'ALERT_ACCOUNT_RATE_LIMIT_REFUSALS';
+export const ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES = 'ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES';
+export const ALERT_AUTO_SUSPEND_ENABLED = 'ALERT_AUTO_SUSPEND_ENABLED';
+export const ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS = 'ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS';
+export const ALERT_AUTO_SUSPEND_MAX_PER_HOUR = 'ALERT_AUTO_SUSPEND_MAX_PER_HOUR';
 
 const GROUP = 'Security alerts';
 const COMMON =
@@ -58,6 +63,64 @@ export const SECURITY_ALERT_SETTINGS: readonly SettingDef[] = [
       'Alert when attempts on one existing account (sign-ins, codes, links, password resets, credential ' +
       'changes, step-ups) were refused at least this many times in the last hour.' +
       COMMON,
+    default: '20',
+  },
+  {
+    key: ALERT_ACCOUNT_RATE_LIMIT_REFUSALS,
+    type: 'text',
+    group: GROUP,
+    label: 'One account: limits hit on its e-mail address',
+    description:
+      'Alert when one signed-in account was refused by a limit at least this many times in the window ' +
+      'below, on changing its e-mail address or asking for its verification mail again. Only refusals ' +
+      'of requests the account made itself are counted.' +
+      COMMON,
+    default: '10',
+  },
+  {
+    key: ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES,
+    type: 'text',
+    group: GROUP,
+    label: 'One account: limits hit, window in minutes',
+    description:
+      'Over how many minutes the refusals above are counted: a whole number from 1 to 1440. Any other ' +
+      'value is not obeyed: the default applies.',
+    default: '60',
+  },
+  {
+    key: ALERT_AUTO_SUSPEND_ENABLED,
+    type: 'flag',
+    group: GROUP,
+    label: 'Suspend an unproven new account an alert is about',
+    description:
+      'When an alert about what an account did itself is raised (a new account signing in from many ' +
+      'addresses; an account hitting the limits on its e-mail address), the account is disabled and ' +
+      'its sessions, refresh tokens and agents are ended, if nobody has proven a contact for it: its ' +
+      'e-mail address is not verified, it has no Telegram or SAML sign-in and no organisation ' +
+      'membership. An account with a verified address, an operator or tenant admin, a demo persona ' +
+      'and an account older than the age below are never suspended: for those the alert is all there ' +
+      'is. The suspension is an `account.suspended` event; Admin → Users → Enable gives the account back.',
+    default: 'true',
+  },
+  {
+    key: ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS,
+    type: 'text',
+    group: GROUP,
+    label: 'Automatic suspension: oldest account, in days',
+    description:
+      'An account created more than this many days ago is never suspended automatically. A whole ' +
+      'number from 1 to 365; any other value is not obeyed: the default applies.',
+    default: '7',
+  },
+  {
+    key: ALERT_AUTO_SUSPEND_MAX_PER_HOUR,
+    type: 'text',
+    group: GROUP,
+    label: 'Automatic suspension: most accounts in an hour',
+    description:
+      'At most this many accounts are suspended automatically in one hour, all rules together. Past ' +
+      'it the alerts are still raised, one more alert (`auto_suspend_cap`) says the ceiling was ' +
+      'reached, and nothing is suspended until the hour is over. A whole number; 0 suspends nobody.',
     default: '20',
   },
 ];

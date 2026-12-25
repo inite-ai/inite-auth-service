@@ -4,13 +4,23 @@ import Redis from 'ioredis';
 import { fakeSettings } from '../../src/common/settings/settings.test-fixture';
 import { RedisService } from '../../src/common/redis.service';
 import { connectSecurityEventSinks } from '../../src/security-events/emit';
+import { AccountStateService } from '../../src/account/account-state.service';
+import { AccountAutoSuspension } from '../../src/security-events/account-auto-suspension';
 import { SecurityAlertsEvaluator } from '../../src/security-events/security-alerts.evaluator';
 import { SecurityBurstsStore } from '../../src/security-events/security-bursts.store';
 import { SecurityEventsService } from '../../src/security-events/security-events.service';
 import { SecurityEventsStore } from '../../src/security-events/security-events.store';
 import { closeDb, db } from './support/db';
 import { E2E_REDIS_HOST, E2E_REDIS_PASSWORD, E2E_REDIS_PORT } from './support/env';
-import { login, signedInPerson, unique, type Person } from './support/flows';
+import {
+  login,
+  refresh,
+  register,
+  signedInPerson,
+  tokensForNewPerson,
+  unique,
+  type Person,
+} from './support/flows';
 import { Visitor, type Reply } from './support/http';
 
 afterAll(closeDb);
@@ -299,19 +309,33 @@ describe('the alert evaluator, on real rows', () => {
   let raw: Redis;
   let restore: () => void;
 
-  const evaluator = (env: Record<string, string>): SecurityAlertsEvaluator =>
-    new SecurityAlertsEvaluator(
-      new SecurityBurstsStore(db() as never),
-      fakeSettings({
-        ALERT_SIGNUP_BURST_ADDRESSES: '0',
-        ALERT_SAME_MAILBOX_ADDRESSES: '0',
-        ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '0',
-        ALERT_EXISTING_ACCOUNT_REFUSALS: '0',
-        ...env,
-      }),
+  const evaluator = (env: Record<string, string>): SecurityAlertsEvaluator => {
+    const settings = fakeSettings({
+      ALERT_SIGNUP_BURST_ADDRESSES: '0',
+      ALERT_SAME_MAILBOX_ADDRESSES: '0',
+      ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '0',
+      ALERT_EXISTING_ACCOUNT_REFUSALS: '0',
+      ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '0',
+      ...env,
+    });
+    const events = new SecurityEventsService(new SecurityEventsStore(db() as never));
+    // The suspension as the application wires it: the operator's disable, on the real tables.
+    const suspension = new AccountAutoSuspension(
+      db() as never,
+      settings,
       redis,
-      new SecurityEventsService(new SecurityEventsStore(db() as never)),
+      new AccountStateService(db() as never, redis),
+      events,
     );
+    return new SecurityAlertsEvaluator(
+      new SecurityBurstsStore(db() as never),
+      settings,
+      redis,
+      events,
+      undefined,
+      suspension,
+    );
+  };
 
   /** The alerts in the table about one subject, waited for: the row is written without being awaited. */
   async function alertsAbout(where: Record<string, unknown>, atLeast = 1) {
@@ -459,5 +483,196 @@ describe('the alert evaluator, on real rows', () => {
       query: { window: '10m', limit: '100', min: '21' },
     });
     expect(rowsOf(counted).find((r) => r.subjectUserId === account)).toMatchObject({ refused: 21 });
+  });
+
+  describe('an account the alert is about is suspended when nobody has proven a contact for it', () => {
+    /** Sign-ins of one account from `count` addresses, as the interceptor writes them. */
+    const signIns = (userId: string, count: number): Seed[] =>
+      fromNetwork(network(), count, count, {
+        event: 'signin.succeeded',
+        outcome: 'success',
+        subjectUserId: userId,
+      });
+    /** A limit that refused the account's own requests `count` times. */
+    async function limitHits(userId: string, count: number, bucket = 'email-change:daily'): Promise<void> {
+      const net = network();
+      await db().securityEvent.createMany({
+        data: Array.from({ length: count }, (_, i) => ({
+          event: 'rate_limit.hit',
+          outcome: 'refused',
+          reason: 'rate_limited',
+          actorKind: 'person',
+          actorUserId: userId,
+          subjectUserId: userId,
+          ip: `${net}.${1 + (i % 200)}`,
+          ipNet: `${net}.0/24`,
+          details: { bucket },
+        })),
+      });
+    }
+    async function suspensionsOf(userId: string, atLeast = 1) {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const found = await db().securityEvent.findMany({
+          where: { event: 'account.suspended', subjectUserId: userId },
+        });
+        if (found.length >= atLeast) return found;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return [];
+    }
+    const stateOf = (userId: string) =>
+      db().user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { disabledAt: true, disabledReason: true },
+      });
+    /** A person holding a token pair whose address is then marked as never verified. */
+    async function unprovenWithTokens() {
+      const pair = await tokensForNewPerson();
+      await db().user.update({ where: { id: pair.person.userId }, data: { emailVerified: false } });
+      return pair;
+    }
+    // The hourly ceiling is one counter in Redis for the whole file.
+    beforeEach(async () => {
+      await raw.del('security-alerts:suspended:hour', 'security-alerts:raised:auto_suspend_cap:all');
+    });
+
+    it('a new unverified account over the threshold is disabled, its tokens are revoked, and an operator gives it back', async () => {
+      const pair = await unprovenWithTokens();
+      const userId = pair.person.userId;
+      await seed(signIns(userId, 7));
+      const job = evaluator({ ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '5' });
+      const raised = await job.evaluate();
+      expect(raised.find((a) => a.subject === userId)).toMatchObject({ suspension: 'suspended' });
+
+      expect(await stateOf(userId)).toMatchObject({
+        disabledAt: expect.any(Date),
+        disabledReason: 'auto:new_account_many_addresses',
+      });
+      expect(await db().refreshToken.count({ where: { userId, revoked: false } })).toBe(0);
+      expect((await refresh(pair.visitor, pair.clientId, pair.refresh_token)).status).toBe(400);
+      const signIn = await new Visitor().post('/v1/auth/password/login', {
+        json: { email: pair.person.email, password: pair.person.password },
+      });
+      expect(signIn.status).toBe(401);
+
+      const [suspended] = await suspensionsOf(userId);
+      expect(suspended).toMatchObject({ outcome: 'success', actorKind: 'system', ip: null });
+      expect(suspended!.details).toMatchObject({
+        rule: 'new_account_many_addresses',
+        threshold: 5,
+        windowSeconds: 86_400,
+      });
+      // The seeded addresses, and the one the person really signed in from.
+      expect((suspended!.details as { count: number }).count).toBeGreaterThanOrEqual(7);
+      const [alert] = await alertsAbout({ subjectUserId: userId });
+      expect(alert!.details).toMatchObject({ suspension: 'suspended' });
+
+      // More passes: nothing more happens to it.
+      await job.evaluate();
+      await job.evaluate();
+      expect(await suspensionsOf(userId)).toHaveLength(1);
+
+      // The operator sees it with the other events and enables the account; the same counts do not suspend it again.
+      const operator = await personWith({ roles: ['superadmin'] });
+      const listed = await new Visitor().get('/v1/admin/security-events', {
+        bearer: operator,
+        query: { event: 'account.suspended', userId },
+      });
+      expect(listed.status).toBe(200);
+      expect(rowsOf(listed)).toHaveLength(1);
+      const enabled = await new Visitor().post(`/v1/admin/users/${userId}/enable`, {
+        bearer: operator,
+        json: { reason: 'checked' },
+      });
+      expect(enabled.status).toBeLessThan(300);
+      await job.evaluate();
+      expect(await stateOf(userId)).toEqual({ disabledAt: null, disabledReason: null });
+    });
+
+    it('a verified account over the threshold is alerted on and keeps everything', async () => {
+      const pair = await tokensForNewPerson();
+      const userId = pair.person.userId;
+      await seed(signIns(userId, 9));
+      const raised = await evaluator({ ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '5' }).evaluate();
+      expect(raised.find((a) => a.subject === userId)).toMatchObject({ suspension: 'proven_contact' });
+      expect(await stateOf(userId)).toEqual({ disabledAt: null, disabledReason: null });
+      expect((await refresh(pair.visitor, pair.clientId, pair.refresh_token)).status).toBe(200);
+      expect(await alertsAbout({ subjectUserId: userId })).toHaveLength(1);
+      expect(await suspensionsOf(userId, 1)).toEqual([]);
+    });
+
+    it('an operator with an unverified address is alerted on, never suspended', async () => {
+      const person = await register(new Visitor());
+      await db().user.update({ where: { id: person.userId }, data: { metadata: { roles: ['admin'] } } });
+      await seed(signIns(person.userId, 9));
+      const raised = await evaluator({ ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '5' }).evaluate();
+      expect(raised.find((a) => a.subject === person.userId)).toMatchObject({ suspension: 'privileged' });
+      expect(await stateOf(person.userId)).toEqual({ disabledAt: null, disabledReason: null });
+    });
+
+    it('with the switch off an unverified account is alerted on and left alone', async () => {
+      const person = await register(new Visitor());
+      await seed(signIns(person.userId, 9));
+      const raised = await evaluator({
+        ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '5',
+        ALERT_AUTO_SUSPEND_ENABLED: 'false',
+      }).evaluate();
+      expect(raised.find((a) => a.subject === person.userId)).toMatchObject({ suspension: 'switched_off' });
+      expect(await stateOf(person.userId)).toEqual({ disabledAt: null, disabledReason: null });
+      expect(await login(new Visitor(), person)).toEqual(expect.any(String));
+    });
+
+    it('limits hit on the e-mail address: a count of the account itself, alerted on and suspended', async () => {
+      const unverified = await register(new Visitor());
+      const verified = await signedInPerson(new Visitor());
+      const under = await register(new Visitor());
+      await limitHits(unverified.userId, 12);
+      await limitHits(verified.userId, 12, 'POST /v1/auth/identity/email/change');
+      await limitHits(under.userId, 9);
+      // A limit of another route is not counted, however often it refused.
+      const elsewhere = await register(new Visitor());
+      await limitHits(elsewhere.userId, 40, 'POST /v1/auth/password/login');
+
+      const raised = await evaluator({ ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '10' }).evaluate();
+      const about = (userId: string) => raised.find((a) => a.subject === userId);
+      expect(about(unverified.userId)).toMatchObject({
+        rule: 'account_rate_limit_refusals',
+        count: 12,
+        suspension: 'suspended',
+      });
+      expect(about(verified.userId)).toMatchObject({ count: 12, suspension: 'proven_contact' });
+      expect(about(under.userId)).toBeUndefined();
+      expect(about(elsewhere.userId)).toBeUndefined();
+
+      expect(await stateOf(unverified.userId)).toMatchObject({
+        disabledAt: expect.any(Date),
+        disabledReason: 'auto:account_rate_limit_refusals',
+      });
+      expect(await stateOf(verified.userId)).toEqual({ disabledAt: null, disabledReason: null });
+      const [suspended] = await suspensionsOf(unverified.userId);
+      expect(suspended!.details).toMatchObject({
+        rule: 'account_rate_limit_refusals',
+        count: 12,
+        threshold: 10,
+        buckets: ['email-change:daily'],
+      });
+    });
+
+    it('past the hourly ceiling accounts are alerted on and not suspended, and one alert says so', async () => {
+      const people = [];
+      for (let i = 0; i < 4; i++) people.push(await register(new Visitor()));
+      for (const person of people) await limitHits(person.userId, 11 + people.indexOf(person));
+      const since = new Date();
+      const job = evaluator({ ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '10', ALERT_AUTO_SUSPEND_MAX_PER_HOUR: '2' });
+      await job.evaluate();
+      await job.evaluate();
+
+      const ids = people.map((p) => p.userId);
+      const disabled = await db().user.count({ where: { id: { in: ids }, disabledAt: { not: null } } });
+      expect(disabled).toBe(2);
+      for (const id of ids) expect(await alertsAbout({ subjectUserId: id })).toHaveLength(1);
+      const said = await alertsAbout({ ts: { gte: since }, details: { path: ['rule'], equals: 'auto_suspend_cap' } });
+      expect(said).toHaveLength(1);
+    });
   });
 });

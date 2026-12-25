@@ -57,6 +57,16 @@ describe('AccountStateService security events', () => {
     });
   });
 
+  it('a disable the server made by itself says so to the relying parties', async () => {
+    const ssf = { emit: jest.fn(async () => undefined) };
+    await build(active, ssf).service.disable(id, { actor: 'system:security-alerts', cause: 'auto_suspend' });
+    expect(ssf.emit).toHaveBeenCalledWith({
+      eventType: ACCOUNT_DISABLED,
+      subject: did,
+      claims: { reason: 'auto_suspend' },
+    });
+  });
+
   it('disable of an already disabled account emits again', async () => {
     const ssf = { emit: jest.fn(async () => undefined) };
     await build({ ...active, disabledAt: new Date() }, ssf).service.disable(id);

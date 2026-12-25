@@ -62,6 +62,16 @@ export interface AccountRefusals {
   lastAt: Date;
 }
 
+/** A signed-in account, by the times a limit refused a request it made itself. */
+export interface AccountLimitHits {
+  subjectUserId: string;
+  refused: number;
+  addresses: number;
+  /** Which limits: `details.bucket` of the `rate_limit.hit` events. */
+  buckets: string[];
+  lastAt: Date;
+}
+
 /** Refusals of one event at one door for one reason. */
 export interface RefusalBreakdown {
   event: string;

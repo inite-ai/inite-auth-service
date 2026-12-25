@@ -38,10 +38,11 @@ an event without the fields its entry requires, does not compile.
 | `client.registered` | success | the client, and whether it registered itself (`dcr`) or an operator created it (`admin`) |
 | `admin.action` | success / failure | the audited operator action, its target |
 | `policy.refused` | refused | a 403: the route as declared, who was refused, a reason code |
-| `rate_limit.hit` | refused | a 429: the route |
+| `rate_limit.hit` | refused | a 429: the route, or the name of a limit counted per account (`email-change:daily`). The actor is the signed-in account when the browser's session names one |
 | `challenge.failed` | refused | a hosted-form door was asked without a solved Turnstile token: the route, the form's action in `details.challengeAction`, the verifier's codes (`missing-input-response`, `invalid-input-response`, `timeout-or-duplicate`, `hostname-mismatch`, `action-mismatch`). Never the token |
 | `challenge.unavailable` | failure | the token could not be verified (the verifier did not answer, answered with an error, or the replay store was away): the route, a reason code, and `details.letThrough` — whether `TURNSTILE_FAIL_OPEN` let the request on |
 | `security.alert` | failure | a count over these events passed a threshold (see Alerts): the rule, the count, the threshold and the window in `details`, and what it is about: an account, or a mailbox as its keyed hash and domain. Written by the server itself (`actorKind` `system`), with no address |
+| `account.suspended` | success | the server disabled an account an alert was about, because nobody had proven a contact for it (see Automatic suspension): the rule, the count, the threshold and the window in `details`. Written by the server itself (`actorKind` `system`), with no address. The `account.disabled` event of the same moment is the disable itself |
 | `audit.recorded` | success / failure | an audit-trail entry with no catalogue event of its own yet, under its audit name |
 
 Every existing `OAuthAuditService.record` call is also emitted here under its
@@ -127,6 +128,7 @@ table or the metric is the notification.
 | `ALERT_SAME_MAILBOX_ADDRESSES` | `5` | `same_mailbox_many_addresses` | distinct addresses that tried one mailbox or wallet | 1 hour |
 | `ALERT_NEW_ACCOUNT_MANY_ADDRESSES` | `5` | `new_account_many_addresses` | distinct addresses an account created in the last 7 days signed in from | 24 hours |
 | `ALERT_EXISTING_ACCOUNT_REFUSALS` | `20` | `existing_account_refusals` | refused attempts on one existing account | 1 hour |
+| `ALERT_ACCOUNT_RATE_LIMIT_REFUSALS` | `10` | `account_rate_limit_refusals` | times a limit refused a request one signed-in account made itself, on changing its e-mail address or asking for its verification mail again | `ALERT_ACCOUNT_RATE_LIMIT_WINDOW_MINUTES` (`60`; 1 to 1440) |
 
 - `0` turns a rule off. A value that is not a whole number is not obeyed:
   the default applies.
@@ -139,4 +141,43 @@ table or the metric is the notification.
   would be written again by every pass.
 - At most 20 subjects per rule are alerted on in one pass.
 - An alert is kept as long as change events are (`SECURITY_EVENTS_RETENTION`).
+
+### Automatic suspension
+
+Two rules count only what an account did itself, signed in:
+`new_account_many_addresses` and `account_rate_limit_refusals`. For those the
+evaluator also hands the account to
+`src/security-events/account-auto-suspension.ts`, which disables it by the
+path an operator's "disable" takes (`AccountStateService.disable`: sessions,
+refresh tokens, agents and mailed links end with it; `disabledReason` is
+`auto:<rule>`) and writes `account.suspended`. An operator gives the account
+back with the existing enable action.
+
+An account is suspended only when all of this holds:
+
+- `ALERT_AUTO_SUSPEND_ENABLED` is on (default `true`);
+- nobody has proven a contact for it: its e-mail address is not verified, it
+  has no Telegram or SAML sign-in, and no organisation has it as a member;
+- it is not an operator, a tenant admin or a demo persona (`users.metadata`);
+- it was created at most `ALERT_AUTO_SUSPEND_MAX_ACCOUNT_AGE_DAYS` ago
+  (default `7`);
+- it is not disabled already, and was not suspended here in the last 24
+  hours (an account an operator enabled again is not suspended a second time
+  by the counts that suspended it);
+- fewer than `ALERT_AUTO_SUSPEND_MAX_PER_HOUR` accounts (default `20`) were
+  suspended in the last hour, all rules together. Past that the alerts are
+  still raised, one `security.alert` with the rule `auto_suspend_cap` says
+  so, and nothing more is suspended until the hour is over.
+
+Otherwise the alert is all there is, and its `details.suspension` says why:
+`proven_contact`, `privileged`, `too_old`, `already_disabled`,
+`recently_suspended`, `cap_reached`, `switched_off`, `no_account` or `failed`.
+A verified account is never suspended by a count: a person who travels or
+changes network keeps their account. The rules about what anybody can do to
+an account (`same_mailbox_many_addresses`, `existing_account_refusals`) never
+suspend: they would let a stranger close somebody's account.
+
+The suspension is asked on every pass, not once per wave: an account left
+alone while the switch was off or the ceiling reached is taken when that is
+over.
 

@@ -7,6 +7,7 @@ import {
   REFUSED_ATTEMPT_EVENT_NAMES,
 } from './catalogue';
 import type {
+  AccountLimitHits,
   AccountRefusals,
   BurstScope,
   MailboxBurst,
@@ -128,6 +129,30 @@ export class SecurityBurstsStore {
        WHERE ts >= ${scope.since}
          AND event IN (${names(REFUSED_ATTEMPT_EVENT_NAMES)})
          AND "subjectUserId" IS NOT NULL
+       GROUP BY 1
+      HAVING count(*) >= ${scope.min}
+       ORDER BY 2 DESC, 1
+       LIMIT ${scope.limit}`);
+  }
+
+  /**
+   * Signed-in accounts, by the times a limit of `buckets` refused a request
+   * the account made itself (`actorUserId`): nobody else can add to the count.
+   */
+  limitHits(scope: BurstScope & { buckets: readonly string[] }): Promise<AccountLimitHits[]> {
+    if (scope.buckets.length === 0) return Promise.resolve([]);
+    return this.prisma.$queryRaw<AccountLimitHits[]>(Prisma.sql`
+      SELECT "actorUserId" AS "subjectUserId",
+             count(*)::int AS "refused",
+             count(DISTINCT ${address()})::int AS "addresses",
+             coalesce(array_agg(DISTINCT details->>'bucket'), '{}') AS "buckets",
+             max(ts) AS "lastAt"
+        FROM security_events
+       WHERE ts >= ${scope.since}
+         AND event = 'rate_limit.hit'
+         AND "actorKind" = 'person'
+         AND "actorUserId" IS NOT NULL
+         AND details->>'bucket' IN (${names(scope.buckets)})
        GROUP BY 1
       HAVING count(*) >= ${scope.min}
        ORDER BY 2 DESC, 1

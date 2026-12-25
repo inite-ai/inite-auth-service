@@ -44,6 +44,8 @@ export interface AccountActor {
   /** DID or client id of the operator, for the audit row. */
   actor?: string | null;
   reason?: string | null;
+  /** Why, for the relying parties (the CAEP event's reason). An operator's action when absent. */
+  cause?: 'auto_suspend';
 }
 
 /**
@@ -202,7 +204,7 @@ export class AccountStateService {
       },
     });
     const ended = await this.endAccess(userId);
-    await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
+    await this.signal(CAEP_EVENTS.accountDisabled, user.did, by.cause ?? 'admin_disable');
     await this.audit?.record({
       event: 'admin.user.disabled',
       sub: user.did,

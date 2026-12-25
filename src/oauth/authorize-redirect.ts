@@ -1,3 +1,4 @@
+import { deploymentSetting } from '../common/deployment-config';
 import { Request } from 'express';
 import { ResolvedAuthorizeParams } from './dto/oauth-requests';
 import { AccountChoice } from './account-choice';
@@ -59,7 +60,7 @@ const CARRIED_AUTHORIZE_PARAMS: ReadonlyArray<readonly [string, keyof ResolvedAu
  * compare it with the server it started the flow with.
  */
 export function authorizationIssuer(): string {
-  return process.env.OIDC_ISSUER || 'http://localhost:3002';
+  return deploymentSetting('OIDC_ISSUER') || 'http://localhost:3002';
 }
 
 /** Build a /login or /consent redirect carrying the OAuth params forward. */
@@ -69,7 +70,7 @@ export function buildClientRedirect(
   ctx: { params: ResolvedAuthorizeParams; stepUp?: boolean; accountChoice?: AccountChoice },
 ): string {
   const p = ctx.params;
-  const url = new URL(path, process.env.FRONTEND_URL || `https://${req.headers.host}`);
+  const url = new URL(path, deploymentSetting('FRONTEND_URL') || `https://${req.headers.host}`);
   for (const [queryKey, paramKey] of CARRIED_AUTHORIZE_PARAMS) {
     const value = p[paramKey];
     if (value) url.searchParams.set(queryKey, value);

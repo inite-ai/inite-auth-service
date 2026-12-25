@@ -6,6 +6,7 @@
  * Mirrors `@inite/security/server` (inite-shared#62, `safeFetch.ts`) so the
  * two can be swapped once auth-service depends on the package.
  */
+import { deploymentSetting } from './deployment-config';
 import net from 'node:net';
 
 export type BlockedReason =
@@ -143,7 +144,7 @@ function checkHost(host: string, allowed: string[]): void {
  */
 export function checkUrl(raw: string | URL, o: UrlPolicy = {}): URL {
   const u = parseUrl(raw);
-  checkScheme(u, o.requireHttps ?? process.env.NODE_ENV === 'production');
+  checkScheme(u, o.requireHttps ?? deploymentSetting('NODE_ENV') === 'production');
   if (u.username || u.password) {
     throw new BlockedFetch('credentials', 'credentials in the URL');
   }

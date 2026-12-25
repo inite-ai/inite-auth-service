@@ -20,6 +20,7 @@
  * `json` and an injectable `resolve` for tests. Swap it for the package once
  * auth-service depends on inite-shared.
  */
+import { deploymentSetting } from './deployment-config';
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -67,8 +68,8 @@ const systemResolve: Resolve = (hostname) =>
  * localhost can receive a back-channel logout in development.
  */
 function envAllowedPrivateHosts(): string[] {
-  if (process.env.NODE_ENV === 'production') return [];
-  return (process.env.OUTBOUND_ALLOW_PRIVATE_HOSTS ?? '')
+  if (deploymentSetting('NODE_ENV') === 'production') return [];
+  return (deploymentSetting('OUTBOUND_ALLOW_PRIVATE_HOSTS') ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);

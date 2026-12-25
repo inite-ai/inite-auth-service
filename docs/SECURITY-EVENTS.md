@@ -54,13 +54,26 @@ an event without the fields its entry requires, does not compile.
 | `account.created` | success | the door, the account, whether a contact was proven |
 | `signup.refused` | refused | no account for this address and none takes it: the door (a sign-up door, `email-change` or `password-reset`), a reason code (`email_domain_refused`, `mail_domain_unreachable`, `verified_domain_limit`, `verified_mx_limit`), the domain of the address in `details.emailDomain`, and for a limit the limit and the mail host |
 | `passkey.added`, `passkey.removed`, `passkey.refused` | success / refused | door `passkey`, the account, the passkey's row id as the target; on a refused registration the reason (`proof_failed`, `challenge_expired`, `conflict`). A refused passkey sign-in is `signin.refused` with door `passkey` and the reason (`unknown_credential`, `proof_failed`, `counter_regressed`, `challenge_expired`) |
-| `account.disabled`, `account.enabled` | success | the account, the operator |
+| `account.disabled`, `account.enabled` | success | the account, the operator, `details.from` and `details.to` (`active`, `disabled`). Written with the change |
 | `token.issued`, `token.refreshed`, `token.revoked`, `token.refused` | success / refused | the grant, the client, the reason on refusal |
 | `token.scopes_withheld.no_organisation` | refused | the account, the client, the scopes left out |
 | `consent.granted`, `consent.refused`, `consent.revoked` | success / refused | the account, the client, the scopes |
 | `client.registered` | success | the client, and whether it registered itself (`dcr`) or an operator created it (`admin`) |
-| `admin.action` | success / failure | the audited operator action, its target |
+| `admin.action` | success / failure | an operator action with no event of its own: `details.action` names it (`admin.user.updated`, `admin.machine_operator`, `admin.signup.disposable_list.refresh`, the federation, SAML, SCIM and SSF configuration actions), with its target |
 | `setting.changed` | success | a runtime setting set or reset: the key as the target, the operator, `details.action` (`set`, `reset`), and the effective value before and after in `details.old` and `details.new`. A setting that holds a secret has neither: `details.value` is `changed` |
+| `client.updated` | success / failure | an operator's edit of a client: `details.changedFields`, and for the security-relevant fields (redirects, scopes, grants, audiences, `active`, tenant, the first-party and operator marks, the authentication method) `details.old` and `details.new` as `field=value`. Deactivating a client is this event with `active=false` |
+| `client.suspended`, `client.resumed` | success | the kill switch: the operator, the reason, and what was revoked (refresh tokens, codes, agents, people affected) |
+| `client.secret_rotated`, `client.deleted` | success / failure | the client, the operator |
+| `client.reaped` | success | the sweep removed self-registered clients nobody used: `details.count` |
+| `api_key.created`, `api_key.revoked` | success / failure | the operator, the key's id as the target. Never the key |
+| `privilege.platform_role_changed` | success | the platform roles of an account were set: the account, the operator, `details.old`, `details.new`. Written with the change |
+| `privilege.service_role_changed` | success | a service granted or took a role at its own door (partner roles): the account, the calling client, `details.old`, `details.new`. Written with the change |
+| `membership.added`, `membership.removed`, `membership.role_changed` | success / failure | membership of an application organisation, written by the product that owns it: the client, the organisation as the target, the role. `membership.role_changed` is the product's "add or set the role" call |
+| `org.owner_transferred` | success / failure | the organisation, the new owner |
+| `account.deleted` | success | the account, `details.cause` (`operator`, `unverified_expired`) |
+| `account.locked` | refused | too many wrong passwords: the account, `details.failedCount`, `details.lockoutUntil` |
+| `token.refresh.reuse_detected` | refused | a rotated refresh token was presented again and its family was revoked: the client, the account |
+| `session.revoked` | success | sessions of an account were ended: `details.scope` (`one`, `all`), and `details.cause: operator` for an operator's emergency sign-out |
 | `policy.refused` | refused | a 403: the route as declared, who was refused, a reason code |
 | `rate_limit.hit` | refused | a 429: the route |
 | `challenge.failed` | refused | a hosted-form door was asked without a solved Turnstile token: the route, the form's action in `details.challengeAction`, the verifier's codes (`missing-input-response`, `invalid-input-response`, `timeout-or-duplicate`, `hostname-mismatch`, `action-mismatch`). Never the token |

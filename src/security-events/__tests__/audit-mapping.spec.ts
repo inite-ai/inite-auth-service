@@ -41,22 +41,34 @@ describe('an audited action is a security event', () => {
       { event: 'token.refreshed', details: { variant: 'grace_reuse' } },
     ],
     ['token.failed.invalid_credentials', { event: 'token.refused', reason: 'invalid_credentials' }],
-    ['token.failed.refresh_reuse', { event: 'token.refused', reason: 'refresh_reuse' }],
+    ['token.failed.refresh_reuse', { event: 'token.refresh.reuse_detected', reason: 'refresh_reuse' }],
     ['resource.failed.dpop', { event: 'token.refused', reason: 'resource_dpop' }],
     ['auth.flood.ip_blocked', { event: 'rate_limit.hit', bucket: 'auth.flood.ip_blocked' }],
     [
       'client.secret_rotated',
-      { event: 'admin.action', action: 'client.secret_rotated', targetType: 'client' },
+      { event: 'client.secret_rotated', clientId: 'c1', targetType: 'client', targetId: 'c1' },
     ],
     [
       'api_key.created',
-      { event: 'admin.action', action: 'api_key.created', targetType: 'api_key' },
+      { event: 'api_key.created', targetType: 'api_key' },
     ],
     [
       'admin.user.sessions_revoked',
       { event: 'admin.action', action: 'admin.user.sessions_revoked', targetType: 'user' },
     ],
-    ['member_upsert', { event: 'audit.recorded', name: 'member_upsert' }],
+    ['member_upsert', { event: 'membership.role_changed', targetType: 'organization' }],
+    ['member_accept', { event: 'membership.added' }],
+    ['member_remove', { event: 'membership.removed' }],
+    ['owner_transfer', { event: 'org.owner_transferred' }],
+    ['membership.customer.created', { event: 'membership.added' }],
+    ['client.updated', { event: 'client.updated', clientId: 'c1' }],
+    ['client.deactivated', { event: 'client.updated', clientId: 'c1' }],
+    ['client.deleted', { event: 'client.deleted', clientId: 'c1' }],
+    ['api_key.revoked', { event: 'api_key.revoked', targetType: 'api_key' }],
+    ['account.unverified.removed', { event: 'account.deleted' }],
+    // Still generic: an operator action or an audit entry with no event of its own.
+    ['role_upsert', { event: 'audit.recorded', name: 'role_upsert' }],
+    ['admin.machine_operator', { event: 'admin.action', action: 'admin.machine_operator' }],
     ['account.email_first_proof', { event: 'audit.recorded', name: 'account.email_first_proof' }],
   ])('%s', (name, expected) => {
     expect(securityEventFromAudit({ event: name, clientId: 'c1', success: true })).toMatchObject(
@@ -213,5 +225,41 @@ describe('an audited action is a security event', () => {
         }),
       ]);
     });
+  });
+});
+
+describe('a typed event keeps what the audit call said', () => {
+  it('an edit of a client carries the old and the new of its security-relevant fields', () => {
+    const event = securityEventFromAudit({
+      event: 'client.updated',
+      clientId: 'c1',
+      sub: 'did:key:operator',
+      success: true,
+      metadata: {
+        changedFields: ['allowedScopes', 'name'],
+        old: ['allowedScopes=openid'],
+        new: ['allowedScopes=admin openid'],
+      },
+    });
+    expect(event).toMatchObject({
+      event: 'client.updated',
+      actor: { kind: 'operator', userId: 'did:key:operator' },
+      details: { old: ['allowedScopes=openid'], new: ['allowedScopes=admin openid'] },
+    });
+  });
+
+  it('an audited action that failed is a failure under its own event', () => {
+    expect(
+      securityEventFromAudit({ event: 'client.deleted', clientId: 'c1', success: false }),
+    ).toMatchObject({ event: 'client.deleted', failed: true });
+    expect(
+      securityEventFromAudit({ event: 'member_remove', clientId: 'app', success: false }),
+    ).toMatchObject({ event: 'membership.removed', failed: true });
+  });
+
+  it('a replayed refresh token says the family was revoked', () => {
+    expect(
+      securityEventFromAudit({ event: 'token.failed.refresh_reuse', clientId: 'c1', success: false }),
+    ).toMatchObject({ details: { familyRevoked: true } });
   });
 });

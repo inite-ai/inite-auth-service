@@ -198,7 +198,7 @@ describe('a change is written with its security event', () => {
     expect(put.status).toBe(200);
     const rows = await eventsOf({ subjectUserId: person.userId, actorUserId: admin.did });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ targetType: 'user', targetId: person.userId });
+    expect(rows[0]).toMatchObject({ event: 'privilege.platform_role_changed', actorKind: 'operator' });
     expect(rows[0]!.details).toMatchObject({ new: ['user', 'admin'] });
   });
 });

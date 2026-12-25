@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSelfAgent } from './self-agent';
+import { emitSecurityEvent } from '../security-events/emit';
 
 /**
  * Stale, unused RFC 7591 dynamically-registered clients accumulate over
@@ -67,6 +68,11 @@ export class DcrReaperService {
       where: { id: { in: reapableIds } },
     });
     this.logger.log(`Reaped ${reapableIds.length} stale unused DCR client(s)`);
+    emitSecurityEvent({
+      event: 'client.reaped',
+      actor: { kind: 'system' },
+      details: { count: reapableIds.length },
+    });
   }
 
   /**

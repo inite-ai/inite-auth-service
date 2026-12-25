@@ -85,14 +85,12 @@ export class PartnerRoleService {
     roles: { user: UserRow; before: string[]; after: string[] },
   ): Promise<boolean> {
     const event: SecurityEvent = {
-      event: 'admin.action',
-      action: 'service.user.partner_role',
+      event: 'privilege.service_role_changed',
       actor: { kind: 'machine', clientId: caller.clientId },
       clientId: caller.clientId,
       subjectUserId: roles.user.id,
-      targetType: 'user',
-      targetId: roles.user.id,
       details: {
+        door: 'partner_role',
         change: input.action,
         partnerCode: input.code,
         old: partnerRolesOf(roles.before),

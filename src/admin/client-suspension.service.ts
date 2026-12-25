@@ -211,8 +211,7 @@ export class ClientSuspensionService {
     detail: { clientId: string } & Record<string, unknown>,
   ): SecurityEvent {
     return {
-      event: 'admin.action',
-      action,
+      event: action,
       actor: { kind: 'operator', userId: by.actor },
       clientId: detail.clientId,
       targetType: 'client',

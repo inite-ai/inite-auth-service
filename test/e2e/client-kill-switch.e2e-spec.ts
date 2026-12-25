@@ -105,7 +105,12 @@ describe('suspending a client ends its agents and signals each person', () => {
     expect(events[SESSION_REVOKED]).toMatchObject({ reason: 'client_suspended', client_id: clientId });
 
     const [event] = await db().securityEvent.findMany({ where: { targetId: clientId, targetType: 'client' } });
-    expect(event).toMatchObject({ clientId, actorKind: 'operator', outcome: 'success' });
+    expect(event).toMatchObject({
+      event: 'client.suspended',
+      clientId,
+      actorKind: 'operator',
+      outcome: 'success',
+    });
     expect(event!.details).toMatchObject({ agentsRevoked: 2, subjectsAffected: 2, refreshTokensRevoked: 2 });
   });
 

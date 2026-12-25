@@ -72,7 +72,12 @@ describe('account state', () => {
         subjectUserId: USER,
         actorKind: 'operator',
         actorUserId: OPERATOR,
-        details: expect.objectContaining({ reason: 'fraud', refreshTokensRevoked: 2 }),
+        details: expect.objectContaining({
+          from: 'active',
+          to: 'disabled',
+          reason: 'fraud',
+          refreshTokensRevoked: 2,
+        }),
       }),
     ]);
     // One event: the audit row is written alone.
@@ -105,6 +110,7 @@ describe('operator actions on an account', () => {
     await service.updateUserRoles(USER, ['user', 'superadmin'], OPERATOR);
     expect(writtenEvents(prisma)).toEqual([
       expect.objectContaining({
+        event: 'privilege.platform_role_changed',
         actorUserId: OPERATOR,
         subjectUserId: USER,
         details: expect.objectContaining({ old: ['user'], new: ['user', 'superadmin'] }),
@@ -119,15 +125,42 @@ describe('operator actions on an account', () => {
       { name: 'Somebody Else', email: 'other@example.test', metadata: { roles: ['admin'] } },
       OPERATOR,
     );
-    const [row] = writtenEvents(prisma);
+    const [row, privilege] = writtenEvents(prisma);
+    expect(row).toMatchObject({ event: 'admin.action' });
     expect(row!.details).toMatchObject({
+      action: 'admin.user.updated',
       fields: ['name', 'email'],
       metadataKeys: ['roles'],
       emailChanged: true,
-      oldRoles: ['user'],
-      newRoles: ['admin'],
+    });
+    // Roles written through `metadata` are a change of privilege like any other.
+    expect(privilege).toMatchObject({
+      event: 'privilege.platform_role_changed',
+      subjectUserId: USER,
+      actorUserId: OPERATOR,
+      details: expect.objectContaining({ old: ['user'], new: ['admin'] }),
     });
     expect(JSON.stringify([row, captured.lines])).not.toMatch(/Somebody Else|other@example\.test/);
+  });
+
+  it('a deletion is `account.deleted` by the operator; an emergency sign-out is `session.revoked`', async () => {
+    const { prisma, service } = build();
+    await service.revokeAllUserSessions(USER, { actor: OPERATOR, reason: 'leak' });
+    await service.deleteUser(USER, OPERATOR);
+    expect(writtenEvents(prisma)).toEqual([
+      expect.objectContaining({
+        event: 'session.revoked',
+        subjectUserId: USER,
+        actorUserId: OPERATOR,
+        details: expect.objectContaining({ scope: 'all', cause: 'operator', reason: 'leak' }),
+      }),
+      expect.objectContaining({
+        event: 'account.deleted',
+        subjectUserId: USER,
+        actorUserId: OPERATOR,
+        details: expect.objectContaining({ cause: 'operator' }),
+      }),
+    ]);
   });
 
   it('a delete that cannot be recorded is not announced as a purge', async () => {
@@ -170,6 +203,7 @@ describe('client suspension', () => {
     await service.suspend('partner-app', { actor: OPERATOR, reason: 'reported' });
     expect(writtenEvents(prisma)).toEqual([
       expect.objectContaining({
+        event: 'client.suspended',
         actorUserId: OPERATOR,
         clientId: 'partner-app',
         targetType: 'client',
@@ -206,6 +240,7 @@ describe('the partner role door', () => {
     await service.apply({ clientId: 'inite-ai' }, grant);
     expect(writtenEvents(prisma)).toEqual([
       expect.objectContaining({
+        event: 'privilege.service_role_changed',
         actorKind: 'machine',
         actorClientId: 'inite-ai',
         subjectUserId: USER,

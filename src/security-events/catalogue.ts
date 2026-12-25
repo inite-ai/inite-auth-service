@@ -90,6 +90,11 @@ interface Target {
   targetId?: string | null;
 }
 
+/** An event taken from an audit call: its target, and whether the audited action failed. */
+interface Audited extends Target {
+  failed?: boolean;
+}
+
 export type SecurityEvent =
   | (Common & { event: 'signin.succeeded'; door: SignInDoor })
   | (Common & { event: 'signin.refused'; door: SignInDoor; reason: string })
@@ -122,6 +127,33 @@ export type SecurityEvent =
    * that holds a secret has neither: `details.value` is `changed`.
    */
   | (Common & { event: 'setting.changed'; targetType: 'setting'; targetId: string })
+  /**
+   * An OAuth client was changed by an operator. `details.fields` names what
+   * was sent; `details.old` and `details.new` hold the security-relevant
+   * ones (redirects, scopes, grants, audiences, `active`, the first-party
+   * and operator marks, the authentication method) as `field=value` lists.
+   */
+  | (Common & Audited & { event: 'client.updated'; clientId: string })
+  /** The kill switch (admin/client-suspension.service.ts): what was revoked is in `details`. */
+  | (Common & Audited & { event: 'client.suspended' | 'client.resumed'; clientId: string })
+  | (Common & Audited & { event: 'client.secret_rotated' | 'client.deleted'; clientId: string })
+  /** Self-registered clients nobody used were removed by the sweep: `details.count`, `details.clientIds`. */
+  | (Common & { event: 'client.reaped' })
+  | (Common & Audited & { event: 'api_key.created' | 'api_key.revoked' })
+  /** The platform roles of an account (`user`, `admin`, `superadmin`): `details.old`, `details.new`. */
+  | (Common & { event: 'privilege.platform_role_changed'; subjectUserId: string })
+  /** A role a service grants or takes at its own door (partner roles): `details.old`, `details.new`. */
+  | (Common & { event: 'privilege.service_role_changed'; subjectUserId: string })
+  /** Membership of an application organisation, written by the product that owns it. */
+  | (Common &
+      Audited & { event: 'membership.added' | 'membership.removed' | 'membership.role_changed' })
+  | (Common & Audited & { event: 'org.owner_transferred' })
+  /** `details.cause`: `operator`, `unverified_expired`. */
+  | (Common & { event: 'account.deleted' })
+  /** Too many wrong passwords: the account refuses sign-in until `details.lockoutUntil`. */
+  | (Common & { event: 'account.locked'; subjectUserId: string })
+  /** A rotated refresh token was presented again: the family it belongs to was revoked. */
+  | (Common & { event: 'token.refresh.reuse_detected' })
   | (Common & { event: 'policy.refused'; reason: string; route: string })
   /** A passkey added to or removed from an account; `targetId` is the passkey's row. */
   | (Common & Target & { event: 'passkey.added'; door: 'passkey'; subjectUserId: string })
@@ -212,6 +244,23 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'client.registered': { outcome: 'success', class: 'change' },
   'admin.action': { outcome: 'success', class: 'change' },
   'setting.changed': { outcome: 'success', class: 'change' },
+  'client.updated': { outcome: 'success', class: 'change' },
+  'client.suspended': { outcome: 'success', class: 'change' },
+  'client.resumed': { outcome: 'success', class: 'change' },
+  'client.secret_rotated': { outcome: 'success', class: 'change' },
+  'client.deleted': { outcome: 'success', class: 'change' },
+  'client.reaped': { outcome: 'success', class: 'change' },
+  'api_key.created': { outcome: 'success', class: 'change' },
+  'api_key.revoked': { outcome: 'success', class: 'change' },
+  'privilege.platform_role_changed': { outcome: 'success', class: 'change' },
+  'privilege.service_role_changed': { outcome: 'success', class: 'change' },
+  'membership.added': { outcome: 'success', class: 'change' },
+  'membership.removed': { outcome: 'success', class: 'change' },
+  'membership.role_changed': { outcome: 'success', class: 'change' },
+  'org.owner_transferred': { outcome: 'success', class: 'change' },
+  'account.deleted': { outcome: 'success', class: 'change' },
+  'account.locked': { outcome: 'refused', class: 'change' },
+  'token.refresh.reuse_detected': { outcome: 'refused', class: 'volume' },
   'policy.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
   'passkey.added': { outcome: 'success', class: 'change' },
   'passkey.removed': { outcome: 'success', class: 'change' },

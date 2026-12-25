@@ -1,3 +1,4 @@
+import { tokenIssuer } from './tokens/issuer';
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { validateEnv } from './common/env.validation';
@@ -70,7 +71,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
         const privateKey = configService.get<string>('JWT_PRIVATE_KEY');
-        const issuer = configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
+        const issuer = tokenIssuer(configService);
         const nodeEnv = configService.get<string>('NODE_ENV', 'development');
 
         if (nodeEnv === 'production' && !privateKey) {

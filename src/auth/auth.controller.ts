@@ -1,3 +1,4 @@
+import { sessionSecret } from '../common/session-secret';
 import { SESSION_COOKIE } from '../common/session-cookie';
 import {
   Controller,
@@ -58,8 +59,7 @@ export class AuthController {
     @Optional() private readonly identityEmail?: IdentityEmailService,
   ) {
     this.logger.setContext('AuthController');
-    this.sessionSecret = configService.get<string>('SESSION_SECRET') ||
-                         configService.get<string>('JWT_SECRET') || '';
+    this.sessionSecret = sessionSecret(configService);
   }
 
   // ==================== Password Auth (Legacy) ====================
@@ -293,15 +293,18 @@ export class AuthController {
   async resetPassword(
     @Body() body: ResetPasswordDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: ExpressResponse,
   ) {
     const result = await this.authService.resetPassword(body.token, body.password);
 
-    if (req.session) {
-      req.session.userId = result.user.id;
-      stampSession(req.session);
-      req.session.amr = ['pwd'];
-      this.logger.session('Set after password reset', { userId: result.user.id });
-    }
+    // A new session, never the one the browser arrived with: the id it came
+    // with may be one somebody else knows, or the session of another account.
+    await establishSession(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId: result.user.id,
+      amr: ['pwd'],
+    });
+    if (req.session) this.logger.session('Set after password reset', { userId: result.user.id });
 
     this.logger.auth('Password reset successful', { userId: result.user.id });
 

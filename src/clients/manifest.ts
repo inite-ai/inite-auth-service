@@ -31,7 +31,6 @@ import { appOrgsOf, appOrgsProblems, laneProblems, storefrontOrgsOf } from './or
 
 export const CALLBACK_PATH = '/callback';
 export const BACKCHANNEL_LOGOUT_PATH = '/api/auth/backchannel-logout';
-export const POST_LOGOUT_PATH = '/';
 export const BASELINE_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;
 export const DEFAULT_GRANTS = ['authorization_code', 'refresh_token'] as const;
 export const MACHINE_GRANTS = ['client_credentials'] as const;

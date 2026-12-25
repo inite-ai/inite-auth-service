@@ -110,7 +110,7 @@ export class MagicLinkService {
         where: { id: magicLink.userId },
       });
       if (!found) {
-        throw new BadRequestException('User not found');
+        throw refusal(new BadRequestException('User not found'), 'invalid_request');
       }
       // A link mailed to a disabled account signs nobody in.
       assertAccountActive(found);

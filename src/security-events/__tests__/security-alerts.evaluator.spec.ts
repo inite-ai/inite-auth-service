@@ -17,6 +17,8 @@ function fakeBursts() {
     mailboxes: jest.fn().mockResolvedValue([]),
     newAccounts: jest.fn().mockResolvedValue([]),
     accounts: jest.fn().mockResolvedValue([]),
+    limitHits: jest.fn().mockResolvedValue([]),
+    adminRefusals: jest.fn().mockResolvedValue([]),
   };
 }
 
@@ -49,12 +51,14 @@ describe('the alert evaluator', () => {
   };
   const alerts = () => captured.records.filter((r) => r.event === 'security.alert');
 
-  it('the four thresholds are runtime settings with whole-number defaults, in one group', () => {
+  it('the thresholds are runtime settings with whole-number defaults, in one group', () => {
     expect(ALERT_RULES.map((r) => [r.setting, settingDef(r.setting)?.default])).toEqual([
       ['ALERT_SIGNUP_BURST_ADDRESSES', '30'],
       ['ALERT_SAME_MAILBOX_ADDRESSES', '5'],
       ['ALERT_NEW_ACCOUNT_MANY_ADDRESSES', '5'],
       ['ALERT_EXISTING_ACCOUNT_REFUSALS', '20'],
+      ['ALERT_ACCOUNT_RATE_LIMIT_REFUSALS', '10'],
+      ['ALERT_ACCOUNT_ADMIN_REFUSALS', '5'],
     ]);
     for (const rule of ALERT_RULES) {
       expect(settingDef(rule.setting)).toMatchObject({ type: 'text', group: 'Security alerts' });
@@ -77,6 +81,16 @@ describe('the alert evaluator', () => {
       createdSince: ago(7 * 86_400),
     });
     expect(bursts.accounts).toHaveBeenCalledWith({ since: ago(3600), min: 20, limit: 20 });
+    expect(bursts.limitHits).toHaveBeenCalledWith({
+      since: ago(3600),
+      min: 10,
+      limit: 20,
+      buckets: [
+        'email-change:daily',
+        'POST /v1/auth/identity/email/change',
+        'POST /v1/auth/identity/email/resend-verification',
+      ],
+    });
     expect(alerts()).toEqual([]);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -231,6 +245,8 @@ describe('the alert evaluator', () => {
       ALERT_SAME_MAILBOX_ADDRESSES: '0',
       ALERT_NEW_ACCOUNT_MANY_ADDRESSES: '0',
       ALERT_EXISTING_ACCOUNT_REFUSALS: '0',
+      ALERT_ACCOUNT_RATE_LIMIT_REFUSALS: '0',
+      ALERT_ACCOUNT_ADMIN_REFUSALS: '0',
     });
     bursts.signups.mockResolvedValue({ addresses: 9000, networks: 9000, attempts: 9000, created: 0 });
     expect(await evaluator.evaluate(now)).toEqual([]);

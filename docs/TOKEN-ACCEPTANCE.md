@@ -12,7 +12,29 @@ and the verifier reads them (`src/auth/token-use.ts`).
 | Exchanged token (RFC 8693) | `token_use: "exchange"`, `act` | Nothing here; not exchangeable again |
 | ID token, logout token, security event token | — | Nothing |
 
-Introspection and revocation keep their RFC 7662 / RFC 7009 semantics.
+Revocation keeps its RFC 7009 semantics.
+
+## Introspection (RFC 7662)
+
+`POST /v1/oauth/introspect` answers `active: true` for three kinds of token
+and for an API key: a person's access token, a `client_credentials` token and
+an exchanged token. A session token, an ID token, a logout token, a security
+event token and a demo token answer `{"active": false}`, as does a token whose
+client is suspended or whose account is disabled or gone.
+
+In the answer `client_id` is the client the token was issued to and `aud` is
+its audience. (Until this rule `client_id` held the audience and there was no
+`aud`.)
+
+The caller rule: a caller is told a token is active only when the token names
+it — its audience includes the caller (the caller's client id, or a URL on the
+origin of one of the caller's redirect URIs), or it was issued to the caller —
+and the caller authenticated with a secret. The runtime setting
+`INTROSPECTION_CALLER_RULE_MODE` (Admin → Settings) decides what a mismatch
+does: `observe` (the default) answers as before and records it, `enforce`
+answers `{"active": false}`. Every answer is a `token.introspected` security
+event and a count in `oauth_token_introspections_total`; before switching to
+`enforce`, look for `details.verdict = active_caller_mismatch`.
 
 ## Upgrade grace
 

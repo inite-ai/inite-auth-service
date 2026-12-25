@@ -4,6 +4,7 @@ import { PasskeyController } from '../passkey.controller';
 import type { AuthService } from '../auth.service';
 import type { PasskeyService } from '../passkey.service';
 import { establishSession } from '../session/establish-session';
+import { authenticationBody, registrationBody } from './passkey-response.fixture';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 
 jest.mock('../session/establish-session', () => ({
@@ -39,22 +40,22 @@ describe('PasskeyController', () => {
 
   it('signs in through the shared session contract, regenerating the session', async () => {
     const { controller } = build(true);
-    const body = await controller.verifyAuthentication({ response: {} } as never, req, res);
+    const body = await controller.verifyAuthentication(authenticationBody(), req, res);
     expect(establishSession).toHaveBeenCalledWith(req, res, expect.objectContaining({ userId: 'user-1' }));
     expect(body).toMatchObject({ verified: true, access_token: 'token' });
   });
 
   it('records mfa only when the authenticator verified the user', async () => {
-    await build(true).controller.verifyAuthentication({ response: {} } as never, req, res);
+    await build(true).controller.verifyAuthentication(authenticationBody(), req, res);
     expect((establishSession as jest.Mock).mock.calls[0][2].amr).toEqual(['fido', 'mfa']);
 
-    await build(false).controller.verifyAuthentication({ response: {} } as never, req, res);
+    await build(false).controller.verifyAuthentication(authenticationBody(), req, res);
     expect((establishSession as jest.Mock).mock.calls[1][2].amr).toEqual(['fido']);
   });
 
   it('records when the passkey ceremony happened, on the session and for the token (issue #363)', async () => {
     const before = Date.now();
-    await build(true).controller.verifyAuthentication({ response: {} } as never, req, res);
+    await build(true).controller.verifyAuthentication(authenticationBody(), req, res);
     const bound = (establishSession as jest.Mock).mock.calls[0][2];
     expect(bound.passkeyAt).toBeInstanceOf(Date);
     expect(bound.passkeyAt.getTime()).toBeGreaterThanOrEqual(before);
@@ -101,7 +102,7 @@ describe('PasskeyController', () => {
 
     it('allowed for an operator in a fresh passkey session', async () => {
       const fresh = new Date(Date.now() - 60_000);
-      await controllerWith(ON).verifyRegistration('user-1', { response: {} } as never, principal(operator, fresh));
+      await controllerWith(ON).verifyRegistration('user-1', registrationBody(), principal(operator, fresh));
       expect(passkeyService.verifyRegistrationResponse).toHaveBeenCalled();
     });
 

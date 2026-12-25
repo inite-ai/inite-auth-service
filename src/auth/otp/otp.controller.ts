@@ -1,3 +1,4 @@
+import { sessionSecret } from '../../common/session-secret';
 import {
   Controller,
   Post,
@@ -49,10 +50,7 @@ export class OtpController {
     private readonly config: ConfigService,
   ) {
     this.logger.setContext('OtpController');
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') ||
-      this.config.get<string>('JWT_SECRET') ||
-      '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   @Access.public('sign-in start: mails a one-time code')
@@ -86,7 +84,11 @@ export class OtpController {
       body.code,
     );
 
-    await this.establishSession(req, res, { userId: user.id, amr: ['otp'] });
+    await establishSession(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId: user.id,
+      amr: ['otp'],
+    });
     const accessToken = this.authService.generateTokenForUser(user);
 
     res.json({
@@ -143,17 +145,5 @@ export class OtpController {
       );
     }
     return { verified: true };
-  }
-
-  /** Regenerate the session, bind the user + amr, set the signed cookie. */
-  private async establishSession(
-    req: Request,
-    res: Response,
-    bind: { userId: string; amr: string[] },
-  ): Promise<void> {
-    return establishSession(req, res, {
-      sessionSecret: this.sessionSecret,
-      ...bind,
-    });
   }
 }

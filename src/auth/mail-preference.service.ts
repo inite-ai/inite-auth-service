@@ -6,6 +6,7 @@ import { MailSuppressionService } from '../common/mail-budget/mail-suppression.s
 import { NotMeLinkService } from '../common/mail-budget/not-me-link.service';
 import { recipientDomain } from '../common/mail-budget/mail-address';
 import { IdentityEmailService } from '../identity/identity-email.service';
+import { refusal } from '../common/problem/refusal';
 
 /** Stable names of the log lines. */
 export const MAIL_NOT_ME_EVENT = 'mail.not_me';
@@ -40,7 +41,7 @@ export class MailPreferenceService {
    */
   async notMe(token: string): Promise<void> {
     const address = await this.links.redeem(token);
-    if (!address) throw new BadRequestException('This link is no longer valid');
+    if (!address) throw refusal(new BadRequestException('This link is no longer valid'), 'invalid_code', 'token_invalid');
 
     const accountRemoved = await this.unverified.removePending(address);
     await this.prisma.user.updateMany({ where: { pendingEmail: address }, data: NO_PENDING_CHANGE });

@@ -1,3 +1,4 @@
+import { sessionSecret } from '../../common/session-secret';
 import {
   BadRequestException,
   Body,
@@ -71,8 +72,7 @@ export class TelegramAuthController {
     @Optional() private readonly signupPolicy?: SignupPolicyService,
   ) {
     this.logger.setContext('TelegramAuthController');
-    this.sessionSecret =
-      this.config.get<string>('SESSION_SECRET') || this.config.get<string>('JWT_SECRET') || '';
+    this.sessionSecret = sessionSecret(this.config);
   }
 
   @Access.public('which Telegram bots sign people in')

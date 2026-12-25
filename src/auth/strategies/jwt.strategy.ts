@@ -1,3 +1,4 @@
+import { tokenIssuer } from '../../tokens/issuer';
 import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import type { Request } from 'express';
@@ -80,7 +81,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // with the public key as if it were a shared secret.
       algorithms: publicKey ? ['RS256'] : ['HS256'],
       // Only tokens this server signed for itself as issuer.
-      issuer: configService.get<string>('JWT_ISSUER', 'http://localhost:3002'),
+      issuer: tokenIssuer(configService),
       // RS256: resolve the verification key by the token's kid header, so a
       // token signed by any published (active/next/prev) key validates during
       // a rotation overlap. HS256 dev mode uses the static shared secret.
@@ -97,7 +98,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           // only runs when `publicKey` is falsy.
           { secretOrKey: secret! }),
     });
-    this.issuer = configService.get<string>('JWT_ISSUER', 'http://localhost:3002');
+    this.issuer = tokenIssuer(configService);
   }
 
   async validate(req: Request, payload: JwtPayload) {

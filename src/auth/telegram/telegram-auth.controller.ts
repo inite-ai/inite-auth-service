@@ -4,7 +4,6 @@ import {
   Controller,
   Get,
   HttpCode,
-  HttpException,
   Optional,
   Post,
   Query,
@@ -27,13 +26,10 @@ import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
 import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
-import { challengeTokenOf } from '../../common/challenge/challenge-enforce';
-import { refusalReason } from '../../security-events/http-refusal';
+import { challengeTokenOf, isChallengeRefusal } from '../../common/challenge/challenge-enforce';
 
 const STATE_COOKIE = 'inite.tg_state';
 const STATE_COOKIE_PATH = '/v1/auth/telegram';
-/** A new account needed the page's challenge and the sign-in did not bring one solved. */
-const CHALLENGE_REFUSALS = new Set(['challenge_failed', 'challenge_unavailable']);
 
 /**
  * Telegram sign-in. Off unless TELEGRAM_PROVIDER_ENABLED (404 otherwise).
@@ -139,7 +135,7 @@ export class TelegramAuthController {
     } catch (err) {
       // A new account without the challenge solved: back to the page, which
       // shows the challenge and the button again.
-      if (err instanceof HttpException && CHALLENGE_REFUSALS.has(refusalReason(err))) {
+      if (isChallengeRefusal(err)) {
         res.redirect(this.loginUrl({}, 'challenge_required'));
         return;
       }

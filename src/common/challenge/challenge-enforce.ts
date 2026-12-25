@@ -1,4 +1,4 @@
-import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import type { ChallengeService } from './challenge.service';
 
 /** The request header the sign-in pages send the token in. */
@@ -19,6 +19,18 @@ export interface ChallengeAsked {
   /** The route as the controller declares it, for the security event. */
   route: string;
   ip?: string | null;
+}
+
+/** The `error` codes of the two refusals made below. */
+const CHALLENGE_REFUSALS: ReadonlySet<unknown> = new Set(['challenge_failed', 'challenge_unavailable']);
+
+/** Whether an error is a refusal made here: a challenge not solved, or one that could not be checked. */
+export function isChallengeRefusal(error: unknown): boolean {
+  if (!(error instanceof HttpException)) return false;
+  const body = error.getResponse();
+  return (
+    typeof body === 'object' && body !== null && CHALLENGE_REFUSALS.has((body as { error?: unknown }).error)
+  );
 }
 
 /** What is recorded about a token that did not verify, or a verifier that did not answer. */

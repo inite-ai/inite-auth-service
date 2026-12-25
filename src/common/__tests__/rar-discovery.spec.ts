@@ -15,8 +15,6 @@ describe('HealthController — RAR discovery metadata', () => {
       config,
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
       fakeSettings(env),
     );
   }

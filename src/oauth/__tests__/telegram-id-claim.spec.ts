@@ -81,8 +81,6 @@ describe('telegram scope', () => {
       config,
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
       fakeSettings({}),
     );
     const meta = health.openidConfiguration() as {

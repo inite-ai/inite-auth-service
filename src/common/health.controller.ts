@@ -1,11 +1,9 @@
 import { metadataDocumentsEnabled } from '../oauth/client-metadata-policy';
 import { DPOP_SIGNING_ALGS } from '../oauth/dpop.service';
-import { Controller, Get, Header, HttpStatus, HttpException, Res, UseGuards, VERSION_NEUTRAL } from '@nestjs/common';
+import { Controller, Get, Header, Res, UseGuards, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { JwksService } from './jwks.service';
-import { DbHealthService } from './db-health.service';
-import { RedisService } from './redis.service';
 import { MetricsService } from './metrics.service';
 import { resolveAuthorizationDetailsTypes } from '../oauth/authorization-details.config';
 import { METRICS_SCOPE, supportedScopes } from '../oauth/oauth-scopes.registry';
@@ -20,8 +18,6 @@ export class HealthController {
   constructor(
     private readonly configService: ConfigService,
     private readonly jwksService: JwksService,
-    private readonly dbHealth: DbHealthService,
-    private readonly redis: RedisService,
     private readonly metrics: MetricsService,
     private readonly settings: SettingsService,
   ) {}
@@ -49,40 +45,6 @@ export class HealthController {
       timestamp: new Date().toISOString(),
       version: SERVICE_VERSION,
     };
-  }
-
-  @Access.public('readiness')
-  @Get('ready')
-  async ready() {
-    const checks: Record<string, { ok: boolean; error?: string; latencyMs?: number }> = {};
-
-    const start = Date.now();
-    try {
-      await this.dbHealth.ping();
-      checks.db = { ok: true, latencyMs: Date.now() - start };
-    } catch (err: unknown) {
-      checks.db = { ok: false, error: err instanceof Error ? err.message : 'unknown' };
-    }
-
-    const redisStart = Date.now();
-    try {
-      const pong = await this.redis.ping();
-      checks.redis = { ok: pong === 'PONG', latencyMs: Date.now() - redisStart };
-    } catch (err: unknown) {
-      checks.redis = { ok: false, error: err instanceof Error ? err.message : 'unknown' };
-    }
-
-    const allOk = Object.values(checks).every((c) => c.ok);
-    const payload = {
-      status: allOk ? 'ok' : 'degraded',
-      checks,
-      timestamp: new Date().toISOString(),
-    };
-
-    if (!allOk) {
-      throw new HttpException(payload, HttpStatus.SERVICE_UNAVAILABLE);
-    }
-    return payload;
   }
 
   /**

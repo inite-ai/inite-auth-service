@@ -74,10 +74,36 @@ Legacy paths (`/oauth`, `/auth`, `/identity`, `/session`) 308-redirect to `/v1/<
 ## Health probes
 
 - `GET /health` — liveness, always returns `{ status: 'ok', version }`
-- `GET /ready` — readiness, executes DB + Redis ping, returns 503 if either is down
+- `GET /ready` — readiness: 200 only while the service can serve, 503 otherwise (see below)
 - `GET /metrics` — Prometheus scrape (auth attempts, token issuance, audit write failures, account lockouts)
 
 All three are `VERSION_NEUTRAL` (no `/v1` prefix).
+
+### Liveness and readiness
+
+`/health` answers 200 for as long as the process answers at all. It does not
+look at Postgres or Redis: restarting the container does not repair a database
+outage, so a restart policy or a container healthcheck built on `/health` will
+not restart a healthy process because a dependency is briefly away.
+
+`/ready` answers 200 with `"status":"ok"` only when all of these hold, and 503
+otherwise:
+
+| Check | Passes when |
+|---|---|
+| `db` | Postgres answers a query |
+| `redis` | Redis answers a ping |
+| `settings` | the runtime settings have been read from the database since start |
+| `signing_key` | the active signing key is in the published key set |
+
+Each check appears in the body as `"db":{"ok":true}`; a failing one is named
+with `"ok":false` and the status is `degraded`. No error text is returned. A
+check that takes longer than two seconds counts as failed, and an answer is
+reused for one second, so frequent probing costs one round of checks a second.
+
+After `SIGTERM` or `SIGINT`, `/ready` answers 503 with status `shutting_down`
+at once, while requests already in flight finish. Point a load balancer's or an
+orchestrator's readiness probe at `/ready` and its liveness probe at `/health`.
 
 ## Deployment pipeline
 

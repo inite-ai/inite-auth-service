@@ -34,7 +34,7 @@ function operatorOf(user: AuthenticatedUser): string {
 export class ClientSuspensionAdminController {
   constructor(private readonly suspensions: ClientSuspensionService) {}
 
-  /** Refuses the client everywhere and revokes its refresh tokens. */
+  /** Refuses the client everywhere, revokes its refresh tokens and agents, and signals the relying parties. */
   @Post('suspend')
   @HttpCode(HttpStatus.OK)
   async suspend(@Body() body: ClientSuspensionDto, @CurrentUser() user: AuthenticatedUser) {
@@ -44,7 +44,7 @@ export class ClientSuspensionAdminController {
     });
   }
 
-  /** Lifts the suspension. Tokens revoked by it stay revoked. */
+  /** Lifts the suspension. Tokens and agents revoked by it stay revoked. */
   @Post('resume')
   @HttpCode(HttpStatus.OK)
   async resume(@Body() body: ClientSuspensionDto, @CurrentUser() user: AuthenticatedUser) {

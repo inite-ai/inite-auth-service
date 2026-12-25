@@ -104,8 +104,17 @@ self-registered (RFC 7591) or named by a metadata document.
   `/authorize` and the consent endpoints answer `unauthorized_client`; the
   token endpoint (every grant, refresh included), PAR, introspection and
   revocation answer `invalid_client` (401).
-- Suspending revokes the client's refresh tokens and withdraws its unspent
-  authorization codes.
+- Suspending revokes the client's refresh tokens and its agents, and
+  withdraws its unspent authorization codes. Resuming gives none of them
+  back.
+- Every person who had a session or an agent at the client is named to the
+  relying parties: one CAEP `session-revoked` event per person on the Shared
+  Signals streams that asked for it, with `reason: client_suspended` and the
+  `client_id`. A receiver can end what it holds for that person through the
+  client without waiting for an access token to run out.
+- The suspension is written in one transaction with its security event: if
+  the event cannot be stored, nothing is suspended and nobody is signalled
+  (docs/SECURITY-EVENTS.md).
 - Access tokens already issued are signed and cannot be recalled: at a
   resource server that verifies the signature only, they stay valid until
   they expire (minutes). Where this server answers for them they stop at

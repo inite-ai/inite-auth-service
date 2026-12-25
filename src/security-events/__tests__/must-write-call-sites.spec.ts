@@ -154,11 +154,15 @@ describe('client suspension', () => {
     const client = { clientId: 'partner-app', suspendedAt: null, softwareId: null, softwareFingerprint: null };
     const prisma = withChangeTransaction({
       oAuthClient: { findUnique: jest.fn(async () => client), update: jest.fn(async () => client), count: count(0) },
-      refreshToken: { updateMany: count(4) },
+      refreshToken: { updateMany: count(4), findMany: jest.fn(async () => [{ userId: USER }]) },
+      agent: { updateMany: count(1), findMany: jest.fn(async () => []) },
+      user: { findMany: jest.fn(async () => [{ did: 'did:key:u1' }]) },
       authorizationCode: { deleteMany: count(1) },
     });
     const audit = auditMock();
-    return { prisma, audit, service: new ClientSuspensionService(prisma as never, audit as never) };
+    const ssf = { emit: jest.fn(async () => undefined) };
+    const service = new ClientSuspensionService(prisma as never, audit as never, ssf as never);
+    return { prisma, audit, ssf, service };
   }
 
   it('is written with its event: who, why and how much was withdrawn', async () => {
@@ -175,12 +179,14 @@ describe('client suspension', () => {
   });
 
   it('a suspension that cannot be recorded is refused, with no audit row', async () => {
-    const { prisma, service, audit } = build();
+    const { prisma, service, audit, ssf } = build();
     prisma.securityEvent.create.mockRejectedValue(new Error('read-only'));
     await expect(service.suspend('partner-app', { actor: OPERATOR, reason: 'r' })).rejects.toBeInstanceOf(
       SecurityEventNotWritten,
     );
     expect(audit.recordRow).not.toHaveBeenCalled();
+    // Nobody is told of a suspension that did not happen.
+    expect(ssf.emit).not.toHaveBeenCalled();
   });
 });
 

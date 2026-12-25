@@ -61,6 +61,14 @@ const INTERNAL_REASONS = [
   'email_missing',
   'expired_token',
   'token_exchange_refused',
+  // A client_id URL whose metadata document was not accepted (oauth/client-metadata-document.ts)
+  'host_not_allowed',
+  'host_denied',
+  'documents_disabled',
+  'document_unreachable',
+  'document_invalid',
+  'name_reserved',
+  'daily_cap',
   'other',
 ] as const;
 

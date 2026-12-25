@@ -138,6 +138,44 @@ Or run the new-client/rotation step from a machine that has `gh` and reaches
 the database (`npm run clients:apply -- --apply`), where the secret goes
 straight to the client's repository.
 
+## Clients that name themselves, and pruning the unused ones
+
+Not every client is in `clients/`. An MCP client can name itself with a URL
+as its `client_id` (a Client ID Metadata Document). Which hosts may do that
+is a runtime setting, not a manifest (Admin → Settings → Security features;
+the rules are in [SECURITY.md](../SECURITY.md#clients-that-name-themselves-client-id-metadata-documents)):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `CLIENT_ID_METADATA_DOCUMENT_MODE` | `allowlist` | `allowlist`: only listed hosts are fetched. `open`: any public https host. `off`: no URL `client_id` |
+| `CLIENT_ID_METADATA_DOCUMENT_ALLOWED_HOSTS` | `claude.ai,chatgpt.com,vscode.dev` | exact host names, or `*.example.com` for subdomains |
+| `CLIENT_ID_METADATA_DOCUMENT_DENIED_HOSTS` | empty | refused in every mode, subdomains included |
+| `CLIENT_ID_METADATA_FETCH_PROXY_URL` | empty | an HTTP CONNECT relay the fetch leaves through; empty is a direct connection |
+
+To let another MCP client in: read its metadata URL yourself, check it is
+the client's own host, and add that host to the allowed list. To see which
+hosts are being asked for and refused, filter the security events by
+`client.metadata.refused`: `details.host` is the host, `reason` says why.
+
+A URL client gets a row only when a person approves it. Rows left from
+before that rule (a URL somebody named once and nobody approved) open
+nothing; `clients-prune` lists and removes them:
+
+```bash
+npm run clients:prune                                                   # dry run: what would be removed
+docker exec inite-auth-service node dist/cli/scripts/clients-prune.js             # the same, in the container
+docker exec inite-auth-service node dist/cli/scripts/clients-prune.js --apply     # remove them
+docker exec inite-auth-service node dist/cli/scripts/clients-prune.js --prefix test-flow-   # also consider these ids
+```
+
+It considers clients whose `client_id` is a URL, plus any `--prefix`. It
+removes only a public client with no credential that no manifest manages,
+that is not first-party, holds no operator power, is bound to no company
+and has no consent, refresh token, authorization code, agent, device
+authorization or successful event. Everything else is printed as kept, with
+the reason. The delete repeats the condition, so a client approved between
+the listing and the delete stays.
+
 ## Telegram sign-in for a product
 
 A product whose people sign in with Telegram has a bot bound to its client in

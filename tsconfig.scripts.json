@@ -11,6 +11,7 @@
   },
   "include": [
     "scripts/clients-apply.ts",
+    "scripts/clients-prune.ts",
     "scripts/seed-demo-org.ts",
     "scripts/superadmin.ts",
     "scripts/account.ts",

@@ -13,7 +13,9 @@
  *     the mapped/NAT64/6to4 forms of those are refused, literal or resolved;
  *   - redirects are followed by hand, at most `maxRedirects`, each hop checked
  *     again; a body past `maxBytes` and a fetch past `timeoutMs` are cut;
- *   - no proxy from the environment, no cookies, no keep-alive reuse.
+ *   - no proxy from the environment, no cookies, no keep-alive reuse. A
+ *     caller may name a relay (`proxy`); the address is still checked here
+ *     (./safe-fetch-proxy.ts).
  *
  * This is a local copy of `safeFetch` from `@inite/security/server`
  * (inite-shared#62) with the same API and semantics, plus `requireHttps`,
@@ -24,7 +26,9 @@ import { deploymentSetting } from './deployment-config';
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
+import type net from 'node:net';
 import { BlockedFetch, checkUrl, isBlockedAddress, UrlPolicy } from './safe-fetch-address';
+import { tunnelTo } from './safe-fetch-proxy';
 
 export { BlockedFetch, checkUrl, isBlockedAddress } from './safe-fetch-address';
 
@@ -45,6 +49,11 @@ export interface SafeFetchOptions extends UrlPolicy {
   signal?: AbortSignal;
   /** Name resolution (default dns.lookup, all addresses). For tests. */
   resolve?: Resolve;
+  /**
+   * An HTTP CONNECT relay (`http://host:port`) the fetch leaves through, so
+   * the far end does not see this server's address. Empty: a direct connection.
+   */
+  proxy?: string;
 }
 
 export interface SafeResponse {
@@ -130,24 +139,47 @@ function readCapped(res: http.IncomingMessage, maxBytes: number): Promise<Buffer
   });
 }
 
-function once(u: URL, o: SafeFetchOptions, deadline: number): Promise<Raw> {
-  const lib = u.protocol === 'https:' ? https : http;
+/** How the request reaches the host: through the relay's tunnel, or a socket whose lookup is guarded. */
+function route(o: SafeFetchOptions, tunnel: net.Socket | undefined): http.RequestOptions {
+  if (tunnel) return { createConnection: () => tunnel };
   const allowed = o.allowPrivateHosts ?? [];
+  return {
+    lookup: guardedLookup((h) => allowed.includes(h), o.resolve) as unknown as typeof dns.lookup,
+    agent: false,
+  };
+}
+
+async function once(u: URL, o: SafeFetchOptions, deadline: number): Promise<Raw> {
+  const lib = u.protocol === 'https:' ? https : http;
+  if (deadline - Date.now() <= 0) throw new BlockedFetch('timeout', 'deadline passed');
+  const tunnel = o.proxy
+    ? await tunnelTo(u, {
+        proxy: o.proxy,
+        resolve: o.resolve ?? systemResolve,
+        allowPrivateHosts: o.allowPrivateHosts ?? [],
+        timeoutMs: deadline - Date.now(),
+      })
+    : undefined;
   return new Promise((resolve, reject) => {
     const left = deadline - Date.now();
-    if (left <= 0) return reject(new BlockedFetch('timeout', 'deadline passed'));
+    if (left <= 0) {
+      tunnel?.destroy();
+      return reject(new BlockedFetch('timeout', 'deadline passed'));
+    }
     const req = lib.request(u, {
       method: o.method ?? 'GET',
       headers: { 'user-agent': 'inite-auth-service', accept: '*/*', ...o.headers },
-      lookup: guardedLookup((h) => allowed.includes(h), o.resolve) as unknown as typeof dns.lookup,
-      agent: false,
+      ...route(o, tunnel),
       signal: o.signal,
     });
     const timer = setTimeout(
       () => req.destroy(new BlockedFetch('timeout', `no answer in ${o.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`)),
       left,
     );
-    req.on('close', () => clearTimeout(timer));
+    req.on('close', () => {
+      clearTimeout(timer);
+      tunnel?.destroy();
+    });
     req.on('error', reject);
     req.on('response', (res) => {
       readCapped(res, o.maxBytes ?? DEFAULT_MAX_BYTES).then(

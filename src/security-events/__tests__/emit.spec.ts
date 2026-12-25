@@ -68,6 +68,7 @@ const ONE_OF_EACH: SecurityEvent[] = [
   { event: 'client.secret_rotated', clientId: 'c1', details: leaky },
   { event: 'client.deleted', clientId: 'c1', details: leaky },
   { event: 'client.reaped', details: leaky },
+  { event: 'client.metadata.refused', reason: 'host_not_allowed', details: leaky },
   { event: 'api_key.created', targetType: 'api_key', targetId: 'k1', details: leaky },
   { event: 'api_key.revoked', targetType: 'api_key', targetId: 'k1', details: leaky },
   { event: 'privilege.platform_role_changed', subjectUserId: 'u1', details: leaky },
@@ -267,6 +268,7 @@ describe('the security event emitter', () => {
       expect(caps).toEqual({
         'challenge.failed': 10,
         'challenge.unavailable': 10,
+        'client.metadata.refused': 10,
         'policy.refused': 10,
         'rate_limit.hit': 10,
         'signin.refused': 120,
@@ -324,6 +326,7 @@ describe('the security event emitter', () => {
     expect([...VOLUME_EVENT_NAMES].sort()).toEqual([
       'challenge.failed',
       'challenge.unavailable',
+      'client.metadata.refused',
       'credential.change_refused',
       'device.code_requested',
       'device.refused',

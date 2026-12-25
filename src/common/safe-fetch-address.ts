@@ -18,6 +18,7 @@ export type BlockedReason =
   | 'size'
   | 'timeout'
   | 'content-type'
+  | 'proxy'
   | 'url';
 
 export class BlockedFetch extends Error {

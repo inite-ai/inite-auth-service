@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common';
-import { STATUS_CODES } from 'node:http';
 import {
   LEGACY_ERROR_CODES,
+  PROBLEM_CODES,
   isProblemCode,
   problemCodeForStatus,
   type ProblemCode,
@@ -71,37 +71,69 @@ export function problemCodeOf(exception: unknown): ProblemCode | `http_${number}
   return problemCodeForStatus(status);
 }
 
-function detailOf(body: Body): string | undefined {
+/** Where the codes are documented: this deployment's own docs, one entry per code. */
+export function problemTypeBase(): string {
+  const docs = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  return `${docs}/docs/problems#`;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `urn:uuid:<request id>`, when the request id is a UUID (one this server made always is). */
+export function problemInstance(requestId: string | undefined): string | undefined {
+  return requestId && UUID.test(requestId) ? `urn:uuid:${requestId.toLowerCase()}` : undefined;
+}
+
+interface Described {
+  status: number;
+  body: Body;
+  summary: string;
+  fields?: string[];
+}
+
+function detailOf({ status, body, summary, fields }: Described): string {
+  // A 5xx says nothing of its own: what failed is in the log, under the
+  // request id in `instance`.
+  if (status >= 500) return `${summary}. Nothing on your side needs to change; try again later.`;
+  if (fields) return `Validation failed for: ${fields.join(', ') || 'the request'}`;
   if (typeof body.message === 'string' && body.message) return body.message;
-  if (Array.isArray(body.message)) return 'The request has fields that are missing or not valid.';
   if (typeof body.error_description === 'string') return body.error_description;
-  return undefined;
+  return summary;
 }
 
 /**
- * An error as an RFC 9457 problem document.
+ * An error as an RFC 9457 problem document, in the shape the family's
+ * services share.
  *
  * The members the body always had (`statusCode`, `message`, `error`, and any
  * other a handler put there) are kept as they were: a page or an SDK that
- * reads `message` keeps working. Beside them: `type` (`about:blank`: the
- * `code` says which problem it is), `title` (the status phrase), `status`,
- * `detail` and `code` from the catalogue (problem-codes.ts). A validation
- * failure also lists the names of the fields at fault, and nothing of their
- * values, in `errors`.
+ * reads `message` keeps working, and `error` is never given another meaning.
+ * Beside them: `type` (this deployment's problems page, at the entry for the
+ * code), `title` (the same for every answer with this code), `status`,
+ * `detail`, `instance` (`urn:uuid:<request id>`, the id of the
+ * `X-Request-Id` header and of the log line) and `code`, snake_case, from
+ * the catalogue (problem-codes.ts). A validation failure also lists the
+ * names of the fields at fault, and nothing of their values, in `errors`.
  */
-export function problemDocument(exception: unknown): { status: number; body: Body } {
+export function problemDocument(
+  exception: unknown,
+  requestId?: string,
+): { status: number; body: Body } {
   const { status, body } = plainErrorBody(exception);
   const fields = validationFields(exception);
-  const detail = detailOf(body);
+  const code = problemCodeOf(exception);
+  const summary = isProblemCode(code) ? PROBLEM_CODES[code].summary : `HTTP ${status}`;
+  const instance = problemInstance(requestId);
   return {
     status,
     body: {
       ...body,
-      type: 'about:blank',
-      title: STATUS_CODES[status] ?? 'Error',
+      type: `${problemTypeBase()}${code}`,
+      title: summary,
       status,
-      ...(detail ? { detail } : {}),
-      code: problemCodeOf(exception),
+      detail: detailOf({ status, body, summary, fields }),
+      ...(instance ? { instance } : {}),
+      code,
       ...(fields ? { errors: fields.map((field) => ({ field })) } : {}),
     },
   };

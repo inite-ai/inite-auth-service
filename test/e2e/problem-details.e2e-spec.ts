@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { closeDb } from './support/db';
+import { FRONTEND } from './support/env';
 import { signedInPerson, unique } from './support/flows';
-import { Visitor } from './support/http';
+import { Visitor, answer } from './support/http';
 
 afterAll(closeDb);
 
@@ -28,17 +29,21 @@ describe('errors as problem documents', () => {
       statusCode: 401,
       message: 'Invalid credentials',
       error: 'Unauthorized',
-      type: 'about:blank',
-      title: 'Unauthorized',
+      type: `${FRONTEND}/docs/problems#bad_credentials`,
+      title: 'Invalid credentials',
       status: 401,
       detail: 'Invalid credentials',
+      instance: expect.stringMatching(/^urn:uuid:[0-9a-f-]{36}$/),
       code: 'bad_credentials',
     });
-    expect([unknown.status, unknown.contentType, unknown.body]).toEqual([
+    // The same answer but for the id of the request.
+    expect(unknown.body.instance).not.toBe(wrong.body.instance);
+    expect([unknown.status, unknown.contentType, answer(unknown.body)]).toEqual([
       wrong.status,
       wrong.contentType,
-      wrong.body,
+      answer(wrong.body),
     ]);
+    expect(wrong.body.instance).toBe(`urn:uuid:${wrong.requestId}`);
   });
 
   it('sign-up answers the same for a new address and for one that has an account', async () => {
@@ -67,7 +72,7 @@ describe('errors as problem documents', () => {
     expect(res.body).toMatchObject({
       statusCode: 400,
       error: 'Bad Request',
-      type: 'about:blank',
+      type: `${FRONTEND}/docs/problems#validation_failed`,
       status: 400,
       code: 'validation_failed',
     });
@@ -103,7 +108,7 @@ describe('errors as problem documents', () => {
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(res.contentType).toBe('application/json');
     expect(typeof res.body.error).toBe('string');
-    for (const member of ['type', 'title', 'status', 'detail', 'code']) {
+    for (const member of ['type', 'title', 'status', 'detail', 'instance', 'code']) {
       expect(res.body).not.toHaveProperty(member);
     }
   });

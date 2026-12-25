@@ -100,8 +100,8 @@ describe('AllExceptionsFilter on every other route', () => {
         statusCode: 401,
         message: 'Invalid credentials',
         error: 'Unauthorized',
-        type: 'about:blank',
-        title: 'Unauthorized',
+        type: 'http://localhost:3000/docs/problems#unauthenticated',
+        title: 'Authentication required',
         status: 401,
         detail: 'Invalid credentials',
         code: 'unauthenticated',
@@ -163,7 +163,8 @@ describe('every route of the access snapshot answers an error in one of the two 
       }
       expect(sent.via).toBe('problem');
       expect(sent.contentType).toBe('application/problem+json');
-      expect(sent.body).toMatchObject({ type: 'about:blank', status: sent.status });
+      expect(sent.body).toMatchObject({ status: sent.status });
+      expect(sent.body.type).toBe(`http://localhost:3000/docs/problems#${String(sent.body.code)}`);
       expect(typeof sent.body.title).toBe('string');
       expect(isProblemCode(sent.body.code)).toBe(true);
       // The members a caller read before are still there.

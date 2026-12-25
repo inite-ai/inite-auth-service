@@ -2,6 +2,7 @@ import { Catch, ArgumentsHost, HttpException } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { createLogger } from './logger.service';
+import { requestContext } from './request-context';
 import { reportHttpRefusal } from '../security-events/http-refusal';
 import { PROBLEM_CONTENT_TYPE, errorShapeOf, problemDocument } from './problem/problem';
 
@@ -15,8 +16,8 @@ import { PROBLEM_CONTENT_TYPE, errorShapeOf, problemDocument } from './problem/p
  *
  * Every other route answers an error as an RFC 9457 problem document
  * (`application/problem+json`): the body it always had, with `type`,
- * `title`, `status`, `detail` and a `code` from the closed catalogue beside
- * its members. An unexpected error is the generic 500 and says nothing of
+ * `title`, `status`, `detail`, `instance` and a `code` from the closed
+ * catalogue beside its members. An unexpected error is the generic 500 and says nothing of
  * what went wrong inside.
  *
  * 5xx and unhandled errors are logged with their stack; 403 and 429 are
@@ -35,7 +36,7 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
       super.catch(exception, host);
       return;
     }
-    const { status, body } = problemDocument(exception);
+    const { status, body } = problemDocument(exception, requestContext.getRequestId());
     res.status(status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(body));
   }
 

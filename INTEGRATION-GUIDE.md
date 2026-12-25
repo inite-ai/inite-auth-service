@@ -794,15 +794,17 @@ the event.
 
 ## Errors: problem documents (RFC 9457)
 
-Every route outside `/v1/oauth/` and `/scim/v2/` answers an
-error (4xx, 5xx) as `application/problem+json`:
+Every route outside `/v1/oauth/` and `/scim/v2/` answers an error (4xx, 5xx) as
+`application/problem+json`; the docs page `/docs/problems` of the login UI
+describes every member and every code, and is what `type` points at.
 
 ```json
 {
-  "type": "about:blank",
-  "title": "Unauthorized",
+  "type": "https://<login host>/docs/problems#bad_credentials",
+  "title": "Invalid credentials",
   "status": 401,
   "detail": "Invalid credentials",
+  "instance": "urn:uuid:3f2b8c1e-7a44-4d0b-9a57-0c1f6f0c2a11",
   "code": "bad_credentials",
   "statusCode": 401,
   "message": "Invalid credentials",
@@ -810,27 +812,19 @@ error (4xx, 5xx) as `application/problem+json`:
 }
 ```
 
-- `code` is the stable member to branch on; it comes from the closed list
-  below (`src/common/problem/problem-codes.ts`). `detail` is text for a person
-  and may change.
-- `statusCode`, `message` and `error` are the members these bodies always
-  had. They stay, so a client that reads them needs no change. Parse the body
-  as JSON whatever the content type says: `application/problem+json` is JSON.
-- A `validation_failed` answer also carries `errors`: `[{ "field": "email" }]`,
-  the names of the fields at fault and never their values.
-- Where two cases must not be told apart from outside, they share a code: a
-  wrong password and an unknown account are both `bad_credentials`.
-- Everything under `/v1/oauth/` (token, authorize, device, introspection,
-  revocation, registration, PAR, userinfo, consent) keeps the error bodies of
-  its RFCs (`{ "error", "error_description" }`, as `application/json`), and
-  `/scim/v2/*` keeps RFC 7644's.
+- Branch on `code` (snake_case, from the closed list below). `statusCode`,
+  `message` and `error` keep the values they always had.
+- Parse the body as JSON whatever the content type says.
+- `validation_failed` also carries `errors`: `[{ "field": "email" }]`, names only.
+- Everything under `/v1/oauth/` keeps the error bodies of its RFCs as
+  `application/json`; `/scim/v2/*` keeps RFC 7644's.
 
-| `code` | Status | Meaning |
+| `code` | Usual status | Title |
 |---|---|---|
 | `validation_failed` | 400 | Validation failed |
 | `invalid_request` | 400 | Invalid request |
 | `invalid_code` | 400 | Invalid or expired code |
-| `challenge_failed` | 400 | Challenge failed |
+| `proof_failed` | 400 | Proof not accepted |
 | `password_breached` | 400 | Password found in a breach |
 | `blocked_domain` | 400 | Address not accepted |
 | `email_unverified` | 400 | E-mail address not verified |
@@ -840,6 +834,7 @@ error (4xx, 5xx) as `application/problem+json`:
 | `forbidden` | 403 | Forbidden |
 | `insufficient_scope` | 403 | Insufficient scope |
 | `account_disabled` | 403 | Account disabled |
+| `challenge_failed` | 403 | Challenge not passed |
 | `signup_disabled` | 403 | Sign-up not available by this method |
 | `not_found` | 404 | Not found |
 | `method_not_allowed` | 405 | Method not allowed |

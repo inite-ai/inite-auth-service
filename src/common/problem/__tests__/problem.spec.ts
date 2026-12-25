@@ -2,13 +2,20 @@ import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { IsEmail, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { errorShapeOf, plainErrorBody, problemCodeOf, problemDocument } from '../problem';
+import {
+  errorShapeOf,
+  plainErrorBody,
+  problemCodeOf,
+  problemDocument,
+  problemTypeBase,
+} from '../problem';
 import { PROBLEM_CODES, PROBLEM_CODE_NAMES, problemCodeForStatus } from '../problem-codes';
 import { refusal, refusalMark } from '../refusal';
 import { REFUSAL_REASONS } from '../refusal-reasons';
@@ -22,12 +29,29 @@ describe('problem documents (RFC 9457)', () => {
       statusCode: 401,
       message: 'Authentication required',
       error: 'Unauthorized',
-      type: 'about:blank',
-      title: 'Unauthorized',
+      type: 'http://localhost:3000/docs/problems#unauthenticated',
+      title: 'Authentication required',
       status: 401,
       detail: 'Authentication required',
       code: 'unauthenticated',
     });
+  });
+
+  it('names the request in `instance` when its id is a UUID, and only then', () => {
+    const id = '3F2B8C1E-7a44-4d0b-9a57-0c1f6f0c2a11';
+    expect(problemDocument(new UnauthorizedException(), id).body.instance).toBe(`urn:uuid:${id.toLowerCase()}`);
+    expect(problemDocument(new UnauthorizedException(), 'trace-from-a-proxy').body).not.toHaveProperty('instance');
+  });
+
+  it('a 5xx thrown on purpose keeps its old members and says nothing of its own in detail', () => {
+    const { body } = problemDocument(new ServiceUnavailableException('redis://10.0.0.5 refused'));
+    expect(body).toMatchObject({ message: 'redis://10.0.0.5 refused', code: 'unavailable', title: 'Unavailable' });
+    expect(body.detail).toBe('Unavailable. Nothing on your side needs to change; try again later.');
+  });
+
+  it('the Turnstile refusal is challenge_failed, and its `error` member is untouched', () => {
+    const { body } = problemDocument(new ForbiddenException({ statusCode: 403, error: 'challenge_failed', message: 'x' }));
+    expect(body).toMatchObject({ error: 'challenge_failed', code: 'challenge_failed', status: 403 });
   });
 
   it('takes the code the throw site named, and never puts the internal reason in the body', () => {
@@ -57,10 +81,10 @@ describe('problem documents (RFC 9457)', () => {
     expect(body).toEqual({
       statusCode: 500,
       message: 'Internal server error',
-      type: 'about:blank',
-      title: 'Internal Server Error',
+      type: 'http://localhost:3000/docs/problems#internal',
+      title: 'Internal error',
       status: 500,
-      detail: 'Internal server error',
+      detail: 'Internal error. Nothing on your side needs to change; try again later.',
       code: 'internal',
     });
   });
@@ -90,12 +114,23 @@ describe('problem documents (RFC 9457)', () => {
   });
 });
 
-describe('the integration guide', () => {
-  it('lists every code of the catalogue with its status', () => {
-    const guide = readFileSync(join(__dirname, '..', '..', '..', '..', 'INTEGRATION-GUIDE.md'), 'utf8');
+describe('the documentation `type` points at', () => {
+  const root = join(__dirname, '..', '..', '..', '..');
+
+  it('the integration guide lists every code of the catalogue with its status', () => {
+    const guide = readFileSync(join(root, 'INTEGRATION-GUIDE.md'), 'utf8');
     for (const code of PROBLEM_CODE_NAMES) {
       expect(guide).toContain(`| \`${code}\` | ${PROBLEM_CODES[code].status} | ${PROBLEM_CODES[code].summary} |`);
     }
+  });
+
+  it('the problems page has an anchor for every code, so every `type` resolves', () => {
+    const page = readFileSync(join(root, 'frontend', 'app', 'docs', 'problems', 'page.mdx'), 'utf8');
+    for (const code of PROBLEM_CODE_NAMES) {
+      expect(page).toContain(`<h3 id="${code}">`);
+      expect(page).toContain(`**${PROBLEM_CODES[code].summary}** · usual status ${PROBLEM_CODES[code].status}.`);
+    }
+    expect(problemTypeBase()).toMatch(/\/docs\/problems#$/);
   });
 });
 
@@ -170,6 +205,7 @@ describe('validation failures', () => {
       { field: 'password' },
       { field: 'oauthParams.clientId' },
     ]);
+    expect(body.detail).toBe('Validation failed for: surprise, email, password, oauthParams.clientId');
     expect(JSON.stringify([body.errors, body.detail])).not.toContain(typed);
   });
 

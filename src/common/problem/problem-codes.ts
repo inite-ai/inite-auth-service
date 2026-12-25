@@ -15,7 +15,7 @@ export const PROBLEM_CODES = {
   /** A code, link or token that was mailed or issued and does not work (any more). */
   invalid_code: { status: 400, summary: 'Invalid or expired code' },
   /** A passkey assertion or a wallet signature that did not verify. */
-  challenge_failed: { status: 400, summary: 'Challenge failed' },
+  proof_failed: { status: 400, summary: 'Proof not accepted' },
   password_breached: { status: 400, summary: 'Password found in a breach' },
   /** No account is created for, or moved to, this address. */
   blocked_domain: { status: 400, summary: 'Address not accepted' },
@@ -26,6 +26,8 @@ export const PROBLEM_CODES = {
   forbidden: { status: 403, summary: 'Forbidden' },
   insufficient_scope: { status: 403, summary: 'Insufficient scope' },
   account_disabled: { status: 403, summary: 'Account disabled' },
+  /** The anti-automation challenge of a form (Turnstile) was missing or did not verify. */
+  challenge_failed: { status: 403, summary: 'Challenge not passed' },
   signup_disabled: { status: 403, summary: 'Sign-up not available by this method' },
   not_found: { status: 404, summary: 'Not found' },
   method_not_allowed: { status: 405, summary: 'Method not allowed' },
@@ -64,9 +66,9 @@ BY_STATUS.set(403, 'forbidden');
 BY_STATUS.set(429, 'rate_limited');
 
 /**
- * The code of a status. `http_<status>` is the last resort, for a status
- * this catalogue has no entry for; no credential route may produce it
- * (problem-shape.spec.ts).
+ * The code of a status. `http_<status>` is the last resort, for a 4xx status
+ * this catalogue has no entry for; nothing in src/ may produce it
+ * (all-exceptions.filter.spec.ts).
  */
 export function problemCodeForStatus(status: number): ProblemCode | `http_${number}` {
   return BY_STATUS.get(status) ?? (status >= 500 ? 'internal' : `http_${status}`);
@@ -89,6 +91,8 @@ export const LEGACY_ERROR_CODES: Readonly<Record<string, ProblemCode>> = {
   insufficient_scope: 'insufficient_scope',
   insufficient_user_authentication: 'insufficient_user_authentication',
   validation_failed: 'validation_failed',
+  challenge_failed: 'challenge_failed',
+  challenge_unavailable: 'unavailable',
   ip_flood: 'rate_limited',
   signin_rate_limited: 'rate_limited',
   email_change_limit: 'rate_limited',

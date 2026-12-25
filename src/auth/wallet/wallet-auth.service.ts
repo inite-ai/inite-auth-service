@@ -122,17 +122,17 @@ export class WalletAuthService {
     const raw = await this.redis.getDel(NONCE_PREFIX + nonce);
     const issued = parseChallenge(raw);
     if (!issued) {
-      throw refusal(new UnauthorizedException('Challenge expired or already used'), 'challenge_failed', 'challenge_expired');
+      throw refusal(new UnauthorizedException('Challenge expired or already used'), 'proof_failed', 'challenge_expired');
     }
     // Only the text this server issued under the nonce signs in. A text that
     // merely begins with our host name, or names another domain, URI or
     // chain around a real nonce, was shown to the wallet by somebody else.
     if (!sameHash(issued.messageHash, sha256(message))) {
-      throw refusal(new UnauthorizedException('Message mismatch'), 'challenge_failed');
+      throw refusal(new UnauthorizedException('Message mismatch'), 'proof_failed');
     }
     const boundAddr = issued.address;
     if (!(await this.signatures.signedBy(boundAddr, message, signature))) {
-      throw refusal(new UnauthorizedException('Invalid signature'), 'challenge_failed');
+      throw refusal(new UnauthorizedException('Invalid signature'), 'proof_failed');
     }
 
     return this.resolveOrCreateWalletUser(boundAddr, message, signature);

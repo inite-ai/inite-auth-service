@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { closeDb, db } from './support/db';
 import { mailUrl } from './support/env';
 import { login, signedInPerson, unique } from './support/flows';
-import { Visitor } from './support/http';
+import { Visitor, answer } from './support/http';
 import type { SinkMessage } from './support/mail-sink';
 
 afterAll(closeDb);
@@ -48,7 +48,7 @@ describe('no account is created on a domain of the disposable-mail list', () => 
       const again = await new Visitor().post('/v1/auth/password/register', {
         json: { email: other, password: password() },
       });
-      expect([again.status, again.body]).toEqual([res.status, res.body]);
+      expect([again.status, answer(again.body)]).toEqual([res.status, answer(res.body)]);
       expect(await db().user.count({ where: { email: other } })).toBe(0);
     }
 

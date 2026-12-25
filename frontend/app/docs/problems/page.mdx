@@ -1,0 +1,169 @@
+import { buildDocsMetadata, buildDocsJsonLd, jsonLdScript } from '@/lib/seo'
+
+export const page = {
+  slug: 'problems',
+  title: 'Errors: problem details · INITE Docs',
+  description: 'Every error of the API outside the OAuth endpoints is an RFC 9457 problem document with a stable code.',
+}
+
+export const metadata = buildDocsMetadata(page)
+
+<script
+  type="application/ld+json"
+  dangerouslySetInnerHTML={{ __html: jsonLdScript(buildDocsJsonLd(page)) }}
+/>
+
+# Errors: problem details
+
+Every error of the API outside `/v1/oauth/` and `/scim/v2/` is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem document, sent as `application/problem+json`:
+
+```json
+{
+  "type": "https://<this host>/docs/problems#bad_credentials",
+  "title": "Invalid credentials",
+  "status": 401,
+  "detail": "Invalid credentials",
+  "instance": "urn:uuid:3f2b8c1e-7a44-4d0b-9a57-0c1f6f0c2a11",
+  "code": "bad_credentials",
+  "statusCode": 401,
+  "message": "Invalid credentials",
+  "error": "Unauthorized"
+}
+```
+
+| Member | What it is |
+|---|---|
+| `type` | The address of this page, at the entry for `code`. |
+| `title` | The kind of failure, the same for every response with this `code`. |
+| `status` | The HTTP status of the response, a number. |
+| `detail` | What went wrong with this request. For a 5xx it is a general sentence and never says what failed inside. |
+| `instance` | `urn:uuid:<request id>`: the id in the `X-Request-Id` response header and in the server's log. Absent when the caller sent an `X-Request-Id` of its own that is not a UUID. |
+| `code` | One of the codes below, in snake_case. Branch on this, not on `detail`. |
+| `errors` | Only with `validation_failed`: `[{ "field": "oauthParams.clientId" }]`, the fields that failed, by name. Never what was sent in them. |
+
+## The members that were there before
+
+Nothing was removed. `statusCode`, `message` and `error` are in every response that had them, with the same values, and so is anything else a refusal carried. A client that reads those keeps working. What a client has to tolerate is the content type: `application/problem+json` where it was `application/json`. The body parses as JSON as before.
+
+## Where two cases look the same
+
+Where telling two cases apart would say whether an account exists, they share one code: a wrong password, an unknown address and a locked or disabled account are all `bad_credentials`.
+
+## OAuth, OIDC and SCIM
+
+Everything under `/v1/oauth/` (token, authorize, device, introspection, revocation, registration, PAR, userinfo, consent) keeps the error bodies of its RFCs, `{ "error", "error_description" }` as `application/json`. `/scim/v2/` keeps RFC 7644's, and the `/.well-known/` documents are untouched.
+
+## Codes
+
+<h3 id="validation_failed"><code>validation_failed</code></h3>
+
+**Validation failed** · usual status 400. A field of the body or the query is missing or not valid. `errors` lists the fields by name; fix them and send the request again.
+
+<h3 id="invalid_request"><code>invalid_request</code></h3>
+
+**Invalid request** · usual status 400. The request cannot be carried out as sent. Read `detail`, fix the request and send it again.
+
+<h3 id="invalid_code"><code>invalid_code</code></h3>
+
+**Invalid or expired code** · usual status 400. A code, link or token that was mailed or issued does not work: it is wrong, used or expired. Ask for a new one.
+
+<h3 id="proof_failed"><code>proof_failed</code></h3>
+
+**Proof not accepted** · usual status 400. A passkey assertion or a wallet signature did not verify, or its challenge expired. Start the ceremony again.
+
+<h3 id="password_breached"><code>password_breached</code></h3>
+
+**Password found in a breach** · usual status 400. The password appears in a known breach. Choose another.
+
+<h3 id="blocked_domain"><code>blocked_domain</code></h3>
+
+**Address not accepted** · usual status 400. No account is created for, or moved to, this address. Use another address.
+
+<h3 id="email_unverified"><code>email_unverified</code></h3>
+
+**E-mail address not verified** · usual status 400. The account has no verified e-mail address, and this needs one. Verify the address first.
+
+<h3 id="bad_credentials"><code>bad_credentials</code></h3>
+
+**Invalid credentials** · usual status 401. The credentials did not match. The same answer is given whether or not the account exists.
+
+<h3 id="unauthenticated"><code>unauthenticated</code></h3>
+
+**Authentication required** · usual status 401. No credential, or one that is not accepted. Sign in, or send a valid access token.
+
+<h3 id="insufficient_user_authentication"><code>insufficient_user_authentication</code></h3>
+
+**Recent sign-in required** · usual status 401. The sign-in is too old or too weak for this action. Confirm it again (password or passkey) and repeat the request.
+
+<h3 id="forbidden"><code>forbidden</code></h3>
+
+**Forbidden** · usual status 403. Signed in, but this account or token may not do this.
+
+<h3 id="insufficient_scope"><code>insufficient_scope</code></h3>
+
+**Insufficient scope** · usual status 403. The token lacks a scope this route needs. The `WWW-Authenticate` header names it.
+
+<h3 id="account_disabled"><code>account_disabled</code></h3>
+
+**Account disabled** · usual status 403. The account is disabled. Contact the operator.
+
+<h3 id="challenge_failed"><code>challenge_failed</code></h3>
+
+**Challenge not passed** · usual status 403. The anti-automation challenge of the form was missing or did not verify. Reload the form and try again.
+
+<h3 id="signup_disabled"><code>signup_disabled</code></h3>
+
+**Sign-up not available by this method** · usual status 403. New accounts are not created by this sign-in method. Sign in to an existing account, or register another way.
+
+<h3 id="not_found"><code>not_found</code></h3>
+
+**Not found** · usual status 404. Nothing has this id or path, or it is not yours to see.
+
+<h3 id="method_not_allowed"><code>method_not_allowed</code></h3>
+
+**Method not allowed** · usual status 405. This path takes another HTTP method.
+
+<h3 id="conflict"><code>conflict</code></h3>
+
+**Conflict** · usual status 409. The current state does not allow this (already done, already taken). Read the state before trying again.
+
+<h3 id="gone"><code>gone</code></h3>
+
+**Gone** · usual status 410. It existed and was removed. Do not retry.
+
+<h3 id="payload_too_large"><code>payload_too_large</code></h3>
+
+**Payload too large** · usual status 413. The body is over the limit. Send less.
+
+<h3 id="unsupported_media_type"><code>unsupported_media_type</code></h3>
+
+**Unsupported media type** · usual status 415. Send the body as `application/json`.
+
+<h3 id="unprocessable"><code>unprocessable</code></h3>
+
+**Unprocessable** · usual status 422. Well formed, but it cannot be carried out as asked. `detail` says why.
+
+<h3 id="rate_limited"><code>rate_limited</code></h3>
+
+**Too many requests** · usual status 429. Too many requests from this address, network or account. Wait and try again.
+
+<h3 id="signup_limited"><code>signup_limited</code></h3>
+
+**Sign-up is limited right now** · usual status 429. Sign-up is held back for now. Try again later.
+
+<h3 id="internal"><code>internal</code></h3>
+
+**Internal error** · usual status 500. A failure on the server. Nothing on your side needs to change; quote the request id from `instance` when reporting it.
+
+<h3 id="bad_gateway"><code>bad_gateway</code></h3>
+
+**Bad gateway** · usual status 502. A service this server depends on answered badly. Try again later.
+
+<h3 id="unavailable"><code>unavailable</code></h3>
+
+**Unavailable** · usual status 503. Busy, or a dependency is down for a moment. Try again later.
+
+<h3 id="timeout"><code>timeout</code></h3>
+
+**Timed out** · usual status 504. It took too long and was stopped. Try again.
+

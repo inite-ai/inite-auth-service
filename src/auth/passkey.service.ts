@@ -98,7 +98,7 @@ export class PasskeyService {
       }
       return parsed.challenge;
     } catch {
-      throw refusal(new BadRequestException('Malformed WebAuthn response'), 'challenge_failed');
+      throw refusal(new BadRequestException('Malformed WebAuthn response'), 'proof_failed');
     }
   }
 
@@ -256,7 +256,7 @@ export class PasskeyService {
     if (!stored) {
       throw refusal(
         new UnauthorizedException('Authentication challenge expired, already used, or never issued'),
-        'challenge_failed',
+        'proof_failed',
         'challenge_expired',
       );
     }
@@ -283,7 +283,7 @@ export class PasskeyService {
     }
 
     if (!passkey) {
-      throw refusal(new BadRequestException('Passkey not found. You may need to register a new passkey for this account.'), 'challenge_failed', 'unknown_credential');
+      throw refusal(new BadRequestException('Passkey not found. You may need to register a new passkey for this account.'), 'proof_failed', 'unknown_credential');
     }
     // A passkey of a disabled account opens nothing (account-state.ts).
     assertAccountActive(passkey.user);
@@ -304,14 +304,14 @@ export class PasskeyService {
     });
 
     if (!verification.verified) {
-      throw refusal(new BadRequestException('Passkey authentication verification failed'), 'challenge_failed');
+      throw refusal(new BadRequestException('Passkey authentication verification failed'), 'proof_failed');
     }
 
     const newCounter = verification.authenticationInfo.newCounter;
     if (newCounter > 0 && newCounter <= passkey.counter) {
       throw refusal(
         new BadRequestException('Authenticator counter did not increase — possible cloned device detected'),
-        'challenge_failed',
+        'proof_failed',
       );
     }
 

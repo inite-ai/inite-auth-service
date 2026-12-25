@@ -133,14 +133,43 @@ of it is an env var.
 
 - **Disposable e-mail domains.** No new account is created on a
   disposable-mail domain, by password registration, the e-mail code or the
-  sign-in link. The bundled list is a vendored snapshot of the
-  disposable-email-domains project
-  (`src/common/signup/data/disposable-email-blocklist.json`, CC0 1.0,
-  refreshed by hand with `npm run signup:refresh-disposable-list`) joined
-  with `src/common/signup/disposable-email-domains.ts`; subdomains match.
-  `SIGNUP_DISPOSABLE_LIST_ENABLED` (default on) switches the bundled list
-  off, `SIGNUP_BLOCKED_EMAIL_DOMAINS` adds domains,
-  `SIGNUP_ALLOWED_EMAIL_DOMAINS` exempts them (exceptions win). A refusal is
+  sign-in link. The list is data this service owns, not a file in the
+  repository: it is fetched by the service from the sources in
+  `SIGNUP_DISPOSABLE_LIST_SOURCES`, kept in Postgres (`signup_domain_lists`,
+  one row per source), held in memory as a set and shared by every instance.
+  Subdomains match. A short list in the code
+  (`src/common/signup/disposable-email-domains.ts`) applies as well.
+  - *Source and licence.* The default source is the blocklist of the
+    disposable-email-domains project,
+    <https://github.com/disposable-email-domains/disposable-email-domains>,
+    published under CC0 1.0 Universal, fetched from
+    `https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf`.
+  - *Outbound request.* By default the service contacts
+    `raw.githubusercontent.com` and no other host for this: an https `GET`
+    with a generic `User-Agent`, `Accept` and, after the first time,
+    `If-None-Match`. No credentials, no cookie and nothing about this
+    server's users or their addresses is sent. Redirects are not followed;
+    the answer is bounded to 8 MB and 20 s.
+  - *Refresh.* Each source is asked every
+    `SIGNUP_DISPOSABLE_LIST_REFRESH_HOURS` (default 24), by one instance at
+    a time (a Redis lock); the others reload when the stored hash changes
+    (checked every ten minutes). Admin → Settings → Sign-up protection shows
+    the domain count, the sources, the last successful refresh and the last
+    error, and has "Refresh now".
+  - *A refresh that fails changes nothing.* An answer that is not one domain
+    per line, is empty, is over the size cap, or is more than a fifth
+    shorter than the list held is refused: the list held stays, the error is
+    shown in the admin panel and recorded
+    (`signup.disposable_list.refresh_failed`, as an `audit.recorded`
+    security event). A source that failed is asked again within the hour.
+  - *First start.* With an empty table the sources are fetched at once in
+    the background; start-up does not wait for it. Until a list has arrived
+    only `SIGNUP_BLOCKED_EMAIL_DOMAINS` and the short list in the code
+    refuse an address, and the admin panel says "no list yet".
+  `SIGNUP_DISPOSABLE_LIST_ENABLED` (default on) switches the fetched list
+  and the fetching off, `SIGNUP_BLOCKED_EMAIL_DOMAINS` adds domains
+  (default `mail.cx`), `SIGNUP_ALLOWED_EMAIL_DOMAINS` exempts them
+  (exceptions win); these two are the only hand-edited parts. A refusal is
   a `signup.refused` security event with the door and the domain. Password registration answers a generic
   400; the code and link endpoints send nothing and keep their generic
   answer. Accounts that already exist keep signing in.

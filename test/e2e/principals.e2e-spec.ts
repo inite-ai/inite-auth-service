@@ -152,6 +152,7 @@ describe('a client_credentials token', () => {
       '/v1/admin/users',
       '/v1/admin/stats',
       '/v1/admin/settings',
+      '/v1/admin/signup/disposable-list',
       '/v1/admin/organizations',
     ]) {
       const res = await visitor.get(path, { bearer: machineToken });
@@ -186,6 +187,7 @@ describe('an organisation admin', () => {
       '/v1/admin/users',
       `/v1/admin/users/${person.userId}`,
       '/v1/admin/settings',
+      '/v1/admin/signup/disposable-list',
       '/v1/admin/organizations',
       `/v1/admin/organizations/${other.id}`,
       `/v1/admin/organizations/${other.id}/members`,

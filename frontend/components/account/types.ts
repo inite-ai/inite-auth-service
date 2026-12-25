@@ -24,7 +24,7 @@ export interface AccountUser {
   location?: string | null
   profession?: string | null
   pendingEmailChange?: PendingEmailChange | null
-  metadata?: { isAdmin?: boolean } | null
+  metadata?: { isAdmin?: boolean; isSuperadmin?: boolean; roles?: string[] } | null
   createdAt?: string
 }
 

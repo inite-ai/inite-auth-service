@@ -8,6 +8,7 @@ import { LocaleSwitcher } from '@/components/ui/LocaleSwitcher'
 import { authStorage } from '@/lib/authStorage'
 import api from '@/lib/api'
 import { useT } from '@/lib/i18n'
+import { roleOf, sectionsFor } from '@/lib/access-policy'
 
 interface AppHeaderProps {
   /** User to render in the user menu. When absent, header shows Sign-in CTA. */
@@ -15,7 +16,8 @@ interface AppHeaderProps {
     id: string
     email: string
     name?: string | null
-    metadata?: { isAdmin?: boolean; roles?: string[] } | null
+    /** What the API shows an account about itself; the policy reads the role from it. */
+    metadata?: { isAdmin?: boolean; isSuperadmin?: boolean; roles?: string[] } | null
   } | null
   /** Slot for a small breadcrumb / page title next to the logo. */
   context?: ReactNode
@@ -105,6 +107,10 @@ function UserMenu({
     }
   }
 
+  // The menu draws what the policy opens: a link is shown exactly when the
+  // server would serve its page to this account (lib/access-policy.ts).
+  const sections = sectionsFor(roleOf(user.metadata))
+
   const initials = (user.name ?? user.email ?? '?')
     .split(/[\s@.]+/)
     .filter(Boolean)
@@ -141,15 +147,17 @@ function UserMenu({
               </p>
             )}
           </div>
-          <MenuItem
-            onClick={() => {
-              setOpen(false)
-              router.push('/account')
-            }}
-            icon={<UserIcon className="w-3.5 h-3.5" />}
-            label={t('common.account')}
-          />
-          {(user.metadata?.isAdmin || user.metadata?.roles?.includes('superadmin')) && (
+          {sections.includes('account') && (
+            <MenuItem
+              onClick={() => {
+                setOpen(false)
+                router.push('/account')
+              }}
+              icon={<UserIcon className="w-3.5 h-3.5" />}
+              label={t('common.account')}
+            />
+          )}
+          {sections.includes('console') && (
             <MenuItem
               onClick={() => {
                 setOpen(false)

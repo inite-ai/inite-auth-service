@@ -132,21 +132,21 @@ export class PartnerRoleService {
     input: PartnerRoleInput,
     outcome: { sub?: string | null; changed?: boolean; refused?: string },
   ) {
-    const write = outcome.changed ? this.audit?.recordRow : this.audit?.record;
-    return (
-      write?.call(this.audit, {
-        event: 'service.user.partner_role',
-        clientId: caller.clientId,
-        sub: outcome.sub ?? null,
-        scopes: [PARTNER_ROLE_SCOPE],
-        success: !outcome.refused,
-        errorMessage: outcome.refused ?? null,
-        metadata: {
-          action: input.action,
-          code: input.code,
-          ...(outcome.changed === undefined ? {} : { changed: outcome.changed }),
-        },
-      }) ?? Promise.resolve()
-    );
+    const audit = this.audit;
+    if (!audit) return Promise.resolve();
+    const row = {
+      event: 'service.user.partner_role',
+      clientId: caller.clientId,
+      sub: outcome.sub ?? null,
+      scopes: [PARTNER_ROLE_SCOPE],
+      success: !outcome.refused,
+      errorMessage: outcome.refused ?? null,
+      metadata: {
+        action: input.action,
+        code: input.code,
+        ...(outcome.changed === undefined ? {} : { changed: outcome.changed }),
+      },
+    };
+    return outcome.changed ? audit.recordRow(row) : audit.record(row);
   }
 }

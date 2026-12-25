@@ -209,7 +209,7 @@ function clientEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
   };
 }
 
-function apiKeyEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
+function issuedOrRevoked(entry: AuditEntry, base: Base): SecurityEvent | null {
   const name = entry.event;
   if (name !== 'api_key.created' && name !== 'api_key.revoked') return null;
   return {
@@ -246,7 +246,7 @@ function changeEvent(entry: AuditEntry, base: Base): SecurityEvent | null {
   return (
     accountEvent(entry) ??
     clientEvent(entry, base) ??
-    apiKeyEvent(entry, base) ??
+    issuedOrRevoked(entry, base) ??
     membershipEvent(entry, base) ??
     removedEvent(entry, base)
   );

@@ -63,7 +63,10 @@ IMAGE=""
 PRE=""
 TRAEFIK=""
 HEALTH_TIMEOUT=180
-EDGE_TIMEOUT=45
+# Traefik may buffer its access log (--accesslog.bufferingsize): on a quiet
+# host a line reaches the file only once the buffer fills, so the wait has to
+# outlast that. The previous container serves throughout.
+EDGE_TIMEOUT=180
 STOP_GRACE=30
 SETTLE=5
 COMPOSE_FILES=()
@@ -84,7 +87,7 @@ usage() {
   --stop-grace S       seconds between SIGTERM and SIGKILL (default 30)
   --settle S           seconds to wait where nothing can be observed (default 5)
   --traefik C          Traefik's container: confirm the switch in its access log
-  --edge-timeout S     seconds to wait for that confirmation (default 45)
+  --edge-timeout S     seconds to wait for that confirmation (default 180)
   --probe-url URL      must answer below 400 before and after, repeatable
 
 Environment: COMPOSE (the compose CLI, e.g. "docker-compose"), SWAP_ID,

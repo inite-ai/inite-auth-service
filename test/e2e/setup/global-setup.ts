@@ -18,6 +18,7 @@ import {
   RESOURCE_SERVER,
 } from '../support/env';
 import { startMailSink } from '../support/mail-sink';
+import { settingDef } from '../../../src/common/settings/settings.registry';
 
 const ROOT = resolve(__dirname, '../../..');
 
@@ -54,7 +55,9 @@ async function forgetEarlierSignUps(): Promise<void> {
     // The per-domain and per-mailbox counters too: a second run inside the
     // hour would otherwise start with gmail.com already spent.
     const counters = await redis.keys('mail:unproven:*');
-    await redis.del('signup:global', 'mail:unproven:h', 'mail:unproven:d', ...counters);
+    // And the new verified accounts counted per mail domain (signup-quota.service.ts).
+    const verified = await redis.keys('signup:verified:*');
+    await redis.del('signup:global', 'mail:unproven:h', 'mail:unproven:d', ...counters, ...verified);
   } finally {
     redis.disconnect();
   }
@@ -122,6 +125,17 @@ function appEnvironment(port: number, smtpPort: number): Record<string, string> 
     // limits keep their defaults, and mail-budget.e2e-spec.ts runs into them.
     MAIL_UNPROVEN_HOURLY_LIMIT: '2000',
     MAIL_UNPROVEN_DAILY_LIMIT: '20000',
+    // Likewise the ceiling for new accounts of everyone together (60 an
+    // hour by default): the suite creates more than that in one run. It
+    // stays on, higher.
+    SIGNUP_GLOBAL_HOURLY_LIMIT: '600',
+    // Every person of the suite has an address under e2e.test, which is one
+    // registrable domain: for the per-domain sign-up limits it is a shared
+    // provider, as gmail.com is. signup-domain-quota.e2e-spec.ts signs up on
+    // domains of its own and runs into the limits at their defaults.
+    SIGNUP_SHARED_MAIL_DOMAINS: `${settingDef('SIGNUP_SHARED_MAIL_DOMAINS')?.default},e2e.test`,
+    // No name the suite uses exists in DNS, and the suite asks no resolver.
+    SIGNUP_MAIL_DOMAIN_LOOKUP_ENABLED: 'false',
     OTEL_SDK_DISABLED: 'true',
     // dotenv (src/main.ts) reads this path instead of a developer's .env.
     DOTENV_CONFIG_PATH: join(tmpdir(), 'inite-auth-e2e-no-such.env'),

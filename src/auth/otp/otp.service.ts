@@ -74,7 +74,7 @@ export class OtpService {
     });
     // A code to a disposable-mail address would create the account on
     // verify. Nothing is sent; the caller's answer stays the generic one.
-    if (!user && this.signupPolicy.isRefusedEmail(email)) {
+    if (!user && !(await this.signupPolicy.mayStart(email, 'email-code'))) {
       this.logger.warn('OTP not sent: sign-up refused for this address');
       return;
     }
@@ -92,8 +92,15 @@ export class OtpService {
     email: string,
     code: string,
   ): Promise<{ user: User; isNewUser: boolean }> {
-    await this.verify(`login:email:${email.toLowerCase()}`, code);
-    return this.resolveOrCreateUser(email);
+    const putBack = await this.verify(`login:email:${email.toLowerCase()}`, code);
+    try {
+      return await this.resolveOrCreateUser(email);
+    } catch (error: unknown) {
+      // Over a sign-up limit: the code was right and nothing came of it, so
+      // it works again when the limit has room.
+      if (error instanceof HttpException && error.getStatus() === 429) await putBack();
+      throw error;
+    }
   }
 
   // ─────────────────────────── step-up (MFA) factor ───────────────────────
@@ -202,9 +209,10 @@ export class OtpService {
    * The attempt is counted BEFORE the code is compared, in one atomic
    * increment, so guesses that arrive together are counted one by one and
    * only the first MAX_ATTEMPTS are ever compared. A correct code is then
-   * consumed with an atomic read-and-delete: it signs in once.
+   * consumed with an atomic read-and-delete: it signs in once. Returns what
+   * puts the code back.
    */
-  private async verify(subject: string, code: string): Promise<void> {
+  private async verify(subject: string, code: string): Promise<() => Promise<void>> {
     const key = this.codeKey(subject);
     const attempt = await this.redis.incrWithTtl(this.attemptsKey(subject), CODE_TTL_SECONDS);
     if (attempt > MAX_ATTEMPTS) {
@@ -233,6 +241,11 @@ export class OtpService {
       throw new UnauthorizedException('Invalid or expired code');
     }
     await this.redis.del(this.attemptsKey(subject));
+    // What undoes the use of the code, for a caller that could not act on it.
+    return async () => {
+      const seconds = Math.ceil((record.expiresAt - Date.now()) / 1000);
+      if (seconds > 0) await this.redis.set(key, raw, seconds);
+    };
   }
 
   /** Cooldown (one send / COOLDOWN_SECONDS) + rolling hourly cap per subject. */
@@ -291,7 +304,8 @@ export class OtpService {
       }
       return { user: existing, isNewUser: false };
     }
-    this.signupPolicy.assertEmailAllowed(email);
+    this.signupPolicy.assertEmailAllowed(email, 'email-code');
+    await this.signupPolicy.admitProof({ email, door: 'email-code' });
     await this.signupPolicy.countSignup('email-code');
     const created = await this.identityService.createIdentity(email);
     logAccountCreated({ door: 'email-code', userId: created.id, contactProven: true });

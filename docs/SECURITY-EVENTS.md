@@ -28,6 +28,7 @@ an event without the fields its entry requires, does not compile.
 |---|---|---|
 | `signin.succeeded`, `signin.refused` | success / refused | the door (`password`, `password-reset`, `email-code`, `magic-link`, `passkey`, `wallet`, `telegram`, `federation`, `saml`), the account when known, a reason code on refusal |
 | `account.created` | success | the door, the account, whether a contact was proven |
+| `signup.refused` | refused | no account for this address and none takes it: the door (a sign-up door, `email-change` or `password-reset`), a reason code (`email_domain_refused`, `mail_domain_unreachable`, `verified_domain_limit`, `verified_mx_limit`), the domain of the address in `details.emailDomain`, and for a limit the limit and the mail host |
 | `account.disabled`, `account.enabled` | success | the account, the operator |
 | `token.issued`, `token.refreshed`, `token.revoked`, `token.refused` | success / refused | the grant, the client, the reason on refusal |
 | `token.scopes_withheld.no_organisation` | refused | the account, the client, the scopes left out |
@@ -42,7 +43,7 @@ Every existing `OAuthAuditService.record` call is also emitted here under its
 catalogue name (`src/security-events/audit-mapping.ts`); the `oauth_audit_log`
 table and its API are unchanged.
 
-`policy.refused` and `rate_limit.hit` are what a flood produces: per event and
+`signup.refused`, `policy.refused` and `rate_limit.hit` are what a flood produces: per event and
 network the first ten in a minute are written and stored, every one is counted.
 
 ## What is never in an event

@@ -1,15 +1,21 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
-import { isRefusedEmailDomain } from './disposable-email';
+import { emailDomain, isRefusedEmailDomain } from './disposable-email';
+import { emitSecurityEvent } from '../../security-events/emit';
+import type { EmailDoor } from '../../security-events/catalogue';
 import { SubnetRateLimiter } from './subnet-rate-limiter.service';
 import { requestContext } from '../request-context';
 import type { SignupDoor } from './account-created';
+import { SignupQuotaService } from './signup-quota.service';
 
 /**
  * The one answer a refused registration gets, whatever the reason behind it,
  * so the response does not teach a caller which rule to work around.
  */
 export const SIGNUP_REFUSED_MESSAGE = 'Registration is not available for this email address';
+
+/** The reason code of a refusal by the disposable-mail rule (`signup.refused`). */
+export const EMAIL_DOMAIN_REFUSED_REASON = 'email_domain_refused';
 
 /** The doors that create an account from a sign-in by somebody unknown, and their switches. */
 const DOOR_SWITCH: Partial<Record<SignupDoor, string>> = {
@@ -33,22 +39,69 @@ export class SignupPolicyService {
   constructor(
     private readonly settings: SettingsService,
     private readonly subnets: SubnetRateLimiter,
+    // Optional: unit fixtures build the policy without it, and then no
+    // domain is looked up and no proof is counted.
+    @Optional() private readonly quota?: SignupQuotaService,
   ) {}
 
   /**
    * A disposable-mail address: no new account is created for it, and none
-   * that exists takes it as its address.
+   * that exists takes it as its address. A refusal is recorded once per
+   * asking, with the door and the domain; the address itself is not.
    */
-  isRefusedEmail(email: string): boolean {
-    return isRefusedEmailDomain(this.settings, email);
+  isRefusedEmail(email: string, door: EmailDoor): boolean {
+    if (!isRefusedEmailDomain(this.settings, email)) return false;
+    emitSecurityEvent({
+      event: 'signup.refused',
+      door,
+      reason: EMAIL_DOMAIN_REFUSED_REASON,
+      details: { emailDomain: emailDomain(email) },
+    });
+    return true;
   }
 
   /**
    * Throws the generic refusal when no account may be created for the
    * address, or take it as its own (an e-mail change, a provider's word).
    */
-  assertEmailAllowed(email: string): void {
-    if (this.isRefusedEmail(email)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  assertEmailAllowed(email: string, door: EmailDoor): void {
+    if (this.isRefusedEmail(email, door)) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  }
+
+  /**
+   * Whether mail can reach the address at all (SignupQuotaService): a domain
+   * with no mail host and no address record gets no sign-up and no change of
+   * address to it. The doors that answer the same to everybody ask this and
+   * stay silent; the others use `assertReachable`.
+   */
+  async isReachable(email: string, door: EmailDoor): Promise<boolean> {
+    return (await this.quota?.canReceiveMail(email, door)) ?? true;
+  }
+
+  /**
+   * Whether a link or a code may start an account for this address: not on
+   * the disposable-mail list, and mail can reach it.
+   */
+  async mayStart(email: string, door: EmailDoor): Promise<boolean> {
+    return !this.isRefusedEmail(email, door) && (await this.isReachable(email, door));
+  }
+
+  /**
+   * Throws the generic refusal, the same for either reason, when no account
+   * may be created for the address or take it as its own: a disposable-mail
+   * domain, or one no mail can reach.
+   */
+  async assertMayRegister(email: string, door: EmailDoor): Promise<void> {
+    if (!(await this.mayStart(email, door))) throw new BadRequestException(SIGNUP_REFUSED_MESSAGE);
+  }
+
+  /**
+   * The first proof of a new account's address is about to be taken: 429
+   * when its domain or mail host has had its share of new verified accounts
+   * (SignupQuotaService). Asked before the link, code or token is used up.
+   */
+  async admitProof(proof: { email: string; door: EmailDoor; userId?: string }): Promise<void> {
+    await this.quota?.admitProof(proof);
   }
 
   /**

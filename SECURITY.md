@@ -133,10 +133,15 @@ of it is an env var.
 
 - **Disposable e-mail domains.** No new account is created on a
   disposable-mail domain, by password registration, the e-mail code or the
-  sign-in link. The bundled list is
-  `src/common/signup/disposable-email-domains.ts`; subdomains match.
-  `SIGNUP_BLOCKED_EMAIL_DOMAINS` adds domains, `SIGNUP_ALLOWED_EMAIL_DOMAINS`
-  exempts them (exceptions win). Password registration answers a generic
+  sign-in link. The bundled list is a vendored snapshot of the
+  disposable-email-domains project
+  (`src/common/signup/data/disposable-email-blocklist.json`, CC0 1.0,
+  refreshed by hand with `npm run signup:refresh-disposable-list`) joined
+  with `src/common/signup/disposable-email-domains.ts`; subdomains match.
+  `SIGNUP_DISPOSABLE_LIST_ENABLED` (default on) switches the bundled list
+  off, `SIGNUP_BLOCKED_EMAIL_DOMAINS` adds domains,
+  `SIGNUP_ALLOWED_EMAIL_DOMAINS` exempts them (exceptions win). A refusal is
+  a `signup.refused` security event with the door and the domain. Password registration answers a generic
   400; the code and link endpoints send nothing and keep their generic
   answer. Accounts that already exist keep signing in.
   The same rule, read through one helper (`isRefusedEmailDomain`), holds
@@ -155,6 +160,32 @@ of it is an env var.
     before a domain was listed, and an allow-list entry restores them.
   Accounts an operator or a tenant's identity provider vouches for (admin,
   SCIM, SAML) are not subject to it.
+- **A domain that cannot receive mail.** A sign-up, or a change of address,
+  to a domain with no MX and no address record is refused like a
+  disposable one: the verification could never arrive. The lookup has a
+  short timeout and a small cache, and a resolver that does not answer
+  lets the sign-up through. `SIGNUP_MAIL_DOMAIN_LOOKUP_ENABLED` (default
+  on) turns the lookup off.
+- **Unverified sign-ups do not pile up on a domain, and do not close it.**
+  A small domain keeps `SIGNUP_PENDING_PER_DOMAIN_LIMIT` (default 1)
+  password sign-ups that nobody has verified. A further sign-up there is
+  never refused for it: the older waiting account, if it has nothing on it
+  and is not disabled, is removed and its link stops working.
+- **New verified accounts per domain and per mail host.** The first proof of
+  a new account's address (verification link, e-mail code, sign-in link,
+  reset link) is counted over a rolling 24 hours per registrable e-mail
+  domain (`SIGNUP_VERIFIED_PER_DOMAIN_DAILY_LIMIT`, default 5) and per mail
+  host, the registrable part of the domain's lowest-preference MX
+  (`SIGNUP_VERIFIED_PER_MX_DAILY_LIMIT`, default 5). It is counted at the
+  proof, so only somebody who reads a mailbox at the domain can use it up.
+  Over a limit the proof is answered 429 (`try_later`); the account, and
+  the link or code, are kept and work once there is room. Not counted:
+  shared mailbox providers (`SIGNUP_SHARED_MAIL_DOMAINS`), shared mail
+  hosts (`SIGNUP_SHARED_MX_HOSTS`), an address with a pending organisation
+  invitation, an account that is already a member of an organisation, and
+  an address a sign-in provider vouches for. `0` turns a limit off. The
+  registrable part is an approximation (last two labels, three under a
+  country domain's generic second level), not the Public Suffix List.
 - **Per-network limits.** On top of the per-address and per-account limits,
   one network (IPv4 /24, IPv6 /64) may create `SIGNUP_SUBNET_LIMIT` accounts
   per `SIGNUP_SUBNET_WINDOW` (default 10 per 1h, counted when the account is

@@ -54,6 +54,7 @@ const ONE_OF_EACH: SecurityEvent[] = [
     details: leaky,
   },
   { event: 'policy.refused', reason: 'http_403', route: 'GET /v1/admin/users', details: leaky },
+  { event: 'signup.refused', door: 'password', reason: 'email_domain_refused', details: leaky },
   { event: 'email.change_requested', subjectUserId: 'u1', details: leaky },
   { event: 'email.verification_failed', reason: 'wrong_code', subjectUserId: 'u1', details: leaky },
   { event: 'email.code_burned', subjectUserId: 'u1', details: leaky },
@@ -192,6 +193,7 @@ describe('the security event emitter', () => {
         emitSecurityEvent({ event: 'signin.refused', door: 'password', reason: 'http_401' });
       expect(captured.records).toHaveLength(40);
       expect(SECURITY_EVENT_NAMES.filter((n) => SECURITY_EVENTS[n].sampled)).toEqual([
+        'signup.refused',
         'policy.refused',
         'rate_limit.hit',
       ]);
@@ -241,6 +243,7 @@ describe('the security event emitter', () => {
       'rate_limit.hit',
       'signin.refused',
       'signin.succeeded',
+      'signup.refused',
       'token.issued',
       'token.refreshed',
       'token.refused',

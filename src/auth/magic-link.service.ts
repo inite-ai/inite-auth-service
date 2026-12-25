@@ -1,10 +1,10 @@
-import { Injectable, BadRequestException, Logger, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, HttpException, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthParamsDto } from '../common/dto/oauth-params.dto';
 import { IdentityService } from '../identity/identity.service';
-import { Prisma, User } from '@prisma/client';
+import { MagicLink, Prisma, User } from '@prisma/client';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import { logAccountCreated } from '../common/signup/account-created';
 import { assertAccountActive } from '../account/account-state';
@@ -79,6 +79,26 @@ export class MagicLinkService {
       throw new BadRequestException('Invalid or expired magic link');
     }
 
+    try {
+      return await this.signInWith(magicLink, requester);
+    } catch (error: unknown) {
+      // Over a sign-up limit: the link was good and nothing came of it, so
+      // it works again when the limit has room.
+      if (error instanceof HttpException && error.getStatus() === 429) {
+        await this.prisma.magicLink.updateMany({
+          where: { token: tokenHash, used: true },
+          data: { used: false, usedAt: null },
+        });
+      }
+      throw error;
+    }
+  }
+
+  /** The account a used link signs in, created or proven as the link allows. */
+  private async signInWith(
+    magicLink: MagicLink,
+    requester?: string,
+  ): Promise<{ user: User; isNewUser: boolean; oauthParams: OAuthParamsDto | null }> {
     let user: User;
     let isNewUser = false;
 
@@ -94,7 +114,8 @@ export class MagicLinkService {
       user = found;
     } else {
       // A link issued before the address's domain was blocked creates nothing.
-      this.signupPolicy.assertEmailAllowed(magicLink.email);
+      this.signupPolicy.assertEmailAllowed(magicLink.email, 'magic-link');
+      await this.signupPolicy.admitProof({ email: magicLink.email, door: 'magic-link' });
       await this.signupPolicy.countSignup('magic-link');
       user = await this.identityService.createIdentity(magicLink.email);
       logAccountCreated({

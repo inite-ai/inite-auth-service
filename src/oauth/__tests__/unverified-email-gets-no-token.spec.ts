@@ -204,7 +204,7 @@ describe('the way to a verified address stays open', () => {
       { assertNotBreached: jest.fn() } as never,
       {} as never,
       {} as never,
-      { assertEmailAllowed: jest.fn(), countSignup: jest.fn() } as never,
+      { assertMayRegister: jest.fn(), countSignup: jest.fn() } as never,
       undefined,
       { endSessions: jest.fn(), proveEmail: jest.fn() } as never,
       openMailBudget(),

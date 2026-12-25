@@ -15,6 +15,7 @@ import { MAIL_SETTINGS } from './mail-settings';
 import { SECURITY_EVENTS_SETTINGS } from './security-events-settings';
 import { SIGN_IN_PRESSURE_SETTINGS } from './sign-in-pressure-settings';
 import { SENSITIVE_ACTION_SETTINGS } from './sensitive-action-settings';
+import { SIGNUP_QUOTA_SETTINGS } from './signup-quota-settings';
 import { SIGNUP_SETTINGS } from './signup-settings';
 import { TOKEN_ACCEPTANCE_SETTINGS } from './token-acceptance-settings';
 
@@ -110,6 +111,7 @@ export const SETTINGS_REGISTRY: readonly SettingDef[] = [
     default: '1d',
   },
   ...SIGNUP_SETTINGS,
+  ...SIGNUP_QUOTA_SETTINGS,
   ...SIGN_IN_PRESSURE_SETTINGS,
   ...MAIL_SETTINGS,
   // --- Tokens ---

@@ -100,9 +100,10 @@ export class AuthService {
    * `own` says this call created it, so this caller chose its password.
    */
   async registerWithPassword(email: string, password: string, name?: string): Promise<PasswordSignup> {
-    // Before anything is looked up or hashed: a disposable-mail address gets
-    // no account, by this door or by the code and link ones.
-    this.signupPolicy.assertEmailAllowed(email);
+    // Before anything is looked up or hashed: a disposable-mail address, or
+    // one no mail can reach, gets no account, by this door or by the code
+    // and link ones.
+    await this.signupPolicy.assertMayRegister(email, 'password');
     // Refuses a password in the HIBP breach corpus; a no-op when HIBP is off.
     await this.enforceHibp(password);
     await this.signupPolicy.countSignup('password');
@@ -208,7 +209,7 @@ export class AuthService {
     // A link to a disposable-mail address would create the account on click.
     // Nothing is sent and the answer stays the generic one, so the endpoint
     // still does not say whether an address has an account.
-    if (!existingUser && this.signupPolicy.isRefusedEmail(email)) {
+    if (!existingUser && !(await this.signupPolicy.mayStart(email, 'magic-link'))) {
       this.logger.auth('Magic link not sent: sign-up refused for this address');
       return;
     }

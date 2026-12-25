@@ -812,8 +812,10 @@ describes every member and every code, and is what `type` points at.
 }
 ```
 
-- Branch on `code` (snake_case, from the closed list below). `statusCode`,
-  `message` and `error` keep the values they always had.
+- Branch on `code` (snake_case, from the closed list below) and show `detail`.
+  `statusCode`, `message` and `error` are still sent with the values they
+  always had, but are temporary: the runtime setting `PROBLEM_LEGACY_MEMBERS`
+  turns them off. Do not write new code against them.
 - Parse the body as JSON whatever the content type says.
 - `validation_failed` also carries `errors`: `[{ "field": "email" }]`, names only.
 - Everything under `/v1/oauth/` keeps the error bodies of its RFCs as
@@ -835,6 +837,7 @@ describes every member and every code, and is what `type` points at.
 | `insufficient_scope` | 403 | Insufficient scope |
 | `account_disabled` | 403 | Account disabled |
 | `challenge_failed` | 403 | Challenge not passed |
+| `passkey_step_up_required` | 403 | Passkey confirmation required |
 | `signup_disabled` | 403 | Sign-up not available by this method |
 | `not_found` | 404 | Not found |
 | `method_not_allowed` | 405 | Method not allowed |
@@ -847,6 +850,7 @@ describes every member and every code, and is what `type` points at.
 | `signup_limited` | 429 | Sign-up is limited right now |
 | `internal` | 500 | Internal error |
 | `bad_gateway` | 502 | Bad gateway |
+| `challenge_unavailable` | 503 | Challenge unavailable |
 | `unavailable` | 503 | Unavailable |
 | `timeout` | 504 | Timed out |
 

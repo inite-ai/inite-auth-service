@@ -1,3 +1,4 @@
+import { problemOfError } from './problem'
 /**
  * The human-verification challenge (Cloudflare Turnstile) of the hosted
  * sign-up and sign-in forms: its configuration, read from the API at runtime,
@@ -71,7 +72,6 @@ export function loadTurnstile(): Promise<TurnstileApi> {
 
 /** The server's refusal for a challenge, from an axios error or a thrown fetch error. */
 export function challengeErrorCode(error: unknown): 'challenge_failed' | 'challenge_unavailable' | null {
-  const e = error as { response?: { data?: { error?: unknown } }; body?: { error?: unknown } } | null
-  const code = e?.response?.data?.error ?? e?.body?.error
+  const { code } = problemOfError(error)
   return code === 'challenge_failed' || code === 'challenge_unavailable' ? code : null
 }

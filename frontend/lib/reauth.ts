@@ -1,3 +1,4 @@
+import { problemOf } from './problem'
 /**
  * The bridge between the API client and the "confirm it's you" prompt.
  *
@@ -40,10 +41,11 @@ export function requestReauth(): Promise<boolean> {
 
 /** The server's "sign in again or confirm" answer, as opposed to an acr step-up or an expired session. */
 export function isReauthRequired(status: number | undefined, data: unknown): boolean {
-  const body = data as { error?: unknown; max_age?: unknown } | null | undefined
+  const body = data as { max_age?: unknown } | null | undefined
   return (
     status === 401 &&
-    body?.error === 'insufficient_user_authentication' &&
+    problemOf(data).code === 'insufficient_user_authentication' &&
+    body != null &&
     typeof body.max_age === 'number'
   )
 }

@@ -32,6 +32,7 @@ import {
   AuditLogSection,
 } from '@/components/admin'
 import OperatorStepUp from '@/components/admin/OperatorStepUp'
+import { problemOfError } from '@/lib/problem'
 
 /** When the token should be replaced: 90 s before its `exp` (ms from now). */
 function refreshDelay(token: string): number | null {
@@ -111,7 +112,7 @@ export default function AdminPage() {
       setStats(statsRes.data)
       setNeedsPasskey(false)
     } catch (error: any) {
-      if (error.response?.data?.error === 'passkey_step_up_required') {
+      if (problemOfError(error).code === 'passkey_step_up_required') {
         setNeedsPasskey(true)
       } else if (error.response?.status === 403) {
         toast.error('Access denied: admin privileges required')

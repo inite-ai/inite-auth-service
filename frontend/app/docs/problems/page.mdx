@@ -43,7 +43,7 @@ Every error of the API outside `/v1/oauth/` and `/scim/v2/` is an [RFC 9457](htt
 
 ## The members that were there before
 
-Nothing was removed. `statusCode`, `message` and `error` are in every response that had them, with the same values, and so is anything else a refusal carried. A client that reads those keeps working. What a client has to tolerate is the content type: `application/problem+json` where it was `application/json`. The body parses as JSON as before.
+`statusCode`, `message` and `error` are still sent, with the values they always had, while clients move to the members above. They are temporary: the operator of a deployment can stop sending them (runtime setting `PROBLEM_LEGACY_MEMBERS`), so read `status`, `detail` and `code` instead. A word a refusal carried in `error` (`password_breached`, `insufficient_user_authentication`, `challenge_failed`, `passkey_step_up_required`) is its `code` too; `email_not_verified` is `email_unverified`. Anything else a refusal carried (`max_age`, `retry_after`) stays. What a client has to tolerate is the content type: `application/problem+json` where it was `application/json`. The body parses as JSON as before.
 
 ## Where two cases look the same
 
@@ -111,6 +111,10 @@ Everything under `/v1/oauth/` (token, authorize, device, introspection, revocati
 
 **Challenge not passed** · usual status 403. The anti-automation challenge of the form was missing or did not verify. Reload the form and try again.
 
+<h3 id="passkey_step_up_required"><code>passkey_step_up_required</code></h3>
+
+**Passkey confirmation required** · usual status 403. An operator route wants a recent passkey confirmation of this session. Confirm with a passkey and repeat the request.
+
 <h3 id="signup_disabled"><code>signup_disabled</code></h3>
 
 **Sign-up not available by this method** · usual status 403. New accounts are not created by this sign-in method. Sign in to an existing account, or register another way.
@@ -158,6 +162,10 @@ Everything under `/v1/oauth/` (token, authorize, device, introspection, revocati
 <h3 id="bad_gateway"><code>bad_gateway</code></h3>
 
 **Bad gateway** · usual status 502. A service this server depends on answered badly. Try again later.
+
+<h3 id="challenge_unavailable"><code>challenge_unavailable</code></h3>
+
+**Challenge unavailable** · usual status 503. The anti-automation challenge could not be verified just now. Try again in a moment.
 
 <h3 id="unavailable"><code>unavailable</code></h3>
 

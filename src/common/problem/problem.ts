@@ -101,6 +101,15 @@ function detailOf({ status, body, summary, fields }: Described): string {
   return summary;
 }
 
+/** The members the API had before problem documents; PROBLEM_LEGACY_MEMBERS keeps or drops them. */
+export const LEGACY_MEMBERS = ['statusCode', 'message', 'error'] as const;
+
+function withoutLegacyMembers(body: Body): Body {
+  const rest = { ...body };
+  for (const member of LEGACY_MEMBERS) delete rest[member];
+  return rest;
+}
+
 /**
  * An error as an RFC 9457 problem document, in the shape the family's
  * services share.
@@ -118,6 +127,7 @@ function detailOf({ status, body, summary, fields }: Described): string {
 export function problemDocument(
   exception: unknown,
   requestId?: string,
+  legacyMembers = true,
 ): { status: number; body: Body } {
   const { status, body } = plainErrorBody(exception);
   const fields = validationFields(exception);
@@ -127,7 +137,7 @@ export function problemDocument(
   return {
     status,
     body: {
-      ...body,
+      ...(legacyMembers ? body : withoutLegacyMembers(body)),
       type: `${problemTypeBase()}${code}`,
       title: summary,
       status,

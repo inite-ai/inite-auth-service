@@ -27,6 +27,18 @@ import { PROBLEM_CONTENT_TYPE, errorShapeOf, problemDocument } from './problem/p
 export class AllExceptionsFilter extends BaseExceptionFilter {
   private readonly logger = createLogger('ExceptionFilter');
 
+  /**
+   * @param legacyMembers whether a problem document also carries the old
+   *   `statusCode`, `message` and `error` (runtime setting
+   *   PROBLEM_LEGACY_MEMBERS); they are kept when nothing says otherwise.
+   */
+  constructor(
+    adapter?: ConstructorParameters<typeof BaseExceptionFilter>[0],
+    private readonly legacyMembers: () => boolean = () => true,
+  ) {
+    super(adapter);
+  }
+
   override catch(exception: unknown, host: ArgumentsHost): void {
     const http = host.switchToHttp();
     const req = http.getRequest<Request>();
@@ -36,7 +48,11 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
       super.catch(exception, host);
       return;
     }
-    const { status, body } = problemDocument(exception, requestContext.getRequestId());
+    const { status, body } = problemDocument(
+      exception,
+      requestContext.getRequestId(),
+      this.legacyMembers(),
+    );
     res.status(status).type(PROBLEM_CONTENT_TYPE).send(JSON.stringify(body));
   }
 

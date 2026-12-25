@@ -28,6 +28,8 @@ export const PROBLEM_CODES = {
   account_disabled: { status: 403, summary: 'Account disabled' },
   /** The anti-automation challenge of a form (Turnstile) was missing or did not verify. */
   challenge_failed: { status: 403, summary: 'Challenge not passed' },
+  /** An operator route that wants a recent passkey confirmation of this session. */
+  passkey_step_up_required: { status: 403, summary: 'Passkey confirmation required' },
   signup_disabled: { status: 403, summary: 'Sign-up not available by this method' },
   not_found: { status: 404, summary: 'Not found' },
   method_not_allowed: { status: 405, summary: 'Method not allowed' },
@@ -41,6 +43,8 @@ export const PROBLEM_CODES = {
   signup_limited: { status: 429, summary: 'Sign-up is limited right now' },
   internal: { status: 500, summary: 'Internal error' },
   bad_gateway: { status: 502, summary: 'Bad gateway' },
+  /** The anti-automation challenge could not be verified just now. */
+  challenge_unavailable: { status: 503, summary: 'Challenge unavailable' },
   unavailable: { status: 503, summary: 'Unavailable' },
   timeout: { status: 504, summary: 'Timed out' },
 } as const satisfies Record<string, { status: number; summary: string }>;
@@ -64,6 +68,7 @@ BY_STATUS.set(400, 'invalid_request');
 BY_STATUS.set(401, 'unauthenticated');
 BY_STATUS.set(403, 'forbidden');
 BY_STATUS.set(429, 'rate_limited');
+BY_STATUS.set(503, 'unavailable');
 
 /**
  * The code of a status. `http_<status>` is the last resort, for a 4xx status
@@ -92,7 +97,8 @@ export const LEGACY_ERROR_CODES: Readonly<Record<string, ProblemCode>> = {
   insufficient_user_authentication: 'insufficient_user_authentication',
   validation_failed: 'validation_failed',
   challenge_failed: 'challenge_failed',
-  challenge_unavailable: 'unavailable',
+  challenge_unavailable: 'challenge_unavailable',
+  passkey_step_up_required: 'passkey_step_up_required',
   ip_flood: 'rate_limited',
   signin_rate_limited: 'rate_limited',
   email_change_limit: 'rate_limited',

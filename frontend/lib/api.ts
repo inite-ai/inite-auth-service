@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { authStorage } from './authStorage'
+import { withShownMessage } from './problem'
 import { isReauthRequired, reauthDeclinedMessage, requestReauth } from './reauth'
 
 // Backend mounted everything app-level under /v1 (URI versioning).
@@ -21,6 +22,12 @@ type Retried = InternalAxiosRequestConfig & { reauthRetried?: boolean }
 // A change to credentials needs a recent sign-in. When the server says so,
 // ask the person to confirm (components/ReauthPrompt.tsx) and repeat the
 // request once; the caller sees only the final answer.
+// Before any other handler: what a component shows comes from the problem document (lib/problem.ts).
+api.interceptors.response.use(undefined, (error: AxiosError) => {
+  withShownMessage(error.response?.data)
+  throw error
+})
+
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as Retried | undefined
   if (!config || config.reauthRetried) throw error

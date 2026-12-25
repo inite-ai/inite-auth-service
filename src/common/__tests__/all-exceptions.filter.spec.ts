@@ -1,3 +1,4 @@
+import { LEGACY_MEMBERS } from '../problem/problem';
 import {
   ArgumentsHost,
   BadRequestException,
@@ -22,12 +23,15 @@ interface Sent {
 }
 
 /** One error through the filter, and what left: by Nest's adapter (untouched) or as a problem document. */
-function send(url: string, exception: unknown, method = 'POST'): Sent {
+function send(url: string, exception: unknown, method = 'POST', legacy = true): Sent {
   let sent: Sent | undefined;
   const reply = (_res: unknown, body: Record<string, unknown>, status: number): void => {
     sent = { via: 'adapter', status, body };
   };
-  const filter = new AllExceptionsFilter({ reply, isHeadersSent: () => false, end: jest.fn() } as never);
+  const filter = new AllExceptionsFilter(
+    { reply, isHeadersSent: () => false, end: jest.fn() } as never,
+    () => legacy,
+  );
   const res = {
     headersSent: false,
     code: 0,
@@ -146,6 +150,38 @@ describe('every route of the access snapshot answers an error in one of the two 
     expect(routes.length).toBeGreaterThan(150);
     expect(routes.filter(isProtocolRoute).length).toBeGreaterThan(20);
     expect(routes).toContain('POST /v1/oauth/token');
+  });
+
+  // PROBLEM_LEGACY_MEMBERS off: the same sweep, and the three old members are gone.
+  it.each(routes)('%s, without the old members', (route) => {
+    const [method = 'GET', template = '/'] = route.split(' ');
+    const url = template.replace(/:[A-Za-z]+/g, 'x1');
+    for (const [, make] of errors) {
+      const exception = make();
+      const sent = send(url, exception, method, false);
+      if (isProtocolRoute(route)) {
+        // A protocol error is the same in both modes.
+        expect(sent).toEqual(send(url, make(), method, true));
+        expect(sent.via).toBe('adapter');
+        continue;
+      }
+      expect(sent.contentType).toBe('application/problem+json');
+      expect(sent.body).toMatchObject({ status: sent.status });
+      expect(isProblemCode(sent.body.code)).toBe(true);
+      expect(typeof sent.body.detail).toBe('string');
+      for (const member of LEGACY_MEMBERS) expect(sent.body).not.toHaveProperty(member);
+    }
+  });
+
+  it('without the old members, what else a refusal carried stays', () => {
+    const sent = send(
+      '/v1/identity/password',
+      new UnauthorizedException({ error: 'insufficient_user_authentication', message: 'm', max_age: 300 }),
+      'POST',
+      false,
+    );
+    expect(sent.body).toMatchObject({ code: 'insufficient_user_authentication', max_age: 300, detail: 'm' });
+    expect(sent.body).not.toHaveProperty('error');
   });
 
   it.each(routes)('%s', (route) => {

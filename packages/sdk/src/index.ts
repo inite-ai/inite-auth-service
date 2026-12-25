@@ -215,12 +215,16 @@ export class IniteAuth {
       body: JSON.stringify(body),
     })
     if (!res.ok) {
+      // An RFC 9457 problem document; `message`/`error` are what older servers sent.
       const detail = await res.json().catch(() => ({})) as {
+        detail?: string
+        title?: string
+        code?: string
         message?: string
         error?: string
       }
       const err = new Error(
-        detail.message ?? detail.error ?? `Request failed (${res.status})`,
+        detail.detail ?? detail.message ?? detail.title ?? detail.error ?? `Request failed (${res.status})`,
       ) as Error & { status: number; body: unknown }
       err.status = res.status
       err.body = detail

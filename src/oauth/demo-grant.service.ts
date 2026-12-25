@@ -7,6 +7,7 @@ import { SettingsService } from '../common/settings/settings.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { MetricsService } from '../common/metrics.service';
 import { DEMO_ORG_ID, type DemoPersona } from '../organizations/demo-tenant';
+import { clientDemoPersonas } from '../organizations/demo-personas';
 import { ConsentService } from './consent.service';
 import { TokenRequestBody } from './dto/oauth-requests';
 import { AuditCtx } from './token-support';
@@ -16,7 +17,7 @@ import {
   DEMO_ISSUED_TOKEN_TYPE,
   DEMO_TOKEN_TTL_SECONDS,
   demoInvalidGrant,
-  demoPersonaFor,
+  demoPersonaKey,
   demoScopes,
   demoUnauthorizedClient,
 } from './demo-grant';
@@ -44,18 +45,25 @@ interface PersonaRow {
   _count: { passkeys: number; oauthIdentities: number; wallets: number };
 }
 
-/** Marked as this persona and holding no credential of any kind. */
+/**
+ * Marked as this persona and holding no credential of any kind. A persona a
+ * client declared is also marked with that client: one product's `agent` is
+ * never another's.
+ */
 function isCredentiallessPersona(user: PersonaRow, persona: DemoPersona): boolean {
-  const meta = user.metadata as { isDemo?: unknown; persona?: unknown } | null;
+  const meta = user.metadata as { isDemo?: unknown; persona?: unknown; demoClient?: unknown } | null;
   const credentials = user._count.passkeys + user._count.oauthIdentities + user._count.wallets;
-  return !user.passwordHash && credentials === 0 && meta?.isDemo === true && meta.persona === persona.key;
+  const ofItsClient = persona.client === undefined ? meta?.demoClient === undefined : meta?.demoClient === persona.client;
+  return !user.passwordHash && credentials === 0 && meta?.isDemo === true && meta.persona === persona.key && ofItsClient;
 }
 
 /**
  * The demo grant (demo-grant.ts): `demo:<persona>` → a read-only, two-hour
  * access token of that persona in the demo org, for a first-party
  * confidential client, while DEMO_GRANT_ENABLED is on (the default; "false"
- * turns it off). No refresh token and no
+ * turns it off). The persona is one the client may ask for: the family's
+ * three, or the ones its registration declares
+ * (organizations/demo-personas.ts). No refresh token and no
  * id_token ever: the response has no field for either, whatever the
  * request's scope says (offline_access included).
  */
@@ -80,11 +88,11 @@ export class DemoGrantService {
 
   async issue(input: DemoGrantInput): Promise<DemoTokenResponse> {
     const { client, ctx } = input;
-    const named = demoPersonaFor(input.body.subject_token);
+    const named = demoPersonaKey(input.body.subject_token);
     try {
       const { persona, scopes } = this.assertAllowed(client, named);
       const user = await this.demoUser(persona);
-      const response = this.sign({ ...user, client, scopes });
+      const response = this.sign({ ...user, persona: persona.key, client, scopes });
       this.metrics.tokensIssued.inc({ grant_type: 'token_exchange_demo' });
       await this.audit.record({
         event: 'token.issued.demo',
@@ -109,17 +117,14 @@ export class DemoGrantService {
         userAgent: ctx.userAgent,
         success: false,
         errorMessage: e.reason,
-        metadata: { persona: named?.key ?? null },
+        metadata: { persona: named },
       });
       throw e.response;
     }
   }
 
-  /** The flag, the client and the persona's name; returns what to grant. */
-  private assertAllowed(
-    client: OAuthClient,
-    persona: DemoPersona | null,
-  ): { persona: DemoPersona; scopes: string[] } {
+  /** The flag, the client and the persona's key; returns what to grant. */
+  private assertAllowed(client: OAuthClient, key: string | null): { persona: DemoPersona; scopes: string[] } {
     if (!this.settings.flag('DEMO_GRANT_ENABLED')) {
       throw new DemoRefused('disabled', demoInvalidGrant());
     }
@@ -130,7 +135,14 @@ export class DemoGrantService {
     }
     const scopes = demoScopes(client.clientId);
     if (!scopes) throw new DemoRefused('client_no_scope', demoUnauthorizedClient());
-    if (!persona) throw new DemoRefused('unknown_persona', demoInvalidGrant());
+    if (!key) throw new DemoRefused('unknown_persona', demoInvalidGrant());
+    const offered = clientDemoPersonas(client);
+    if (!offered) throw new DemoRefused('client_personas_invalid', demoInvalidGrant());
+    const persona = offered.find((p) => p.key === key);
+    if (!persona) {
+      // Declared personas are the whole list; without a declaration the key is simply not one.
+      throw new DemoRefused(client.demoPersonas == null ? 'unknown_persona' : 'persona_not_declared', demoInvalidGrant());
+    }
     return { persona, scopes };
   }
 
@@ -139,6 +151,8 @@ export class DemoGrantService {
    * trusted from the name: the user is marked as that persona, holds no
    * credential, and is an active member of the one demo org, which is itself
    * marked `isDemo`. A real person who somehow got the address gets nothing.
+   * A persona a client declared holds exactly the org role declared for it:
+   * a membership row that says more is refused, not issued.
    */
   private async demoUser(persona: DemoPersona): Promise<{ user: User; org: Organization; role: string }> {
     const user = await this.prisma.user.findUnique({
@@ -157,7 +171,8 @@ export class DemoGrantService {
       !isCredentiallessPersona(user, persona) ||
       !membership ||
       membership.organization.id !== DEMO_ORG_ID ||
-      !isDemoMarked(membership.organization.metadata)
+      !isDemoMarked(membership.organization.metadata) ||
+      (persona.client !== undefined && membership.role !== persona.orgRole)
     ) {
       throw new DemoRefused('persona_not_demo', demoInvalidGrant());
     }
@@ -169,6 +184,7 @@ export class DemoGrantService {
     user: User;
     org: Organization;
     role: string;
+    persona: string;
     client: OAuthClient;
     scopes: string[];
   }): DemoTokenResponse {

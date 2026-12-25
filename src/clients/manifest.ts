@@ -27,6 +27,8 @@
  * URIs, no back-channel, grants exactly [client_credentials], scopes and
  * audiences exactly as listed (no OIDC baseline), confidential.
  */
+import type { DemoPersonaDeclaration } from '../organizations/demo-personas';
+import { demoPersonasOf, demoProblems, sameValue as same } from './demo-manifest';
 import { appOrgsOf, appOrgsProblems, laneProblems, storefrontOrgsOf } from './org-prefixes';
 
 export const CALLBACK_PATH = '/callback';
@@ -86,6 +88,14 @@ export interface ClientManifest {
    * customerLanePrefix included.
    */
   orgsPrefix?: string;
+  /**
+   * The personas this product's demo offers (organizations/demo-personas.ts):
+   * each a key, the role its account holds in the demo org, and a name.
+   * Absent: the family's three (owner, manager, staff). Present: exactly the
+   * ones listed. Never on a machine or a public client: the demo grant takes
+   * a first-party confidential one.
+   */
+  demoPersonas?: DemoPersonaDeclaration[];
   /** Only where the product does not follow the convention. Each with its reason. */
   overrides?: {
     reason: string;
@@ -125,6 +135,8 @@ export interface ClientRow {
   customerLane: boolean;
   customerLanePrefix: string | null;
   orgsPrefix: string | null;
+  /** The declared demo personas; null for the family's three. */
+  demoPersonas: DemoPersonaDeclaration[] | null;
 }
 
 export { APP_ORGS_SCOPE, CUSTOMER_LANE_ORGS_SCOPE, overlaps } from './org-prefixes';
@@ -144,6 +156,7 @@ export const MANAGED_FIELDS: readonly (keyof ClientRow)[] = [
   'customerLane',
   'customerLanePrefix',
   'orgsPrefix',
+  'demoPersonas',
 ];
 
 const uniq = (xs: string[]) => [...new Set(xs)];
@@ -172,6 +185,7 @@ function deriveMachine(m: ClientManifest): ClientRow {
     customerLane: false,
     customerLanePrefix: null,
     orgsPrefix: null,
+    demoPersonas: null,
   };
 }
 
@@ -201,6 +215,7 @@ export function deriveClient(m: ClientManifest): ClientRow {
     customerLane: m.customerLane === true,
     customerLanePrefix: orgs.prefix,
     orgsPrefix: app.prefix,
+    demoPersonas: demoPersonasOf(m),
   };
 }
 
@@ -241,12 +256,12 @@ export function backchannelUriFor(c: {
 const ID = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const MANIFEST_KEYS = new Set([
   'clientId', 'name', 'repo', 'kind', 'origins', 'scopes', 'audiences', 'companyId',
-  'secret', 'outsideFamily', 'active', 'customerLane', 'customerLanePrefix', 'orgsPrefix', 'overrides',
+  'secret', 'outsideFamily', 'active', 'customerLane', 'customerLanePrefix', 'orgsPrefix', 'demoPersonas', 'overrides',
 ]);
 const OVERRIDE_KEYS = new Set(['reason', 'public', 'callbackPath', 'extraRedirectUris', 'backchannelLogoutUri', 'grants', 'scopes']);
 const SECRET_KEYS = new Set(['name', 'environment']);
 /** Keys a machine manifest may not carry: it has no origins and signs no one in. */
-const NOT_ON_MACHINE = ['origins', 'overrides', 'outsideFamily', 'customerLane', 'customerLanePrefix', 'orgsPrefix'] as const;
+const NOT_ON_MACHINE = ['origins', 'overrides', 'outsideFamily', 'customerLane', 'customerLanePrefix', 'orgsPrefix', 'demoPersonas'] as const;
 const REPO = /^inite-ai\/[A-Za-z0-9._-]+$/;
 const SCOPE = /^[a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)?$/;
 
@@ -359,7 +374,7 @@ function derivedProblems(m: ClientManifest): string[] {
 function overrideProblems(m: ClientManifest): string[] {
   const out = [...(m.scopes ?? []), ...(m.overrides?.scopes ?? [])].filter((s) => !SCOPE.test(s)).map((s) => `scope "${s}" is not a scope name`);
   if (m.kind === 'machine') return out;
-  return [...out, ...laneProblems(m), ...appOrgsProblems(m), ...overrideFieldProblems(m), ...derivedProblems(m)];
+  return [...out, ...laneProblems(m), ...appOrgsProblems(m), ...demoProblems(m), ...overrideFieldProblems(m), ...derivedProblems(m)];
 }
 
 /** What is wrong with a manifest, as messages ([] when it is fine). */
@@ -376,8 +391,6 @@ export interface Plan {
   unmanaged: string[];
 }
 
-const same = (a: unknown, b: unknown) =>
-  Array.isArray(a) && Array.isArray(b) ? JSON.stringify([...a].sort()) === JSON.stringify([...b].sort()) : a === b;
 
 /** What applying the manifests would change. Read-only. */
 export function planApply(wanted: ClientRow[], current: ClientRow[]): Plan {

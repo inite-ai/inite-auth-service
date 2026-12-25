@@ -627,13 +627,21 @@ curl -X POST https://auth.inite.ai/v1/oauth/token \
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
   -d client_id=inite-estate -d client_secret=$SECRET \
   -d subject_token_type=urn:inite:params:oauth:token-type:demo-persona \
-  -d subject_token=demo:owner        # demo:owner | demo:manager | demo:staff
+  -d subject_token=demo:owner        # demo:<ключ персоны>
 ```
+
+Какие персоны доступны клиенту. Без объявления это три семейные: `owner` (Ana,
+`org_role` owner), `manager` (Bruno, admin), `staff` (Carla, member). Продукт, у
+которого ролей больше, объявляет свои в манифесте клиента
+(`clients/<id>.json`, `demoPersonas`, см. docs/CLIENTS.md), и тогда выдаются
+ровно перечисленные ключи, остальные (в том числе семейные, если их нет в
+списке) получают `invalid_grant`.
 
 Ответ: `access_token`, `issued_token_type`, `token_type=Bearer`,
 `expires_in=7200`, `scope`. Ни `refresh_token`, ни `id_token` не бывает
 (`offline_access` игнорируется). Токен несёт claims обычного входа персоны в
-демо-организации (`org`, `org_id`, `org_slug`, `org_role`, `demo: true`), без
+демо-организации (`org`, `org_id`, `org_slug`, `org_role`, `demo: true`) и `demo_persona` (ключ
+персоны), без
 `platform_role`; `aud` = client id; scope всегда `openid profile <product>:read`,
 где `<product>` = client id без префикса `inite-`, дефисы → `_`
 (`inite-estate` → `estate:read`). Запрошенный `scope` не расширяет и не меняет его.
@@ -641,8 +649,9 @@ curl -X POST https://auth.inite.ai/v1/oauth/token \
 Флаг включён по умолчанию; выключает его только `DEMO_GRANT_ENABLED=false`
 (в env или в настройках админки).
 
-Отказ: `invalid_grant` (флаг выключен, неизвестная персона, пользователь или
-организация не помечены как демо) или `unauthorized_client` (не first-party,
+Отказ: `invalid_grant` (флаг выключен, неизвестная или не объявленная клиентом
+персона, невалидное объявление, пользователь или организация не помечены как
+демо) или `unauthorized_client` (не first-party,
 публичный, `dcr_*`), без описания причины; причина пишется в аудит
 (`token.failed.demo`), выдача в `token.issued.demo`. Лимиты: 30 запросов в
 минуту на client id и 60 на адрес, сверх общего лимита `/token`. Свой

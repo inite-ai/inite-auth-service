@@ -34,7 +34,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, fchmodSync, openSync, writeSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as crypto from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 import { loadManifests } from '../src/clients/load';
@@ -47,6 +47,12 @@ const opt = (f: string) => (args.includes(f) ? args[args.indexOf(f) + 1] : undef
 const ROTATE_GRACE_MS = 2 * 60 * 60 * 1000;
 
 const SELECT = Object.fromEntries([...MANAGED_FIELDS, 'clientId'].map((f) => [f, true])) as Record<keyof ClientRow, true>;
+
+/** A row's columns as Prisma writes them: a JSON column is cleared with DbNull, never a bare null. */
+function writable<T extends { demoPersonas?: unknown }>(data: T): T & { demoPersonas?: Prisma.InputJsonValue | typeof Prisma.DbNull } {
+  if (!('demoPersonas' in data)) return data as never;
+  return { ...data, demoPersonas: data.demoPersonas === null ? Prisma.DbNull : (data.demoPersonas as Prisma.InputJsonValue) };
+}
 
 function deliverSecret(m: ClientManifest, secret: string): void {
   const sink = opt('--secret-sink') ?? 'gh';
@@ -114,10 +120,10 @@ async function main(): Promise<void> {
 
     await prisma.$transaction(async (tx) => {
       for (const c of plan.create) {
-        await tx.oAuthClient.create({ data: { ...c, clientSecretHash: minted.get(c.clientId)! } });
+        await tx.oAuthClient.create({ data: { ...writable(c), clientSecretHash: minted.get(c.clientId)! } });
       }
       for (const u of plan.update) {
-        const data = Object.fromEntries(Object.entries(u.changes).map(([f, d]) => [f, d!.to]));
+        const data = writable(Object.fromEntries(Object.entries(u.changes).map(([f, d]) => [f, d!.to])));
         await tx.oAuthClient.update({ where: { clientId: u.clientId }, data });
       }
       if (rotate && !plan.create.some((c) => c.clientId === rotate)) {
@@ -136,6 +142,10 @@ async function main(): Promise<void> {
     const after = planApply(wanted, (await prisma.oAuthClient.findMany({ where: { NOT: { clientId: { startsWith: 'dcr_' } } }, select: SELECT })) as ClientRow[]);
     console.log(`\napplied. Now: ${describePlan({ ...after, unmanaged: [] })}`);
     if (after.unmanaged.length) console.log(`unmanaged, left as they are: ${after.unmanaged.join(', ')}`);
+    const declares = [...plan.create.filter((c) => c.demoPersonas), ...plan.update.filter((u) => u.changes.demoPersonas)];
+    if (declares.length) {
+      console.log(`demo personas changed for ${declares.map((c) => c.clientId).join(', ')}: run seed-demo-org to write their accounts (a persona without one is refused)`);
+    }
   } finally {
     await prisma.$disconnect();
   }

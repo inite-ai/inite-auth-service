@@ -262,7 +262,8 @@ export default async function globalSetup(): Promise<void> {
   // The repo's one migration path; on an empty database it is
   // `prisma migrate deploy` over every migration in order.
   run('scripts/migrate.js', ['scripts/migrate.js'], childEnv);
-  // The demo organisation and its personas, written by the script operators use.
+  // The demo organisation and its personas (the family's three and the ones
+  // the suite's clinic declares), written by the script operators use.
   run(
     'seed-demo-org',
     [
@@ -272,6 +273,9 @@ export default async function globalSetup(): Promise<void> {
       'tsconfig-paths/register',
       'scripts/seed-demo-org.ts',
       '--apply',
+      // The suite's own product, which declares its demo personas (demo-personas.e2e-spec.ts).
+      '--clients',
+      'test/e2e/fixtures/clients',
     ],
     { ...childEnv, DEMO_ORG_SEED: '1', TS_NODE_TRANSPILE_ONLY: '1' },
   );

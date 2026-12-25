@@ -334,23 +334,9 @@ export class OAuthController {
     ctx: { params: ResolvedAuthorizeParams; stepUp?: boolean; accountChoice?: AccountChoice },
   ) {
     const p = ctx.params;
-    if (!req.session) {
-      req.session = {} as typeof req.session;
-    }
-    req.session.oauthParams = {
-      clientId: p.clientId,
-      redirectUri: p.redirectUri,
-      scope: p.scope,
-      state: p.state,
-      // assertPkce() ran before we reach the login redirect, so codeChallenge
-      // is present; codeChallengeMethod defaults to '' when the client omitted
-      // it (the stored session copy is never read back — set at /authorize only).
-      codeChallenge: p.codeChallenge ?? '',
-      codeChallengeMethod: p.codeChallengeMethod ?? '',
-      nonce: p.nonce,
-      resource: p.resource,
-      authorizationDetails: p.authorizationDetails,
-    };
+    // The continuation travels in the /login URL built below and nowhere
+    // else. Nothing is written to the session here: a write would store a
+    // session for every caller who is not signed in.
     this.logger.oauth('Redirecting to login', {
       clientId: p.clientId,
       stepUp: !!ctx.stepUp,

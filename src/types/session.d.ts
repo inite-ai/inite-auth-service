@@ -25,21 +25,6 @@ declare module 'express-session' {
     /// password, as opposed to having typed an address that was already
     /// registered. Never a sign-in: nothing reads it as one.
     signup?: { userId: string | null; own: boolean; email: string };
-    oauthParams?: {
-      clientId: string;
-      redirectUri: string;
-      scope?: string;
-      state?: string;
-      codeChallenge: string;
-      codeChallengeMethod: string;
-      nonce?: string;
-      /// RFC 8707 Resource Indicator. Kept in step with the /login redirect
-      /// query above: a stored copy that quietly omits a param is exactly how
-      /// `resource` got lost on the interactive path.
-      resource?: string;
-      /// RFC 9396 raw `authorization_details` JSON.
-      authorizationDetails?: string;
-    };
   }
 }
 

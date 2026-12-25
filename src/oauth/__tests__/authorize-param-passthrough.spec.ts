@@ -220,17 +220,17 @@ describe('/authorize → login/consent param passthrough', () => {
     }
   });
 
-  it('stashes resource and authorization_details on the session copy', async () => {
+  // The login redirect is the only carrier of the continuation (asserted
+  // above for every parameter). A copy in the session was never read back,
+  // and writing it stored a session for each caller who was not signed in.
+  it('writes nothing to the session of a caller who is not signed in', async () => {
     const h = harness();
-    const req = request(undefined);
+    const session: Record<string, unknown> = {};
+    const req = request(session);
     await h.controller.authorize(toQuery(ALL_PARAMS), req, h.res as unknown as Response);
 
-    expect(req.session?.oauthParams).toMatchObject({
-      clientId: ALL_PARAMS.clientId,
-      nonce: ALL_PARAMS.nonce,
-      resource: ALL_PARAMS.resource,
-      authorizationDetails: ALL_PARAMS.authorizationDetails,
-    });
+    expect(redirectedTo(h.res).pathname).toBe('/login');
+    expect(session).toEqual({});
   });
 });
 
@@ -404,11 +404,11 @@ describe('/authorize → login_hint', () => {
     expect(url.searchParams.has('login_hint')).toBe(false);
   });
 
-  it('never puts the hint on the session copy that resumes the flow', async () => {
+  it('never puts the hint in the session', async () => {
     const h = harness();
-    const req = request(undefined);
-    await h.controller.authorize(toQuery(ALL_PARAMS), req, h.res as unknown as Response);
-    expect(req.session?.oauthParams).not.toHaveProperty('loginHint');
+    const session: Record<string, unknown> = {};
+    await h.controller.authorize(toQuery(ALL_PARAMS), request(session), h.res as unknown as Response);
+    expect(JSON.stringify(session)).not.toContain(ALL_PARAMS.loginHint);
   });
 });
 

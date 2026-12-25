@@ -747,7 +747,11 @@ exchange (RFC 8693) and on the demo grant, which issue bearer tokens.
 
 ### 2. Token revocation cache for M2M JWTs
 
-**Status:** Not implemented.
+**Status:** By subject and by client, implemented: the revocation feed
+(docs/REVOCATION.md) has every resource server that reads it refuse the
+tokens of a disabled account, of ended sessions and of a suspended client
+within seconds. By single token (`jti`), not implemented; what follows is
+about that.
 **Risk:** If a machine client's secret leaks AND the operator
 rotates it via the admin UI, the OLD JWT remains valid until its
 exp: up to the M2M TTL (`JWT_M2M_ACCESS_TOKEN_EXPIRY`, 5 minutes by

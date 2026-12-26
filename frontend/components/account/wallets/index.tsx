@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { Wallet, Plus, Trash2, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useT } from '@/lib/i18n'
@@ -9,7 +10,11 @@ import { Row, EmptyState, formatRelativeDays } from '../shared'
 import { getChainIcon, formatAddress, getExplorerUrl } from './chains'
 import { useWalletLinking } from './use-wallet-linking'
 import { EvmWalletChooser } from '@/components/EvmWalletChooser'
+import { tonLinkingEnabled } from '@/lib/evm-wallets'
 import type { LinkedWallet } from '../types'
+
+// The TON Connect SDK arrives with this chunk, and only when asked for.
+const TonLink = dynamic(() => import('./TonLink'), { ssr: false })
 
 export default function WalletsSection({
   wallets,
@@ -21,10 +26,26 @@ export default function WalletsSection({
   onUpdate: () => void
 }) {
   const t = useT()
-  const { pending, linkEvm, linkEvmWith, evmChoices, linkTon, unlink } = useWalletLinking(
+  const { pending: evmPending, linkEvm, linkEvmWith, evmChoices, unlink } = useWalletLinking(
     accessToken,
     onUpdate,
   )
+  // TON is offered when the admin switched it on; its SDK loads at the first press.
+  const [tonOffered, setTonOffered] = useState(false)
+  const [tonRequest, setTonRequest] = useState(0)
+  const [tonBusy, setTonBusy] = useState(false)
+  useEffect(() => {
+    let live = true
+    void tonLinkingEnabled().then((on) => live && setTonOffered(on))
+    return () => {
+      live = false
+    }
+  }, [])
+  const pending = tonBusy ? 'ton' : evmPending
+  const linkTon = () => {
+    setTonBusy(true)
+    setTonRequest((n) => n + 1)
+  }
   const [pendingUnlink, setPendingUnlink] = useState<LinkedWallet | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -54,17 +75,19 @@ export default function WalletsSection({
       >
         {t('account.wallets.addEvm')}
       </Button>
-      <Button
-        variant="secondary"
-        size="sm"
-        block={false}
-        loading={pending === 'ton'}
-        disabled={pending !== null}
-        onClick={linkTon}
-        icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-      >
-        {t('account.wallets.addTon')}
-      </Button>
+      {tonOffered && (
+        <Button
+          variant="secondary"
+          size="sm"
+          block={false}
+          loading={pending === 'ton'}
+          disabled={pending !== null}
+          onClick={linkTon}
+          icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+        >
+          {t('account.wallets.addTon')}
+        </Button>
+      )}
     </div>
   )
 
@@ -161,6 +184,14 @@ export default function WalletsSection({
         onConfirm={confirmUnlink}
         onCancel={() => setPendingUnlink(null)}
       />
+      {tonRequest > 0 && (
+        <TonLink
+          request={tonRequest}
+          accessToken={accessToken}
+          onLinked={onUpdate}
+          onSettled={() => setTonBusy(false)}
+        />
+      )}
     </>
   )
 }

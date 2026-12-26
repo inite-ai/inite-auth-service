@@ -28,8 +28,11 @@ export const DEMO_TOKEN_TTL_SECONDS = 2 * 60 * 60;
  * Demo-grant buckets, on top of the token endpoint's own limit. Every
  * product backend calls from the family host, so the address bucket is
  * shared by all of them and is the wider one; the client bucket stops one
- * product (or one leaked secret) from minting demo tokens in a loop. The
- * per-visitor bucket lives in the product, in front of `/api/auth/demo`.
+ * product (or one leaked secret) from minting demo tokens in a loop. Each is
+ * keyed on what the caller cannot choose: the address before the client is
+ * known (demo-grant-throttler.guard.ts), the client once it has
+ * authenticated (demo-grant-budget.service.ts). The per-visitor bucket lives
+ * in the product, in front of `/api/auth/demo`.
  */
 export const DEMO_RATE_WINDOW_MS = 60_000;
 export const DEMO_RATE_PER_CLIENT = 30;

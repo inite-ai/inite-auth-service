@@ -27,7 +27,7 @@ import { CurrentUser, CurrentUserId } from './decorators/current-user.decorator'
 import type { AuthenticatedUser } from './authenticated-user';
 import { SettingsService } from '../common/settings/settings.service';
 import { operatorNeedsPasskey, PASSKEY_STEP_UP_REQUIRED } from './operator-assurance';
-import { establishSession } from './session/establish-session';
+import { completeFirstFactor } from './session/first-factor';
 import { PasskeyResponseDto } from './dto/passkey-response.dto';
 import { PasskeyAuthenticationOptionsDto } from './dto/passkey-authentication-options.dto';
 import { DeletePasskeyDto } from './dto/delete-passkey.dto';
@@ -180,11 +180,15 @@ export class PasskeyController {
     // in place kept whatever session id the browser arrived with.
     // `mfa` only when the authenticator verified the user (biometric or PIN):
     // a bare touch proves possession of the key, not who is holding it.
-    await establishSession(req, res, {
+    // Without that verification the passkey is one factor, and an account
+    // with two-factor on owes its second step (session/first-factor.ts).
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
+      door: 'passkey',
       ...authn,
     });
+    if (step.pending) return step.answer;
 
     this.authService.notifyNewDeviceIfNeeded(result.user.id, {
       userAgent: req.get('user-agent') || req.headers['user-agent'],

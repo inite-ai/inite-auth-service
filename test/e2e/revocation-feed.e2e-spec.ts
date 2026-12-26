@@ -4,7 +4,14 @@ import { createRevocationReader } from '../../packages/resource/src/revocation';
 import { revocationHash } from '../../src/revocation/revocation-feed';
 import { closeDb, db } from './support/db';
 import { baseUrl } from './support/env';
-import { tokensForNewPerson } from './support/flows';
+import {
+  authorize,
+  exchangeCode,
+  pkce,
+  registerPublicClient,
+  signedInPerson,
+  tokensForNewPerson,
+} from './support/flows';
 import { claims, Visitor } from './support/http';
 
 const ROOT = resolve(__dirname, '../..');
@@ -114,6 +121,33 @@ describe('the revocation feed, end to end', () => {
     expect(
       await db().refreshToken.count({ where: { userId: person.userId, revoked: false } }),
     ).toBe(0);
+  }, 60_000);
+
+  it('a code presented twice ends the access token its first redemption issued', async () => {
+    const visitor = new Visitor();
+    const person = await signedInPerson(visitor);
+    const clientId = await registerPublicClient(visitor);
+    const proof = pkce();
+    const { code } = await authorize(visitor, clientId, proof);
+    const first = await exchangeCode(visitor, { clientId, code: code!, verifier: proof.verifier });
+    expect(first.status).toBe(200);
+    const token = claims(String(first.body.access_token));
+    const reader = createRevocationReader({ issuer: baseUrl() });
+    expect(await reader.check(token)).toEqual({ refused: false, stale: false });
+
+    const again = await exchangeCode(visitor, { clientId, code: code!, verifier: proof.verifier });
+    expect(again.status).toBe(400);
+
+    await reader.refresh();
+    expect((await reader.check(token)).refused).toBe(true);
+    expect(
+      await db().refreshToken.count({ where: { userId: person.userId, clientId, revoked: false } }),
+    ).toBe(0);
+    // The account stands: what it signs in for next is not behind the mark.
+    expect((await db().user.findUnique({ where: { id: person.userId } }))?.disabledAt).toBeNull();
+    expect((await reader.check({ ...token, iat: Math.floor(Date.now() / 1000) + 2 })).refused).toBe(
+      false,
+    );
   }, 60_000);
 
   it('the feed names hashes only, pages by cursor, and checks credentials that are sent', async () => {

@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { IdentityService } from '../../identity/identity.service';
 import { SsfEmitterService } from '../../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../../ssf/caep-event-types';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 const BASE = 'https://auth.example.com';
 const org = { id: 'org-1', companyId: 'co-1' };
@@ -27,6 +28,7 @@ function setup(overrides: Record<string, unknown> = {}) {
       create: jest.fn().mockImplementation(({ data }) => ({ id: 'm1', ...data })),
       update: jest.fn().mockImplementation(({ data }) => ({ id: 'm1', ...data })),
     },
+    $queryRaw: emailLookup(),
     user: { update: jest.fn() },
     ...overrides,
   };
@@ -97,9 +99,9 @@ describe('ScimUsersService', () => {
     const { svc, prisma } = setup();
     prisma.membership.findMany.mockResolvedValue([{ ...{ id: 'm1', status: 'active', externalId: null }, user }]);
     prisma.membership.count.mockResolvedValue(1);
-    const list = await svc.listUsers('co-1', { filter: 'userName eq "a@b.com"' }, BASE);
+    const list = await svc.listUsers('co-1', { filter: 'userName eq "A@b.com"' }, BASE);
     expect(prisma.membership.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { organizationId: 'org-1', user: { email: 'a@b.com' } } }),
+      expect.objectContaining({ where: { organizationId: 'org-1', user: { email: { in: ['A@b.com', 'a@b.com'] } } } }),
     );
     expect(list.totalResults).toBe(1);
     expect((list.Resources as unknown[]).length).toBe(1);

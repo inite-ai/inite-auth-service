@@ -16,6 +16,7 @@ import { OAuthConsentController } from '../oauth-consent.controller';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { StepUpService } from '../step-up.service';
 import { fakeStore, fixtureUser } from './refresh-store.fixture';
+import { freshnessInMemory } from './auth-freshness.fixture';
 
 /**
  * Step-up authorization (MCP authorization 2026-07-28, "Scope Challenge
@@ -86,6 +87,7 @@ function setup() {
     consent,
     new ConsentTicketService(redis as never),
     new StepUpService(),
+    freshnessInMemory().freshness,
   );
   return { controller, consent, table, oauth };
 }

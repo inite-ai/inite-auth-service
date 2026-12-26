@@ -15,6 +15,7 @@
     "scripts/seed-demo-org.ts",
     "scripts/superadmin.ts",
     "scripts/account.ts",
+    "scripts/email-twins.ts",
     "src/types/session.d.ts"
   ],
   "exclude": ["node_modules", "dist", "test", "**/__tests__/**", "**/*.spec.ts"]

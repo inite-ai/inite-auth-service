@@ -7,6 +7,7 @@ import { CheckCircle, Loader2, XCircle } from 'lucide-react'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, buildAuthorizeUrl } from '@/lib/oauthHelpers'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import toast from 'react-hot-toast'
 import { Card, Button } from '@/components/ui'
 
@@ -21,6 +22,9 @@ function VerifyContent() {
   const verifyMagicLink = useCallback(async (token: string) => {
     try {
       const { data } = await api.post('/auth/email/verify', { token })
+      // Two-step sign-in: the link was the first step. The server keeps the
+      // /authorize request the link carried and hands it back after the code.
+      if (owesSecondStep(data)) return goToSecondStep()
       
       authStorage.save({
         accessToken: data.access_token,

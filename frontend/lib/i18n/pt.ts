@@ -1,4 +1,5 @@
 import { ptReauth } from './reauth'
+import { ptSecondStep } from './second-step'
 import type { Dict } from './dictionary'
 import { ptAccount } from './account/pt'
 import { ptWallet } from './wallet/pt'
@@ -254,5 +255,6 @@ export const pt: Partial<Dict> = {
   ...ptAccount,
   ...ptWallet,
   ...ptReauth,
+  ...ptSecondStep,
   ...ptMail,
 }

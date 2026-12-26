@@ -29,6 +29,8 @@ export const OAUTH_PASSTHROUGH = [
   // dropped here, the resumed /authorize was a different request.
   'organization',
   'customer',
+  // OIDC max_age: the resumed /authorize holds the new session to it.
+  'max_age',
 ] as const;
 
 /** The passthrough subset of a query, strings only. */

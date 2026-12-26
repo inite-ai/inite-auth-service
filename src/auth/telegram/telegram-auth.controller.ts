@@ -18,7 +18,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { LoggerService } from '../../common/logger.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { extractOAuthParams } from '../federation/contracts/oauth-passthrough';
 import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramWebAppService, TELEGRAM_AMR } from './telegram-webapp.service';
@@ -161,12 +161,15 @@ export class TelegramAuthController {
       res.redirect(this.loginUrl(oauthParams, pageCode(err, 'telegram_failed')));
       return;
     }
-    await establishSession(req, res, {
+    const returnTo = this.loginUrl(result.oauthParams);
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       amr: TELEGRAM_AMR,
+      door: 'telegram',
+      returnTo,
     });
-    res.redirect(this.loginUrl(result.oauthParams));
+    res.redirect(step.pending ? step.redirectTo : returnTo);
   }
 
   @Access.public("sign-in: the Telegram web app's signed init data is the proof")

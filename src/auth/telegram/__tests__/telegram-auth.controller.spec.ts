@@ -7,6 +7,13 @@ import { ForbiddenException, HttpException } from '@nestjs/common';
 import { FederationService } from '../../federation/federation.service';
 import { refusal } from '../../../common/problem/refusal';
 import * as emit from '../../../security-events/emit';
+import { fakeSecondStepGate } from '../../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 const ENV = {
   FRONTEND_URL: 'https://auth.example',

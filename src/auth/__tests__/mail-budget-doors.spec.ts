@@ -8,6 +8,7 @@ import { IdentityEmailService } from '../../identity/identity-email.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { openMailBudget, spentMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 import type { MailBudgetService } from '../../common/mail-budget/mail-budget.service';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * Every door that mails an address asks the budget for unproven recipients
@@ -19,6 +20,7 @@ const UNVERIFIED = { id: 'u1', email: 'someone@mailbox.example', name: 'N', emai
 
 function authService(budget: MailBudgetService, existing: unknown = null) {
   const prisma = {
+    $queryRaw: emailLookup(),
     user: { findUnique: jest.fn(async () => existing), update: jest.fn(async (args: { data: object }) => ({ ...UNVERIFIED, ...args.data })) },
   };
   const identity = { createIdentity: jest.fn(async () => ({ ...UNVERIFIED })) };
@@ -48,6 +50,7 @@ function authService(budget: MailBudgetService, existing: unknown = null) {
 
 function identityEmail(budget: MailBudgetService, user: Record<string, unknown>) {
   const prisma = {
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(async ({ where }: { where: { id?: string } }) => (where.id ? user : null)),
       findFirst: jest.fn(async () => user),
@@ -115,7 +118,7 @@ describe('over the budget a door answers as usual, sends nothing and changes not
     const redis = { get: jest.fn(async () => null), setIfAbsent: jest.fn(async () => true), incrWithTtl: jest.fn(async () => 1), set: jest.fn(async (..._args: unknown[]) => undefined), del: jest.fn() };
     const mail = { sendOtpCode: jest.fn(async () => true) };
     const otp = new OtpService(
-      { user: { findUnique: async () => null } } as never,
+      { $queryRaw: emailLookup(), user: { findUnique: async () => null } } as never,
       redis as never,
       mail as never,
       {} as never,
@@ -138,8 +141,21 @@ describe('over the budget a door answers as usual, sends nothing and changes not
     expect(email.sendEmailVerification).not.toHaveBeenCalled();
   });
 
-  it('e-mail change: nothing is parked and neither address is mailed', async () => {
+  it('e-mail change: no link is made or mailed, and the account reads its request as any other', async () => {
     const { service, prisma, email } = identityEmail(spentMailBudget(), { id: 'u1', email: 'old@mailbox.example', passwordHash: null });
+    await expect(service.requestEmailChange('u1', 'new@mailbox.example', '')).resolves.toBeUndefined();
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { pendingEmail: 'new@mailbox.example', pendingEmailTokenHash: null, pendingEmailExpires: expect.any(Date) },
+    });
+    expect(email.sendEmailChangeVerification).not.toHaveBeenCalled();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(email.sendEmailChangeNotice).toHaveBeenCalledWith('old@mailbox.example', 'new@mailbox.example', 'requested');
+  });
+
+  it('a first address asked for at the change door: nothing is parked and nothing is mailed', async () => {
+    const { service, prisma, email } = identityEmail(spentMailBudget(), { id: 'u1', email: null, passwordHash: null });
     await expect(service.requestEmailChange('u1', 'new@mailbox.example', '')).resolves.toBeUndefined();
     expect(prisma.user.update).not.toHaveBeenCalled();
     expect(email.sendEmailChangeVerification).not.toHaveBeenCalled();

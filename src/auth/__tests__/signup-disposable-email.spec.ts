@@ -4,6 +4,7 @@ import { OtpService } from '../otp/otp.service';
 import { SIGNUP_REFUSED_MESSAGE } from '../../common/signup/signup-policy.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * Every door that creates an account from an address the caller typed
@@ -14,7 +15,7 @@ import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixtur
 const policy = () => fakeSignupPolicy();
 
 function authService(existing: unknown = null) {
-  const prisma = { user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
+  const prisma = { $queryRaw: emailLookup(), user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
   const identity = { createIdentity: jest.fn() };
   const magic = { generateMagicLink: jest.fn(async () => 'tok') };
   const email = { sendMagicLink: jest.fn(async () => true), sendWelcome: jest.fn() };
@@ -76,6 +77,7 @@ describe('no account is created on a disposable e-mail domain', () => {
         updateMany: jest.fn(async () => ({ count: 1 })),
         findUnique: jest.fn(async () => ({ id: 'm1', email: 'someone@mailinator.com', userId: null, oauthParams: null })),
       },
+      $queryRaw: emailLookup(),
       user: { findUnique: jest.fn(), update: jest.fn() },
     };
     const identity = { createIdentity: jest.fn() };
@@ -110,7 +112,7 @@ describe('no account is created on a disposable e-mail domain', () => {
     };
     let code = '';
     const mail = { sendOtpCode: jest.fn(async (_to: unknown, c: string) => ((code = c), true)) };
-    const prisma = { user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
+    const prisma = { $queryRaw: emailLookup(), user: { findUnique: jest.fn(async () => existing), update: jest.fn() } };
     const identity = { createIdentity: jest.fn() };
     const service = new OtpService(
       prisma as never,
@@ -172,6 +174,7 @@ describe('every e-mail door counts a new account against the network', () => {
     const ok = counting();
     const identity = { createIdentity: jest.fn(async () => ({ id: 'u1', email: 'a@example.com' })) };
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findUnique: jest.fn(async () => null),
         update: jest.fn(async () => ({ id: 'u1', did: 'did:x', email: 'a@example.com', name: null })),
@@ -210,7 +213,7 @@ describe('every e-mail door counts a new account against the network', () => {
     const ok = counting();
     const findUnique = jest.fn(async () => ({ id: 'u1', emailVerified: true }));
     const service = new AuthService(
-      { user: { findUnique } } as never,
+      { $queryRaw: emailLookup(), user: { findUnique } } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -228,7 +231,7 @@ describe('every e-mail door counts a new account against the network', () => {
     expect(ok.countSignup).toHaveBeenCalledTimes(1);
 
     const refused = new AuthService(
-      { user: { findUnique } } as never,
+      { $queryRaw: emailLookup(), user: { findUnique } } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -261,6 +264,7 @@ describe('every e-mail door counts a new account against the network', () => {
         updateMany: jest.fn(async () => ({ count: 1 })),
         findUnique: jest.fn(async () => link(userId)),
       },
+      $queryRaw: emailLookup(),
       user: { findUnique: jest.fn(async () => user), update: jest.fn(async () => user) },
     });
     const identity = { createIdentity: jest.fn(async () => user) };
@@ -306,6 +310,7 @@ describe('every e-mail door counts a new account against the network', () => {
       const user = { id: 'u1', emailVerified: true };
       const identity = { createIdentity: jest.fn(async () => user) };
       const prisma = {
+        $queryRaw: emailLookup(),
         user: { findUnique: jest.fn(async () => existing), update: jest.fn(async () => user) },
       };
       const otp = new OtpService(

@@ -20,7 +20,7 @@ import { SamlConnectionStore } from './saml-connection.store';
 import { SamlService } from './saml.service';
 import { SamlAccountService } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
 
@@ -110,13 +110,16 @@ export class SamlController {
 
     // Fresh session id (no fixation), the user bound, the signed first-party
     // cookie set: the same as the social-federation callback.
-    await establishSession(req, res, {
+    const returnTo = this.safeReturnTo(body.RelayState);
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId,
       amr: ['federated', 'saml'],
+      door: 'saml',
+      returnTo,
     });
     this.logger.auth('SAML login complete', { slug, userId });
-    res.redirect(this.safeReturnTo(body.RelayState));
+    res.redirect(step.pending ? step.redirectTo : returnTo);
   }
 
   /**

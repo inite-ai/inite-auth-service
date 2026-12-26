@@ -1,4 +1,5 @@
 import { esReauth } from './reauth'
+import { esSecondStep } from './second-step'
 import type { Dict } from './dictionary'
 import { esAccount } from './account/es'
 import { esWallet } from './wallet/es'
@@ -255,5 +256,6 @@ export const es: Partial<Dict> = {
   ...esAccount,
   ...esWallet,
   ...esReauth,
+  ...esSecondStep,
   ...esMail,
 }

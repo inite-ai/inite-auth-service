@@ -11,6 +11,13 @@ import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixtur
 import { refusalMark } from '../../common/problem/refusal';
 import { reasonOfRefusal } from '../../security-events/reasons';
 
+// The hash cost is not what these tests are about: enabling and regenerating
+// hash twenty backup codes, which at the production cost outlasts the timeout.
+jest.mock('bcryptjs', () => {
+  const actual = jest.requireActual<typeof import('bcryptjs')>('bcryptjs');
+  return { ...actual, hash: (value: string) => actual.hash(value, 4) };
+});
+
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
 /**

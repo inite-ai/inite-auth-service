@@ -1,4 +1,5 @@
 import { enReauth } from './reauth'
+import { enSecondStep } from './second-step'
 import { enAccount } from './account/en'
 import { enWallet } from './wallet/en'
 import { enMail } from './mail/en'
@@ -94,10 +95,15 @@ export const en = {
 
   // Social sign-in
   'auth.social.or': 'or continue with',
+  'auth.social.error.samlNotConnected':
+    'An account already exists for that email and is not connected to your organisation’s sign-in. Sign in the way you usually do, then connect your organisation’s sign-in from your account.',
   'auth.social.error.emailConflict':
     'An account already exists for that email. Sign in with your existing method, then link this provider from account settings.',
   'auth.social.error.failed': 'Social sign-in failed. Please try again.',
   'auth.social.error.telegram': 'Telegram sign-in failed. Please try again.',
+  'auth.social.error.signupDisabled':
+    'New accounts cannot be opened this way right now. If you already have an account, sign in the way you usually do.',
+  'auth.social.error.signupLimited': 'This cannot be completed right now. Please try again later.',
 
   // OAuth consent screen
   'consent.header': 'Authorize app',
@@ -257,6 +263,7 @@ export const en = {
   ...enAccount,
   ...enWallet,
   ...enReauth,
+  ...enSecondStep,
   ...enMail,
 } as const
 

@@ -19,6 +19,7 @@ import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { AccountStateService } from '../account/account-state.service';
 import { changeWithSecurityEvents } from '../security-events/must-write';
+import { emailToStore } from '../common/email-identity';
 import {
   accountDeleted,
   rolesChanged,
@@ -119,7 +120,7 @@ export class AdminService {
     // `allowedFields` guard so no other field can be written via this path.
     const updateData: Prisma.UserUpdateInput = {};
     if (data.name !== undefined) updateData.name = data.name;
-    if (data.email !== undefined) updateData.email = data.email;
+    if (data.email !== undefined) updateData.email = await emailToStore(this.prisma, data.email, user);
     if (data.emailVerified !== undefined) updateData.emailVerified = data.emailVerified;
     if (data.bio !== undefined) updateData.bio = data.bio;
     if (data.location !== undefined) updateData.location = data.location;

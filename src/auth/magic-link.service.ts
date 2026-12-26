@@ -12,6 +12,7 @@ import { AccountStateService, requireAccountState } from '../account/account-sta
 import { mailedTokenHash } from '../identity/pending-email-change';
 import { refusal } from '../common/problem/refusal';
 import { noteAttempt } from '../security-events/attempt';
+import { findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 @Injectable()
 export class MagicLinkService {
@@ -37,12 +38,12 @@ export class MagicLinkService {
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + 15);
 
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    const existingUser = await findUserByEmail(this.prisma, email);
 
     await this.prisma.magicLink.create({
       data: {
         token: mailedTokenHash(token),
-        email,
+        email: normaliseEmail(email),
         userId: existingUser?.id,
         purpose,
         expiresAt,
@@ -96,6 +97,19 @@ export class MagicLinkService {
     }
   }
 
+  /**
+   * The address had no account when the link was mailed and has one now
+   * (a password sign-up, a code). The link still proves the mailbox: it signs
+   * in to that account, as a link asked for after the sign-up would have.
+   */
+  private async accountMadeMeanwhile(email: string): Promise<User> {
+    const found = await findUserByEmail(this.prisma, email);
+    if (!found) throw refusal(new BadRequestException('User not found'), 'invalid_request');
+    noteAttempt({ userId: found.id });
+    assertAccountActive(found);
+    return found;
+  }
+
   /** The account a used link signs in, created or proven as the link allows. */
   private async signInWith(
     magicLink: MagicLink,
@@ -120,14 +134,23 @@ export class MagicLinkService {
       this.signupPolicy.assertEmailAllowed(magicLink.email, 'magic-link');
       await this.signupPolicy.admitProof({ email: magicLink.email, door: 'magic-link' });
       await this.signupPolicy.countSignup('magic-link');
-      user = await this.identityService.createIdentity(magicLink.email);
-      logAccountCreated({
-        door: 'magic-link',
-        userId: user.id,
-        clientId: (magicLink.oauthParams as OAuthParamsDto | null)?.clientId,
-        contactProven: true,
+      const created = await this.identityService.createIdentity(magicLink.email).catch((error: unknown) => {
+        // The address is unique: it got an account after the link was mailed.
+        if ((error as { code?: unknown })?.code === 'P2002') return null;
+        throw error;
       });
-      isNewUser = true;
+      if (created) {
+        user = created;
+        logAccountCreated({
+          door: 'magic-link',
+          userId: user.id,
+          clientId: (magicLink.oauthParams as OAuthParamsDto | null)?.clientId,
+          contactProven: true,
+        });
+        isNewUser = true;
+      } else {
+        user = await this.accountMadeMeanwhile(magicLink.email);
+      }
     }
 
     if (!user.emailVerified) {

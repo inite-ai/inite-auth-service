@@ -81,6 +81,7 @@ org_id          — tenant organization UUID (same condition)
 nonce           — round-tripped from /authorize for replay defence
 amr             — authentication methods used (e.g. ["pwd","mfa"])
 acr             — authentication context class (URN string)
+auth_time       — when the person signed in, in seconds (id_token only)
 telegram_id     — the person's numeric Telegram id, as a string (scope `telegram`,
                   first-party clients, only when the person signed in with Telegram)
 ```
@@ -102,6 +103,14 @@ Access tokens additionally carry `client_id`, `userId` (internal UUID — do not
 ### ACR levels
 
 INITE doesn't impose a fixed ACR vocabulary — clients pass any URN they need (e.g. `urn:inite:acr:strong`) via `acr_values=` on `/authorize` and the IdP rounds-trips it into the id_token if the auth path satisfied it.
+
+### Asking for a recent sign-in: `max_age`, `prompt=login`, `auth_time`
+
+`max_age=<seconds>` on `/authorize` (also in a pushed request or a request object) asks that the person signed in no longer ago than that. A session that is older is sent to sign in again and the request then goes on; under `prompt=none` the answer is `login_required`. `max_age=0` and `prompt=login` ask for a sign-in now, whatever session the browser has. A value that is not a non-negative integer is refused with `invalid_request`.
+
+The server keeps what the request asked for under the client and the PKCE `code_challenge` for a day, and checks it where the code is made: a session that does not meet it gets no code for that challenge, on any path. Use a new `code_challenge` for every request, as PKCE expects.
+
+The id_token states `auth_time`: when the session that approved the grant signed in (a passkey or e-mailed-code confirmation counts as a sign-in). A refreshed id_token keeps the same `auth_time`. It is left out when the time is not known (grants made before this was recorded). A client that asked for `max_age` should still compare `auth_time` itself, as OIDC Core §3.1.3.7 says: the authorization request travels through the browser, and only a pushed or signed request is protected from being changed on the way. For a platform operator under the passkey rule, `auth_time` is the time of the passkey ceremony.
 
 ## DPoP (RFC 9449)
 

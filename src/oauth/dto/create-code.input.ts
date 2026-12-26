@@ -55,6 +55,12 @@ export class CreateCodeInput {
   @IsIn(['1'])
   @IsOptional()
   customer?: string;
+
+  /** OIDC max_age carried from /authorize, in seconds (max-age.ts checks it). */
+  @IsString()
+  @IsOptional()
+  @MaxLength(16)
+  maxAge?: string;
 }
 
 

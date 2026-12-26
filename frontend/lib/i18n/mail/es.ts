@@ -73,4 +73,8 @@ export const esMail: Partial<Dict> = {
     'Continuar',
   'mail.verify.failed.attach':
     'Abre el enlace en el navegador donde iniciaste sesión con tu billetera o Telegram, mientras la sesión siga abierta. También puede haber caducado: inicia sesión y pide uno nuevo.',
+  'mail.verify.signInFirst.title':
+    'Inicia sesión para terminar',
+  'mail.verify.signInFirst.body':
+    'Este enlace cambia la dirección de correo de una cuenta, así que solo funciona en un navegador con la sesión de esa cuenta iniciada. Inicia sesión en ella y volverás aquí para confirmar. El enlace sigue siendo válido.',
 }

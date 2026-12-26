@@ -5,6 +5,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   Optional,
   Post,
   Query,
@@ -17,7 +18,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { LoggerService } from '../../common/logger.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { extractOAuthParams } from '../federation/contracts/oauth-passthrough';
 import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramWebAppService, TELEGRAM_AMR } from './telegram-webapp.service';
@@ -25,6 +26,8 @@ import { TelegramAuthError } from './contracts/telegram-auth.error';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
+import { currentAttempt } from '../../security-events/attempt';
+import { carriedOAuthParams, eventReason, pageCode } from '../federation/failed-sign-in';
 import { SignInDoor } from '../../common/throttle/sign-in-door.decorator';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
 import { challengeTokenOf, isChallengeRefusal } from '../../common/challenge/challenge-enforce';
@@ -53,6 +56,7 @@ const STATE_COOKIE_PATH = '/v1/auth/telegram';
  *        → the widget's redirect: verify, link/create the user, set the
  *          first-party session, 302 to /login with the authorize params,
  *          which resumes /authorize → code → token like a Google sign-in.
+ *          Every refusal is a 302 to /login too, with `federation_error`.
  *   POST /v1/auth/telegram/webapp { init_data, client_id, redirect_uri, code_challenge, … }
  *        → { code, state? } for a Mini App; redeemed at /v1/oauth/token.
  */
@@ -133,24 +137,39 @@ export class TelegramAuthController {
     try {
       result = await this.telegram.completeWidget(query, browserState);
     } catch (err) {
+      // This is a top-level navigation: whatever went wrong, the person lands
+      // on the login page, with the request they were in the middle of when
+      // the state was read, so the page still offers the ways in.
+      const oauthParams = carriedOAuthParams(err);
       // A new account without the challenge solved: back to the page, which
       // shows the challenge and the button again.
       if (isChallengeRefusal(err)) {
-        res.redirect(this.loginUrl({}, 'challenge_required'));
+        res.redirect(this.loginUrl(oauthParams, 'challenge_required'));
         return;
       }
-      if (!(err instanceof TelegramAuthError)) throw err;
-      this.logger.warn('Telegram widget sign-in refused', { reason: err.reason });
-      emitSecurityEvent({ event: 'signin.refused', door: 'telegram', reason: err.reason });
-      res.redirect(this.loginUrl({}, 'telegram_failed'));
+      const reason =
+        err instanceof TelegramAuthError ? err.reason : eventReason(err, 'telegram_failed');
+      if (err instanceof TelegramAuthError || err instanceof HttpException) {
+        this.logger.warn('Telegram widget sign-in refused', { reason });
+      } else {
+        this.logger.error('Telegram widget callback failed', (err as Error)?.message ?? 'unknown');
+      }
+      // A more specific refusal of this request (a sign-up limit) is already written.
+      if (!currentAttempt()?.refusalRecorded) {
+        emitSecurityEvent({ event: 'signin.refused', door: 'telegram', reason });
+      }
+      res.redirect(this.loginUrl(oauthParams, pageCode(err, 'telegram_failed')));
       return;
     }
-    await establishSession(req, res, {
+    const returnTo = this.loginUrl(result.oauthParams);
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       amr: TELEGRAM_AMR,
+      door: 'telegram',
+      returnTo,
     });
-    res.redirect(this.loginUrl(result.oauthParams));
+    res.redirect(step.pending ? step.redirectTo : returnTo);
   }
 
   @Access.public("sign-in: the Telegram web app's signed init data is the proof")

@@ -68,6 +68,9 @@ const registered = (ttl: number, aud: string) => ({ iat: IAT, exp: IAT + ttl, au
 
 const PASSKEY_AT = new Date(NOW.getTime() - 5 * 60 * 1000);
 const PASSKEY_AUTH_TIME = IAT - 300;
+/** When the session behind a grant was authenticated: forty minutes before the token is signed. */
+const SIGNED_IN_AT = new Date(NOW.getTime() - 40 * 60 * 1000);
+const SIGNED_IN_AUTH_TIME = IAT - 2400;
 
 const RBAC_ON = { RBAC_TOKEN_CLAIMS_ENABLED: 'true' };
 const PASSKEY_RULE_ON = { OPERATOR_REQUIRES_PASSKEY: 'true', OPERATOR_TOKEN_TTL: '5m' };
@@ -565,6 +568,27 @@ const ROWS: Row[] = [
   },
   {
     kind: 'id',
+    name: 'authorization_code from a session whose sign-in time is known: auth_time after acr',
+    mint: async (w) =>
+      (
+        await codeGrant(w, {
+          nonce: 'n-0S6_WzA2Mj',
+          authnContext: { amr: ['pwd', 'otp'], acr: 'urn:inite:acr:mfa', passkeyAt: null, authTime: SIGNED_IN_AT },
+        })
+      ).idToken,
+    header: JWT_HEADER,
+    claims: {
+      ...personIdIdentity,
+      roles: ['user'],
+      nonce: 'n-0S6_WzA2Mj',
+      amr: ['pwd', 'otp'],
+      acr: 'urn:inite:acr:mfa',
+      auth_time: SIGNED_IN_AUTH_TIME,
+      ...registered(600, 'inite-estate'),
+    },
+  },
+  {
+    kind: 'id',
     name: 'aud stays the client when the access token is bound to a resource',
     mint: async (w) => (await codeGrant(w, { audience: MCP_RESOURCE })).idToken,
     header: JWT_HEADER,
@@ -643,6 +667,72 @@ const ROWS: Row[] = [
       roles: ['user'],
       nonce: 'n-stored',
       amr: ['pwd'],
+      ...registered(600, 'inite-estate'),
+    },
+  },
+  {
+    kind: 'id',
+    name: 'refresh_token grant: the stored auth_time, not the time of the refresh',
+    world: { storedRefreshToken: storedRefreshToken({ amr: ['pwd'], authTime: SIGNED_IN_AT }) },
+    mint: async (w) => (await refresh(w)).idToken,
+    header: JWT_HEADER,
+    claims: {
+      ...personIdIdentity,
+      roles: ['user'],
+      amr: ['pwd'],
+      auth_time: SIGNED_IN_AUTH_TIME,
+      ...registered(600, 'inite-estate'),
+    },
+  },
+  {
+    kind: 'id',
+    name: 'operator under the passkey rule: auth_time is the passkey ceremony, whatever the session says',
+    world: { settings: PASSKEY_RULE_ON },
+    mint: async (w) =>
+      (
+        await codeGrant(w, {
+          user: operator,
+          clientId: 'inite-console',
+          authnContext: { amr: ['pwd'], acr: undefined, passkeyAt: PASSKEY_AT, authTime: new Date(NOW.getTime() - 60 * 1000) },
+        })
+      ).idToken,
+    header: JWT_HEADER,
+    claims: {
+      sub: operator.did,
+      email: operator.email,
+      email_verified: true,
+      name: operator.name,
+      picture: operator.avatarUrl,
+      roles: ['superadmin', 'user'],
+      platform_role: 'superadmin',
+      amr: ['pwd', 'fido'],
+      auth_time: PASSKEY_AUTH_TIME,
+      ...registered(300, 'inite-console'),
+    },
+  },
+  {
+    kind: 'id',
+    name: 'device_code grant approved by a session whose sign-in time is known: auth_time alone',
+    mint: async (w) => (await deviceGrant(w, { authnContext: { authTime: SIGNED_IN_AT } })).idToken,
+    header: JWT_HEADER,
+    claims: {
+      ...personIdIdentity,
+      roles: ['user'],
+      auth_time: SIGNED_IN_AUTH_TIME,
+      ...registered(600, 'acme-assistant'),
+    },
+  },
+  {
+    kind: 'access',
+    name: 'a known sign-in time changes nothing in the access token',
+    mint: async (w) =>
+      (await codeGrant(w, { authnContext: { amr: ['pwd'], acr: undefined, passkeyAt: null, authTime: SIGNED_IN_AT } }))
+        .accessToken,
+    header: JWT_HEADER,
+    claims: {
+      ...personAccessIdentity('inite-estate'),
+      roles: ['user'],
+      scope: 'openid profile email',
       ...registered(600, 'inite-estate'),
     },
   },

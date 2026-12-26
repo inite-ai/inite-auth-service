@@ -9,6 +9,7 @@ describe('ApiKeysService', () => {
   let mockPrisma: {
     organization: { findUnique: jest.Mock };
     user: { findUnique: jest.Mock };
+    membership: { findUnique: jest.Mock };
     apiKey: {
       create: jest.Mock;
       findMany: jest.Mock;
@@ -42,6 +43,7 @@ describe('ApiKeysService', () => {
     mockPrisma = {
       organization: { findUnique: jest.fn() },
       user: { findUnique: jest.fn() },
+      membership: { findUnique: jest.fn() },
       apiKey: {
         create: jest.fn(),
         findMany: jest.fn(),
@@ -193,10 +195,49 @@ describe('ApiKeysService', () => {
         organization: org,
         user: { did: 'did:key:z6MkUser' },
       });
+      mockPrisma.membership.findUnique.mockResolvedValue({ status: 'active' });
 
       const claims = await service.introspectionClaims('ik_raw_key_value');
       expect(claims?.sub).toBe('did:key:z6MkUser');
       expect(claims?.org).toBe('co_acme');
+      expect(mockPrisma.membership.findUnique).toHaveBeenCalledWith({
+        where: { userId_organizationId: { userId: 'user-uuid-1', organizationId: 'org-uuid-1' } },
+        select: { status: true },
+      });
+    });
+
+    it.each([
+      ['was removed from the organisation', null],
+      ['is suspended in it', { status: 'suspended' }],
+      ['has not accepted its invitation', { status: 'pending' }],
+    ])('a user-bound key is inactive once its owner %s', async (_name, membership) => {
+      mockPrisma.apiKey.findUnique.mockResolvedValue({
+        ...storedKey,
+        userId: 'user-uuid-1',
+        organization: org,
+        user: { did: 'did:key:z6MkUser' },
+      });
+      mockPrisma.membership.findUnique.mockResolvedValue(membership);
+      expect(await service.introspectionClaims('ik_raw_key_value')).toBeNull();
+      expect(mockPrisma.apiKey.update).not.toHaveBeenCalled();
+    });
+
+    it('and is active again when the owner is taken back', async () => {
+      mockPrisma.apiKey.findUnique.mockResolvedValue({
+        ...storedKey,
+        userId: 'user-uuid-1',
+        organization: org,
+        user: { did: 'did:key:z6MkUser' },
+      });
+      mockPrisma.membership.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: 'active' });
+      expect(await service.introspectionClaims('ik_raw_key_value')).toBeNull();
+      expect(await service.introspectionClaims('ik_raw_key_value')).toMatchObject({ sub: 'did:key:z6MkUser' });
+    });
+
+    it('a key of the organisation itself asks about no membership', async () => {
+      mockPrisma.apiKey.findUnique.mockResolvedValue({ ...storedKey, organization: org, user: null });
+      expect(await service.introspectionClaims('ik_raw_key_value')).not.toBeNull();
+      expect(mockPrisma.membership.findUnique).not.toHaveBeenCalled();
     });
 
     it('returns null for revoked, expired and unknown keys', async () => {

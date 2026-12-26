@@ -23,12 +23,18 @@ const INTERNAL_REASONS = [
   'nothing_pending',
   'token_invalid',
   'token_expired',
+  // A mailed link presented outside the session of the account it is for.
+  'session_required',
   'challenge_expired',
   'unknown_credential',
   'counter_regressed',
+  'last_sign_in_method',
   'demo_account',
   'provider_refused',
   'state_mismatch',
+  // SAML: an assertion presented twice; an account the assertion names only by its address.
+  'assertion_replayed',
+  'identity_not_linked',
   // Sign-up and mail
   'disposable_domain',
   'mail_domain_unreachable',
@@ -52,6 +58,12 @@ const INTERNAL_REASONS = [
   'unsupported_grant_type',
   'unauthorized_client',
   'refresh_reuse',
+  // A grant the token endpoint refused (security-events/token-refusal.ts)
+  'code_replay',
+  'pkce_mismatch',
+  'redirect_mismatch',
+  'client_mismatch',
+  'refresh_rotated',
   'dpop_invalid',
   'dpop_binding',
   'authorization_pending',

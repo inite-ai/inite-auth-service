@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { closeDb, db } from './support/db';
-import { signedInPerson, unique } from './support/flows';
+import { authorize, exchangeCode, pkce, registerPublicClient, signedInPerson, unique } from './support/flows';
 import { Visitor, answer } from './support/http';
 
 afterAll(closeDb);
@@ -141,6 +141,41 @@ describe('attempts on an account are recorded with their target', () => {
       reason: 'invalid_client',
     });
     expect(refused!.details).toMatchObject({ grant: 'client_credentials' });
+  });
+
+  it('a refused grant names the client and the grant, and the account once the code is a real one', async () => {
+    const visitor = new Visitor();
+    const person = await signedInPerson(visitor);
+    const clientId = await registerPublicClient(visitor);
+    const guessed = await exchangeCode(new Visitor(), {
+      clientId,
+      code: randomBytes(32).toString('base64url'),
+      verifier: pkce().verifier,
+    });
+    expect(guessed.status).toBe(400);
+    const [unknown] = await rows({ event: 'token.refused', clientId, reason: 'invalid_grant' });
+    expect(unknown).toMatchObject({ actorKind: 'machine', actorClientId: clientId, subjectUserId: null });
+    expect(unknown!.details).toMatchObject({ grant: 'authorization_code' });
+
+    const proof = pkce();
+    const { code } = await authorize(visitor, clientId, proof);
+    expect(code).toBeTruthy();
+    const first = await exchangeCode(visitor, { clientId, code: code!, verifier: proof.verifier });
+    expect(first.status).toBe(200);
+    const again = await exchangeCode(visitor, { clientId, code: code!, verifier: proof.verifier });
+    // The same answer as for a code nobody issued.
+    expect([again.status, answer(again.body)]).toEqual([guessed.status, answer(guessed.body)]);
+    const [replay] = await rows({ event: 'token.refused', clientId, reason: 'code_replay' });
+    expect(replay).toMatchObject({
+      outcome: 'refused',
+      subjectUserId: person.userId,
+      actorKind: 'person',
+      actorUserId: person.userId,
+      actorClientId: clientId,
+    });
+    expect(replay!.details).toMatchObject({ grant: 'authorization_code', familyRevoked: true });
+    // One row for the refused request, whatever the event.
+    expect(await db().securityEvent.count({ where: { requestId: replay!.requestId as string } })).toBe(1);
   });
 
   it('no row of this run carries a reason outside the closed set or an address', async () => {

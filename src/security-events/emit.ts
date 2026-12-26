@@ -52,15 +52,17 @@ export function securityEventLine(record: SecurityEventRecord, at: Date = new Da
  * or a limit refuses, 120 for attempts a door answered. Past that it is
  * counted on /metrics and not written, so a flood from one network cannot
  * fill the table, while a wave from many networks is recorded request by
- * request.
+ * request. An event that lists `sampledReasons` is held to its number for
+ * those reasons only.
  */
 const SAMPLE_WINDOW_MS = 60_000;
 const SAMPLE_KEYS_MAX = 10_000;
 const seen = new Map<string, { since: number; count: number }>();
 
 function overSample(record: SecurityEventRecord, now: number): boolean {
-  const perWindow = SECURITY_EVENTS[record.event].sampled;
+  const { sampled: perWindow, sampledReasons } = SECURITY_EVENTS[record.event];
   if (!perWindow) return false;
+  if (sampledReasons && !sampledReasons.includes(record.reason ?? '')) return false;
   const key = `${record.event}|${record.door ?? ''}|${record.ipNet ?? 'none'}`;
   const entry = seen.get(key);
   if (!entry || now - entry.since >= SAMPLE_WINDOW_MS) {

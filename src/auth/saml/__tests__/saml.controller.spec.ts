@@ -8,6 +8,13 @@ import { RedisService } from '../../../common/redis.service';
 import { fakeSettings } from '../../../common/settings/settings.test-fixture';
 import * as emit from '../../../security-events/emit';
 import { BASE, connection, samlResponse, sharedRedis } from './saml-idp';
+import { fakeSecondStepGate } from '../../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 const ENV: Record<string, string> = {
   SAML_ENABLED: 'true',

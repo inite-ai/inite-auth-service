@@ -392,7 +392,7 @@ describe('an address a provider or a tenant asserts is matched in any case', () 
         create: jest.fn(async (_args: { data: { userId: string } }) => ({})),
       },
       membership: {
-        findUnique: async () => ({ status: 'active' }),
+        findUnique: async () => ({ status: 'active', provisionedAt: new Date() }),
         create: jest.fn(async () => ({})),
       },
     };
@@ -401,7 +401,7 @@ describe('an address a provider or a tenant asserts is matched in any case', () 
   const assertion = (email: string) => profile(email, { provider: 'saml:acme' });
 
   it.each(SPELLINGS)(
-    'SAML: stored as %s, asserted as %s, signs in that member',
+    'SAML: stored as %s, asserted as %s, signs in that member the organisation opened',
     async (stored, asserted) => {
       const { service, table, prisma } = saml([{ email: stored }]);
       await expect(service.resolve({ companyId: 'acme' }, assertion(asserted))).resolves.toEqual({

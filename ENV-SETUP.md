@@ -89,6 +89,9 @@ Value: <your-mailgun-smtp-password>
 **Примечание:** Остальные настройки SMTP (SMTP_HOST, SMTP_PORT, SMTP_FROM, FRONTEND_URL, SUPPORT_EMAIL) не являются секретами и задаются в docker-compose.yml или переменных окружения.
 
 ### 5. DockerHub (Already set)
+Read by `release-image.yml` only (the versioned public image of a release).
+The deploy pushes and pulls `ghcr.io/inite-ai/inite-auth-*` with the job's
+own token and reads no registry secret.
 ```
 Name: DOCKERHUB_TOKEN
 Value: <your-dockerhub-access-token>

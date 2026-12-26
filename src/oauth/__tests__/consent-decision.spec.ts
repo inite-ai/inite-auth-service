@@ -118,6 +118,64 @@ describe('the consent decision is made by the server', () => {
     expect(typeof (answer as { ticket: string }).ticket).toBe('string');
   });
 
+  describe('what the screen shows of a client it cannot vouch for', () => {
+    const DOCUMENT_ID = 'https://tools.example/oauth/client.json';
+    const logoUrl = 'https://cdn.brand.example/logo.png';
+    const ask = (client: Record<string, unknown>, redirectUri: string, scope = ASK.scope) => {
+      const clientId = client.clientId as string;
+      // A self-registered client names the resource it wants (RFC 8707).
+      const resource = /^(dcr_|https:)/.test(clientId) ? 'https://brain.inite.ai/mcp' : undefined;
+      return setup({ client: { ...THIRD_PARTY, ...client } as typeof THIRD_PARTY }).controller.request(browser(), {
+        ...ASK,
+        clientId,
+        redirectUri,
+        scope,
+        resource,
+      });
+    };
+
+    it('no logo of a client this deployment did not register as its own: the browser fetches nothing from a host the client chose', async () => {
+      for (const clientId of [DOCUMENT_ID, 'dcr_0123', 'partner-app']) {
+        const answer = await ask({ clientId, logoUrl }, REDIRECT);
+        expect(answer).toMatchObject({ client: { verified: false, logoUrl: null } });
+        expect(JSON.stringify(answer)).not.toContain('cdn.brand.example');
+      }
+      // Marked first-party on its row all the same: a self-registered client is never vouched for.
+      await expect(ask({ clientId: DOCUMENT_ID, logoUrl, firstParty: true }, REDIRECT)).resolves.toMatchObject({
+        client: { verified: false, logoUrl: null },
+      });
+    });
+
+    it('one of the deployment’s own applications shows its logo', async () => {
+      await expect(ask({ clientId: 'inite-cli', logoUrl, firstParty: true, isPublic: true }, REDIRECT, 'openid brain:read')).resolves.toMatchObject({
+        client: { verified: true, logoUrl, host: null },
+        loopback_only: false,
+      });
+    });
+
+    it('a client that named itself by URL is shown with the host of that URL, beside the name it chose', async () => {
+      await expect(ask({ clientId: DOCUMENT_ID, name: 'Well Known Brand' }, REDIRECT)).resolves.toMatchObject({
+        client: { name: 'Well Known Brand', verified: false, host: 'tools.example' },
+        redirect_host: 'app.example',
+      });
+      await expect(ask({ clientId: 'partner-app' }, REDIRECT)).resolves.toMatchObject({ client: { host: null } });
+    });
+
+    it('says when every redirect of an unverified client is a loopback address', async () => {
+      const LOCAL = 'http://127.0.0.1/callback';
+      const loopback = [LOCAL, 'http://localhost/callback'];
+      await expect(ask({ clientId: DOCUMENT_ID, redirectUris: loopback }, LOCAL)).resolves.toMatchObject({
+        loopback_only: true,
+        redirect_host: '127.0.0.1',
+      });
+      // One redirect that leaves the device: the note is not shown.
+      await expect(ask({ clientId: DOCUMENT_ID, redirectUris: [...loopback, REDIRECT] }, REDIRECT)).resolves.toMatchObject({
+        loopback_only: false,
+      });
+      await expect(ask({ clientId: DOCUMENT_ID }, REDIRECT)).resolves.toMatchObject({ loopback_only: false });
+    });
+  });
+
   it('records a consent and returns the code redirect only for an approval that carries the ticket', async () => {
     const { controller, prisma, oauth } = setup();
     const { ticket } = (await controller.request(browser(), ASK)) as { ticket: string };

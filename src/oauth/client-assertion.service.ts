@@ -27,6 +27,11 @@ const MAX_ASSERTION_LIFETIME_S = 300;
  *   3. client exists, is active, and is registered for private_key_jwt
  *   4. signature verifies against the client's keys; aud is us; not expired
  *   5. lifetime is bounded and jti is single-use
+ *
+ * `lookup` lets the caller name the client itself (ClientAuthService: a
+ * client made from a metadata document is read through the registry, which
+ * re-reads its document and knows it before it has a row). The same checks
+ * apply to what it returns.
  */
 @Injectable()
 export class ClientAssertionService {
@@ -40,11 +45,12 @@ export class ClientAssertionService {
     assertion: string;
     clientIdHint?: string;
     audiences: string[];
+    lookup?: (clientId: string) => Promise<OAuthClient | null>;
   }): Promise<OAuthClient> {
     const { header, unverified } = this.decode(input.assertion);
     this.assertAlgAllowed(header.alg);
     const clientId = this.resolveClientId(input.clientIdHint, unverified);
-    const client = await this.loadPrivateKeyJwtClient(clientId);
+    const client = await this.loadPrivateKeyJwtClient(clientId, await input.lookup?.(clientId));
 
     const { payload } = await this.verifySignature(input, client, clientId);
     await this.enforceReplay(clientId, payload);
@@ -76,9 +82,9 @@ export class ClientAssertionService {
     return clientId;
   }
 
-  private async loadPrivateKeyJwtClient(clientId: string): Promise<OAuthClient> {
-    const client = await this.prisma.oAuthClient.findFirst({ where: { clientId, active: true } });
-    if (!client) throw new UnauthorizedException('unknown client');
+  private async loadPrivateKeyJwtClient(clientId: string, known?: OAuthClient | null): Promise<OAuthClient> {
+    const client = known ?? (await this.prisma.oAuthClient.findFirst({ where: { clientId, active: true } }));
+    if (!client || client.active !== true) throw new UnauthorizedException('unknown client');
     assertNotSuspended(client);
     if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
       throw new UnauthorizedException('client is not registered for private_key_jwt');

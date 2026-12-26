@@ -10,6 +10,7 @@ export type MetadataRefusal = RefusalReason &
     | 'document_unreachable'
     | 'document_invalid'
     | 'name_reserved'
+    | 'auth_method_downgrade'
     | 'daily_cap'
   );
 

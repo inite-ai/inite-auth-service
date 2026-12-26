@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { SafeFetchOptions } from '../common/safe-fetch';
 import { MetadataDocumentError } from './contracts/metadata-document.error';
 import { resemblesFirstParty } from './dcr-policy.service';
-import { isAllowedHost, isDeniedHost, type MetadataDocumentMode } from './client-metadata-hosts';
+import { hostRefusal, isAllowedHost, isDeniedHost, type MetadataDocumentMode } from './client-metadata-hosts';
 import { type FetchLimits, MetadataDocumentFetcher } from './client-metadata-fetch';
 import { type DocumentRow, rowFromDocument } from './client-metadata-row';
 
@@ -26,7 +26,14 @@ export { rowFromDocument, unstoredClient, type DocumentRow } from './client-meta
  * created when the first authorization code is issued (after the consent
  * screen), so the rest of the server (codes, tokens, consents) has the row
  * it refers to. From then on the row is refreshed when the document's cache
- * lifetime runs out.
+ * lifetime runs out. Only a row a document made is refreshed
+ * (`metadataDocument`): a client registered another way under a URL-shaped id
+ * is never rewritten.
+ *
+ * A document may declare that its client authenticates with its own key
+ * (client-metadata-auth.ts). Such a client is not public, and a later
+ * document that declares no key method does not make it public again: that
+ * read is refused (`auth_method_downgrade`) and the row stays as it was.
  *
  * Which hosts are read at all is CLIENT_ID_METADATA_DOCUMENT_MODE
  * (client-metadata-hosts.ts): by default only the listed ones, and a host
@@ -57,21 +64,19 @@ export interface MetadataDocumentsOptions {
   limits?: FetchLimits;
 }
 
-/** A row a document may refresh: one a document made (public, no secret in use). */
-function madeFromDocument(row: Pick<OAuthClient, 'isPublic' | 'tokenEndpointAuthMethod'>): boolean {
-  return row.isPublic === true && row.tokenEndpointAuthMethod === 'none';
-}
+type StoredRow = Pick<OAuthClient, 'metadataDocument' | 'tokenEndpointAuthMethod' | 'suspendedAt'>;
 
 /**
- * May the document rewrite this row? Not a suspended one: its document is
- * not fetched and nothing is rewritten; the caller reads the row and refuses
- * it (client-suspension.ts).
+ * May the document rewrite this row? Only a row a document made, public or
+ * not. Not a suspended one: its document is not fetched and nothing is
+ * rewritten; the caller reads the row and refuses it (client-suspension.ts).
  */
-function refreshable(
-  row: Pick<OAuthClient, 'isPublic' | 'tokenEndpointAuthMethod' | 'suspendedAt'>,
-): boolean {
-  return madeFromDocument(row) && !row.suspendedAt;
+function refreshable(row: StoredRow): boolean {
+  return row.metadataDocument === true && !row.suspendedAt;
 }
+
+/** What Prisma writes for a row: an absent JWK Set is the JSON null of the column. */
+const columnsOf = (row: DocumentRow) => ({ ...row, jwks: row.jwks ?? Prisma.JsonNull });
 
 const isUniqueViolation = (err: unknown): boolean =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -99,8 +104,8 @@ export class ClientMetadataDocuments {
    * The mode and both host lists are read on every call, before the cache:
    * a change takes effect at once, also for a document read a minute ago.
    * A fetch that fails past the document's lifetime refuses the client
-   * rather than serving a stale document, and the refusal is remembered for
-   * a minute so the URL is not read on every request.
+   * rather than serving a stale document. The URL is fetched at most once a
+   * minute (client-metadata-fetch.ts), so it is not read on every request.
    */
   async resolve(clientId: string): Promise<DocumentRow | null> {
     const host = new URL(clientId).hostname;
@@ -128,7 +133,7 @@ export class ClientMetadataDocuments {
         'host_not_allowed',
       );
     }
-    return this.read(clientId, !!existing);
+    return this.read(clientId, existing);
   }
 
   /**
@@ -147,11 +152,11 @@ export class ClientMetadataDocuments {
     await this.assertUnderDailyCap();
     try {
       await this.prisma.oAuthClient.create({
-        // A public client authenticates by PKCE: the stored hash opens nothing.
+        // The client authenticates by PKCE or with its key: the stored hash opens nothing.
         data: {
           clientId,
           clientSecretHash: await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10),
-          ...row,
+          ...columnsOf(row),
         },
       });
     } catch (err) {
@@ -162,22 +167,37 @@ export class ClientMetadataDocuments {
     return true;
   }
 
-  private async read(clientId: string, stored: boolean): Promise<DocumentRow> {
-    try {
-      const doc = await this.fetcher.fetch(clientId, !stored);
-      const row = rowFromDocument(clientId, doc.body);
-      await this.assertNameAllowed(row.name);
-      if (stored) await this.prisma.oAuthClient.update({ where: { clientId }, data: row });
-      this.fresh.delete(clientId);
-      if (this.fresh.size >= MAX_CACHED) {
-        const oldest = this.fresh.keys().next().value;
-        if (oldest !== undefined) this.fresh.delete(oldest);
-      }
-      this.fresh.set(clientId, { until: Date.now() + doc.ttlMs, row });
-      return row;
-    } catch (err) {
-      if (err instanceof MetadataDocumentError) this.fetcher.remember(clientId, err);
-      throw err;
+  private async read(clientId: string, stored: StoredRow | null): Promise<DocumentRow> {
+    const doc = await this.fetcher.fetch(clientId, !stored);
+    const row = rowFromDocument(clientId, doc.body);
+    this.assertKeysFetchable(row);
+    if (stored) assertNoDowngrade(stored, row);
+    await this.assertNameAllowed(row.name);
+    if (stored) await this.prisma.oAuthClient.update({ where: { clientId }, data: columnsOf(row) });
+    this.fresh.delete(clientId);
+    if (this.fresh.size >= MAX_CACHED) {
+      const oldest = this.fresh.keys().next().value;
+      if (oldest !== undefined) this.fresh.delete(oldest);
+    }
+    this.fresh.set(clientId, { until: Date.now() + doc.ttlMs, row });
+    return row;
+  }
+
+  /**
+   * A `jwks_uri` is one more URL the client chose and this server would
+   * fetch: its host is held to the same lists as the host of the client_id.
+   * Checked again when the keys are fetched (client-jwks.service.ts).
+   */
+  private assertKeysFetchable(row: DocumentRow): void {
+    const refused = row.jwksUri ? hostRefusal(new URL(row.jwksUri).hostname, this.policy) : null;
+    if (refused === 'host_denied') {
+      throw new MetadataDocumentError('the jwks_uri host is not accepted here', refused);
+    }
+    if (refused) {
+      throw new MetadataDocumentError(
+        'the jwks_uri host is not on the list of client hosts accepted here',
+        refused,
+      );
     }
   }
 
@@ -229,5 +249,19 @@ export class ClientMetadataDocuments {
         'daily_cap',
       );
     }
+  }
+}
+
+/**
+ * Draft §10.5: a change of the authentication method is a change of trust. A
+ * client that authenticated with its key is not made a public one by what its
+ * URL serves later: whoever controls the URL alone would then be the client.
+ */
+function assertNoDowngrade(stored: StoredRow, row: DocumentRow): void {
+  if (stored.tokenEndpointAuthMethod === 'private_key_jwt' && row.tokenEndpointAuthMethod === 'none') {
+    throw new MetadataDocumentError(
+      'the document no longer declares private_key_jwt for a client that authenticates with it',
+      'auth_method_downgrade',
+    );
   }
 }

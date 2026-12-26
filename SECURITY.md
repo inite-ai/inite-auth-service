@@ -517,8 +517,12 @@ How the document is fetched (`src/oauth/client-metadata-fetch.ts`,
 - 16 KiB, 3 seconds, and the answer must say it is JSON (`Content-Type`).
 - Nothing of this server's is sent: no cookie, no credential, and a fixed
   `User-Agent` (`oauth-client-metadata-fetch/1.0`).
-- A URL that was refused, by the network or for what its document says, is
-  not read again for a minute; the same refusal is answered from memory.
+- A URL is fetched at most once a minute, whatever it answered (the re-fetch
+  limit the draft allows in §6.2). Inside that minute a request is answered
+  from what that fetch gave; a fetch after it is made. Only an outcome of a
+  fetch is kept, and never past the minute: what this server itself decides
+  (its limits, its host lists, its rules on names and on authentication) is
+  decided again on every request.
 - Reading the document of a client this server keeps no row for is bounded
   to 5 a minute per source address and 30 a minute overall (per process).
   New rows per day are bounded by `DCR_DAILY_CAP` (counted apart from
@@ -530,10 +534,42 @@ What a document may claim:
 
 - The document must carry `client_id` equal to its URL (string comparison),
   `client_name` and 1 to 10 `redirect_uris` (https, or loopback for native
-  applications). It must be a public client (`token_endpoint_auth_method`
-  absent or `none`) and carry no `client_secret`. A redirect URI in a
-  request is matched exactly, the port of a loopback URI aside (RFC 8252
-  §7.3).
+  applications). A redirect URI in a request is matched exactly, the port
+  of a loopback URI aside (RFC 8252 §7.3). A document that lists
+  `response_types` without `code` is refused.
+- How the client authenticates (draft §4.1, §5;
+  `src/oauth/client-metadata-auth.ts`):
+  `token_endpoint_auth_methods_supported` is read, and the singular
+  `token_endpoint_auth_method` when the plural is absent. With neither the
+  client is public (`none`); the RFC 7591 default is never applied. A method
+  built on a shared secret in either property, or a `client_secret`, refuses
+  the document. A document that declares `private_key_jwt`, alone or beside
+  `none`, makes a client that must present a client assertion (RFC 7523)
+  signed with its key at the token and PAR endpoints; without one it is
+  refused. Such a document carries exactly one of `jwks` and `jwks_uri`, and
+  no private key material. A public document client that presents client
+  authentication is refused. A document that declares neither method is
+  refused.
+- `jwks_uri` is one more URL the client chose. It is https on port 443 with
+  no credentials, its host is held to the same mode and host lists as the
+  `client_id` host (when the document is read, and again each time keys are
+  fetched), and it is fetched under the rules above: no redirect, addresses
+  checked on the socket, a size and a time limit, through the relay when one
+  is set.
+- A client that authenticated with its key is not made public by a later
+  document. A read that would do so is refused
+  (`client.metadata.refused`, `reason: auth_method_downgrade`), the row
+  stays as it was, and the client is refused until its document declares
+  the key method again. Keys may change: that is rotation.
+- Only a row a document made is refreshed from a document (the
+  `metadataDocument` column). A client registered another way under a
+  URL-shaped id is never rewritten.
+- The consent screen shows the host of the `client_id` URL beside the name
+  the client chose, the "unverified" mark, and a note when every redirect
+  URI is a loopback address. No logo of a client this deployment did not
+  register as its own is loaded, on the consent screen, in the list of
+  connected applications or in the admin table: the browser makes no
+  request to a host the client chose (draft §10.9).
 - Such a client is treated as self-registered by its `client_id` alone,
   whatever its row says: never first-party, consent is always asked until
   the person has approved the scopes, the scope ceiling is the one of open

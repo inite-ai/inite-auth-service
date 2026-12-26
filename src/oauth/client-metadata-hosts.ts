@@ -46,6 +46,24 @@ export function isAllowedHost(host: string, allowed: readonly string[]): boolean
   });
 }
 
+/** The switches a host is held to (the settings behind them: client-metadata-policy.ts). */
+export interface HostPolicy {
+  mode(): MetadataDocumentMode;
+  deniedHosts(): string[];
+  allowedHosts(): string[];
+}
+
+/** Why nothing is fetched from `host` under these switches, or null when it may be. */
+export function hostRefusal(
+  host: string,
+  policy: HostPolicy,
+): 'documents_disabled' | 'host_denied' | 'host_not_allowed' | null {
+  const mode = policy.mode();
+  if (mode === 'off') return 'documents_disabled';
+  if (isDeniedHost(host, policy.deniedHosts())) return 'host_denied';
+  return mode === 'open' || isAllowedHost(host, policy.allowedHosts()) ? null : 'host_not_allowed';
+}
+
 /** The host of a client_id URL, for a security event: never the path or the query. */
 export function hostOfClientId(clientId: string): string {
   try {

@@ -216,17 +216,14 @@ describe('reading a client metadata document', () => {
       expect(seen).toHaveLength(2);
     });
 
-    it('re-reading the document of a client that has a row is not counted, and a limit is not remembered as a refusal', async () => {
+    it('re-reading the document of a client that has a row is not counted, and being over a bound is not kept as what the URL answered', async () => {
       const fetcher = new MetadataDocumentFetcher({
         fetchOptions: local(),
         limits: { perSource: 1, overall: 1, windowMs: 60_000 },
       });
       await fetcher.fetch(url('/a.json'), true);
-      const limited = await fetcher
-        .fetch(url('/b.json'), true)
-        .catch((e: MetadataDocumentError) => e);
-      expect(limited).toEqual(reason('rate_limited'));
-      fetcher.remember(url('/b.json'), limited as MetadataDocumentError);
+      await expect(fetcher.fetch(url('/b.json'), true)).rejects.toEqual(reason('rate_limited'));
+      // Nothing was fetched and nothing is kept: the next read goes out.
       await fetcher.fetch(url('/b.json'), false);
       expect(seen).toHaveLength(2);
     });
@@ -238,17 +235,59 @@ describe('reading a client metadata document', () => {
       expect(budget.take('a', 1000)).toBe(true);
     });
 
-    it('a URL that was refused is answered from memory for a minute', async () => {
-      answer = (_req, res) => {
-        res.statusCode = 500;
-        res.end();
-      };
-      const fetcher = new MetadataDocumentFetcher({ fetchOptions: local() });
-      const first = await fetcher.fetch(url(), true).catch((e: MetadataDocumentError) => e);
-      fetcher.remember(url(), first as MetadataDocumentError);
-      await expect(fetcher.fetch(url(), true)).rejects.toBe(first);
-      await expect(fetcher.fetch(url(), false)).rejects.toBe(first);
-      expect(seen).toHaveLength(1);
+    describe('the re-fetch limit (draft §6.2)', () => {
+      afterEach(() => jest.useRealTimers());
+
+      it('a URL that failed is not fetched again inside a minute, and is fetched after it', async () => {
+        answer = (_req, res) => {
+          res.statusCode = 500;
+          res.end();
+        };
+        const fetcher = new MetadataDocumentFetcher({ fetchOptions: local() });
+        const first = await fetcher.fetch(url(), true).catch((e: MetadataDocumentError) => e);
+        expect(first).toEqual(reason('document_unreachable'));
+        await expect(fetcher.fetch(url(), true)).rejects.toBe(first);
+        await expect(fetcher.fetch(url(), false)).rejects.toBe(first);
+        expect(seen).toHaveLength(1);
+
+        // The failure is not what the URL is: the next fetch after the minute is made, and its answer stands.
+        answer = (_req, res) => {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ client_id: url() }));
+        };
+        jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout'] });
+        jest.setSystemTime(Date.now() + 59_000);
+        await expect(fetcher.fetch(url(), true)).rejects.toBe(first);
+        jest.setSystemTime(Date.now() + 2_000);
+        await expect(fetcher.fetch(url(), true)).resolves.toMatchObject({ body: { client_id: url() } });
+        expect(seen).toHaveLength(2);
+      });
+
+      it('repeated asking does not move the minute: it is counted from the fetch', async () => {
+        answer = (_req, res) => {
+          res.statusCode = 404;
+          res.end();
+        };
+        const fetcher = new MetadataDocumentFetcher({ fetchOptions: local() });
+        await expect(fetcher.fetch(url(), true)).rejects.toThrow(MetadataDocumentError);
+        jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout'] });
+        const start = Date.now();
+        for (const at of [20_000, 40_000, 59_000]) {
+          jest.setSystemTime(start + at);
+          await expect(fetcher.fetch(url(), true)).rejects.toThrow(MetadataDocumentError);
+        }
+        expect(seen).toHaveLength(1);
+        jest.setSystemTime(start + 61_000);
+        await expect(fetcher.fetch(url(), true)).rejects.toThrow(MetadataDocumentError);
+        expect(seen).toHaveLength(2);
+      });
+
+      it('a URL that answered is not fetched again inside the minute either', async () => {
+        const fetcher = new MetadataDocumentFetcher({ fetchOptions: local() });
+        const first = await fetcher.fetch(url(), true);
+        await expect(fetcher.fetch(url(), false)).resolves.toBe(first);
+        expect(seen).toHaveLength(1);
+      });
     });
   });
 

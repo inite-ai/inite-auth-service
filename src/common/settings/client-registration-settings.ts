@@ -9,7 +9,8 @@ export const CLIENT_REGISTRATION_SETTINGS: readonly SettingDef[] = [
     label: 'Client ID Metadata Documents',
     description:
       'An https URL as client_id names the client’s own metadata document (the registration MCP ' +
-      'prefers over RFC 7591). Such a client is public, never first-party and always asks for consent. ' +
+      'prefers over RFC 7591). Such a client is public or authenticates with its own key ' +
+      '(private_key_jwt), is never first-party and always asks for consent. ' +
       'Off = a URL client_id is refused, tokens of such clients can no longer be refreshed, and ' +
       'discovery stops advertising `client_id_metadata_document_supported`. On = the mode below decides ' +
       'which hosts are read.',
@@ -56,7 +57,7 @@ export const CLIENT_REGISTRATION_SETTINGS: readonly SettingDef[] = [
     label: 'Relay for fetching client metadata documents',
     description:
       'Optional `http://host:port` (or `https://`, with `user:password@` if the relay asks for it) of an ' +
-      'HTTP CONNECT proxy. When set, client metadata documents are fetched through it, so the host that ' +
+      'HTTP CONNECT proxy. When set, client metadata documents and the `jwks_uri` of such a client are fetched through it, so the host that ' +
       'is fetched sees the relay’s address and not this server’s. The address is still resolved and ' +
       'checked here. If the relay cannot be reached the fetch fails; it never falls back to a direct ' +
       'connection. Empty = a direct connection.',

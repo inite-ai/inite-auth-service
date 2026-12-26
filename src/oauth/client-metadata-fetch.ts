@@ -4,6 +4,7 @@ import { requestContext } from '../common/request-context';
 import { MetadataDocumentError } from './contracts/metadata-document.error';
 import type { ClientMetadata } from './client-metadata-row';
 import { FetchBudget, type FetchLimits } from './client-metadata-budget';
+import { type Fetched, RecentFetches } from './client-metadata-refetch';
 
 export { FetchBudget, type FetchLimits } from './client-metadata-budget';
 
@@ -17,9 +18,9 @@ export { FetchBudget, type FetchLimits } from './client-metadata-budget';
  *     ranges are refused, also through the relay;
  *   - 16 KiB, 3 seconds, and the answer must say it is JSON;
  *   - nothing of ours is sent: no cookie, no credential, a fixed User-Agent;
- *   - a URL that was refused is not read again for a minute, and reading the
- *     document of a client this server keeps no row for is bounded per
- *     source address and overall;
+ *   - a URL is fetched at most once a minute, whatever it answered (the
+ *     re-fetch limit of draft §6.2), and reading the document of a client
+ *     this server keeps no row for is bounded per source address and overall;
  *   - with CLIENT_ID_METADATA_FETCH_PROXY_URL set the request leaves through
  *     that relay, and fails when the relay does.
  */
@@ -28,8 +29,6 @@ const MAX_DOCUMENT_BYTES = 16 * 1024;
 const FETCH_TIMEOUT_MS = 3000;
 const MIN_TTL_MS = 5 * 60 * 1000;
 const MAX_TTL_MS = 24 * 3600 * 1000;
-const REFUSED_TTL_MS = 60 * 1000;
-const MAX_REFUSED = 1000;
 /** Says what the request is for and nothing about who sends it. */
 export const METADATA_USER_AGENT = 'oauth-client-metadata-fetch/1.0';
 
@@ -50,8 +49,7 @@ export interface FetcherOptions {
 
 export class MetadataDocumentFetcher {
   private readonly logger = new Logger(MetadataDocumentFetcher.name);
-  /** client_id URL -> the refusal it met, and until when it is not read again. */
-  private readonly refused = new Map<string, { until: number; error: MetadataDocumentError }>();
+  private readonly recent = new RecentFetches();
   private readonly budget: FetchBudget;
 
   constructor(private readonly options: FetcherOptions = {}) {
@@ -60,37 +58,32 @@ export class MetadataDocumentFetcher {
 
   /**
    * The document at `clientId`. `firstRead`: this server keeps no row for the
-   * client, so the read counts against the bounds on new clients.
+   * client, so the read counts against the bounds on new clients. A URL
+   * fetched less than a minute ago is not fetched again: the caller gets what
+   * that fetch gave. Being over a bound is not an outcome of a fetch and is
+   * not kept.
    */
-  async fetch(
-    clientId: string,
-    firstRead: boolean,
-  ): Promise<{ body: ClientMetadata; ttlMs: number }> {
-    const known = this.refused.get(clientId);
-    if (known && known.until > Date.now()) throw known.error;
+  async fetch(clientId: string, firstRead: boolean): Promise<Fetched> {
+    const recent = this.recent.of(clientId);
+    if (recent instanceof MetadataDocumentError) throw recent;
+    if (recent) return recent;
     if (firstRead && !this.budget.take(requestContext.get()?.ip ?? 'unknown')) {
       throw new MetadataDocumentError(
         'too many new client metadata documents are being read; try again in a minute',
         'rate_limited',
       );
     }
-    return this.read(clientId);
-  }
-
-  /** Do not read this URL again for a minute: it was refused, by the network or for what it says. */
-  remember(clientId: string, error: MetadataDocumentError): void {
-    if (error.reason === 'rate_limited') return;
-    const known = this.refused.get(clientId);
-    if (known && known.until > Date.now()) return;
-    this.refused.delete(clientId);
-    if (this.refused.size >= MAX_REFUSED) {
-      const oldest = this.refused.keys().next().value;
-      if (oldest !== undefined) this.refused.delete(oldest);
+    try {
+      const fetched = await this.read(clientId);
+      this.recent.note(clientId, fetched);
+      return fetched;
+    } catch (err) {
+      if (err instanceof MetadataDocumentError) this.recent.note(clientId, err);
+      throw err;
     }
-    this.refused.set(clientId, { until: Date.now() + REFUSED_TTL_MS, error });
   }
 
-  private async read(clientId: string): Promise<{ body: ClientMetadata; ttlMs: number }> {
+  private async read(clientId: string): Promise<Fetched> {
     try {
       const res = await safeFetch(clientId, {
         requireHttps: true,

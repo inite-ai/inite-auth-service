@@ -116,6 +116,12 @@ export const pt: Partial<Dict> = {
   'consent.wallet.merchants': 'Somente em: {sites}',
   'consent.wallet.anywhere': 'Em qualquer site que aceite USDC na Base',
   'consent.wallet.note': 'Os pagamentos são em USDC na Base. Você aprova com sua chave de acesso; pode mudar os limites ou desconectar o app na sua conta INITE ID a qualquer momento.',
+  'consent.unverified': 'Aplicativo não verificado: a INITE não conferiu quem o opera',
+  'consent.clientHost': 'Aplicativo publicado em {host}',
+  'consent.sentTo': 'Você será enviado para {host}',
+  'consent.loopbackOnly':
+    'Este aplicativo receberá o acesso em um endereço local deste dispositivo. Qualquer programa do dispositivo pode ter feito o pedido: continue apenas se foi você quem iniciou.',
+  'consent.resourceFor': 'O acesso é para {resource}',
   'consent.allow': 'Permitir',
   'consent.allowing': 'Autorizando…',
   'consent.footer':

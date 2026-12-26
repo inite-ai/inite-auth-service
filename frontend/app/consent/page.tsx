@@ -188,7 +188,7 @@ function ConsentContent() {
               <span className="font-semibold text-blue-600">{clientInfo.name}</span>
               {' '}{t('consent.wantsAccess')}
             </p>
-            <ConsentDestination verified={clientInfo.verified} redirectHost={screen.redirectHost} resource={screen.resource} />
+            <ConsentDestination verified={clientInfo.verified} clientHost={clientInfo.host} redirectHost={screen.redirectHost} loopbackOnly={screen.loopbackOnly} resource={screen.resource} />
           </div>
 
           {/* User info */}

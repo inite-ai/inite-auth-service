@@ -135,8 +135,12 @@ export interface ConsentScreen {
     privacyPolicyUrl?: string | null
     termsOfServiceUrl?: string | null
     verified: boolean
+    /** The host of the client_id URL, for a client that named itself by one. */
+    host?: string | null
   }
   redirectHost: string | null
+  /** An unverified application whose every redirect is a loopback address. */
+  loopbackOnly: boolean
   resource: string | null
   scope: string
   /** Scopes not approved for this application before; empty when the server sent no split. */
@@ -202,6 +206,7 @@ export async function requestConsent(accessToken: string, params: OAuthParams): 
       ticket: data.ticket,
       client: data.client,
       redirectHost: data.redirect_host ?? null,
+      loopbackOnly: data.loopback_only === true,
       resource: data.resource ?? null,
       scope: data.scope ?? '',
       newScope: typeof data.new_scope === 'string' ? data.new_scope : '',

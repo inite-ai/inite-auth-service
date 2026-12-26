@@ -1,4 +1,4 @@
-import { safeExternalHref, safeRedirectUrl } from '../frontend/lib/safeUrl';
+import { ownClientLogo, safeExternalHref, safeRedirectUrl } from '../frontend/lib/safeUrl';
 
 /**
  * The sign-in UI's only ways to turn a handed-over URL into a navigation or
@@ -57,5 +57,17 @@ describe('the sign-in UI never navigates to or links a script, data or file URI'
 
   it('links an https logo, policy or terms page', () => {
     expect(safeExternalHref('https://app.example/privacy')).toBe('https://app.example/privacy');
+  });
+
+  it('loads a logo only for one of the deployment’s own applications, never one a self-registered client chose', () => {
+    const logoUrl = 'https://cdn.example/logo.png';
+    expect(ownClientLogo({ clientId: 'inite-billing', firstParty: true, logoUrl })).toBe(logoUrl);
+    expect(ownClientLogo({ clientId: 'partner-app', firstParty: false, logoUrl })).toBeNull();
+    expect(ownClientLogo({ clientId: 'partner-app', logoUrl })).toBeNull();
+    // Whatever the row says: a client that registered itself is nobody's own.
+    expect(ownClientLogo({ clientId: 'https://app.example/client.json', firstParty: true, logoUrl })).toBeNull();
+    expect(ownClientLogo({ clientId: 'dcr_0123', firstParty: true, logoUrl })).toBeNull();
+    expect(ownClientLogo({ clientId: 'inite-billing', firstParty: true, logoUrl: 'javascript:alert(1)' })).toBeNull();
+    expect(ownClientLogo({ clientId: 'inite-billing', firstParty: true, logoUrl: null })).toBeNull();
   });
 });

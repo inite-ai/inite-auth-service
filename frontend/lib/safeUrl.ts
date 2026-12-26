@@ -49,3 +49,17 @@ export function safeExternalHref(raw: unknown): string | null {
   if (!url || url.protocol !== 'https:' || url.username || url.password) return null
   return url.toString()
 }
+
+/**
+ * The logo of one of the deployment's own applications, or null. A client
+ * that registered itself (`dcr_*`, or a URL as its id) chose its image and
+ * the host it is on: no page of this app loads it, the admin included.
+ */
+export function ownClientLogo(client: {
+  clientId: string
+  firstParty?: boolean | null
+  logoUrl?: string | null
+}): string | null {
+  if (client.firstParty !== true || /^(dcr_|https?:\/\/)/i.test(client.clientId)) return null
+  return safeExternalHref(client.logoUrl)
+}

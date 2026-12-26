@@ -10,6 +10,8 @@ import { checkAuthorizationRequest } from './authorization-request';
 import { browserSessionHolder } from './browser-session-holder';
 import { displayUriOrNull, redirectHostOf } from './client-uri-policy';
 import { ConsentService } from './consent.service';
+import { metadataDocumentHost } from './client-id-url';
+import { onlyLoopbackRedirects } from './redirect-hosts';
 import { CONSENT_TICKET_TTL_SECONDS, ConsentTicketRequest, ConsentTicketService } from './consent-ticket.service';
 import { ConsentDecisionInput } from './dto/consent-decision.input';
 import { CreateCodeInput } from './dto/create-code.input';
@@ -99,6 +101,8 @@ export class OAuthConsentController {
       // INITE's own application, or scopes this person already approved.
       return { required: false, redirect_to: await this.codeRedirect(req, holder.userId, ticketRequest) };
     }
+    // Anything this deployment did not register as its own is shown as unverified.
+    const verified = ConsentService.isFirstParty(client);
     return {
       required: true,
       ticket: await this.tickets.issue(holder, ticketRequest),
@@ -106,13 +110,18 @@ export class OAuthConsentController {
       client: {
         clientId: client.clientId,
         name: client.name,
-        logoUrl: displayUriOrNull(client.logoUrl),
+        // No image a stranger chose: the browser would fetch it from their
+        // host before the person has answered, and it can be any brand's.
+        logoUrl: verified ? displayUriOrNull(client.logoUrl) : null,
         privacyPolicyUrl: displayUriOrNull(client.privacyPolicyUrl),
         termsOfServiceUrl: displayUriOrNull(client.termsOfServiceUrl),
-        // Anything this deployment did not register as its own is shown as unverified.
-        verified: ConsentService.isFirstParty(client),
+        verified,
+        // A client that named itself by URL: the host that URL is on.
+        host: metadataDocumentHost(client.clientId),
       },
       redirect_host: redirectHostOf(p.redirectUri),
+      // Every redirect of an unverified client is a loopback address: said on the screen.
+      loopback_only: !verified && onlyLoopbackRedirects(client.redirectUris),
       resource: p.resource ?? null,
       scope: grantedScope,
       // A later request for more (step-up): what is asked now, and what an

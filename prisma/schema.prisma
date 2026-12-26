@@ -340,6 +340,12 @@ model OAuthClient {
   /// client.
   jwks                    Json?     @map("jwks")
   jwksUri                 String?   @map("jwksUri")
+  /// This row was made from a Client ID Metadata Document: the clientId is
+  /// the https URL of the document and the row is rewritten from it when the
+  /// document's cache lifetime runs out (src/oauth/client-metadata-document.ts).
+  /// False for a client registered any other way, also under a URL-shaped id:
+  /// a document never rewrites such a row.
+  metadataDocument        Boolean   @default(false) @map("metadataDocument")
   /// Optional pin for the alg a JAR request object must be signed with.
   requestObjectSigningAlg String?   @map("requestObjectSigningAlg")
   /// RFC 8705 mTLS: the expected X.500 subject DN of the client certificate

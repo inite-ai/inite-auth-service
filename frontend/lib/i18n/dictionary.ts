@@ -116,7 +116,10 @@ export const en = {
   'consent.wallet.anywhere': 'On any site that accepts USDC on Base',
   'consent.wallet.note': 'Payments are in USDC on Base. You approve this with your passkey; you can change the limits or disconnect the app in your INITE ID account at any time.',
   'consent.unverified': 'Unverified application: INITE has not checked who runs it',
+  'consent.clientHost': 'Application published at {host}',
   'consent.sentTo': 'You will be sent to {host}',
+  'consent.loopbackOnly':
+    'This application receives the access at a local address on this device. Any program on the device could be the one asking: continue only if you started this yourself.',
   'consent.resourceFor': 'Access is for {resource}',
   'consent.allow': 'Allow',
   'consent.allowing': 'Authorizing…',

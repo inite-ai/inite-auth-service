@@ -84,6 +84,18 @@ export const ruProblem: { readonly [K in keyof typeof enProblem]: string } = {
     'Это устройство не может создать passkey нужного сайту вида (защищённый блокировкой экрана, PIN-кодом или биометрией).',
   'passkey.browserUnsupported': 'Этот браузер не поддерживает passkey.',
 
+  'stepUp.title': 'Подтвердите, что это вы',
+  'stepUp.subtitle': 'Мы отправили на вашу почту 6-значный код безопасности. Введите его, чтобы продолжить.',
+  'stepUp.field': '6-значный код',
+  'stepUp.cta': 'Подтвердить и продолжить',
+  'stepUp.cta.loading': 'Проверяем…',
+  'stepUp.resend': 'Отправить код ещё раз',
+  'stepUp.resend.loading': 'Отправляем…',
+  'stepUp.sent': 'Код отправлен. Проверьте почту.',
+  'stepUp.sendFailed': 'Не удалось отправить код. Проверьте соединение и попробуйте ещё раз.',
+  'stepUp.enterCode': 'Введите 6-значный код',
+  'stepUp.verified': 'Подтверждено',
+  'stepUp.invalid': 'Код неверный или устарел. Запросите новый.',
   'consent.error.generic': 'Не удалось завершить вход в это приложение.',
   'consent.error.nothingGranted':
     'Приложению ничего не передано. Попробуйте ещё раз или вернитесь в приложение и начните заново.',

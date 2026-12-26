@@ -84,6 +84,18 @@ export const ptProblem: { readonly [K in keyof typeof enProblem]: string } = {
     'Este dispositivo não consegue criar o tipo de chave de acesso que este site exige (protegida por bloqueio de tela, PIN ou biometria).',
   'passkey.browserUnsupported': 'Este navegador não é compatível com chaves de acesso.',
 
+  'stepUp.title': 'Confirme que é você',
+  'stepUp.subtitle': 'Enviamos por e-mail um código de segurança de 6 dígitos. Digite-o para continuar.',
+  'stepUp.field': 'Código de 6 dígitos',
+  'stepUp.cta': 'Verificar e continuar',
+  'stepUp.cta.loading': 'Verificando…',
+  'stepUp.resend': 'Enviar o código de novo',
+  'stepUp.resend.loading': 'Enviando…',
+  'stepUp.sent': 'Código enviado. Confira seu e-mail.',
+  'stepUp.sendFailed': 'Não foi possível enviar o código. Verifique a conexão e tente de novo.',
+  'stepUp.enterCode': 'Digite o código de 6 dígitos',
+  'stepUp.verified': 'Confirmado',
+  'stepUp.invalid': 'O código está errado ou expirou. Peça um novo.',
   'consent.error.generic': 'Não foi possível concluir o login neste aplicativo.',
   'consent.error.nothingGranted':
     'Nada foi compartilhado com o aplicativo. Tente de novo ou volte ao aplicativo e comece outra vez.',

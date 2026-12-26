@@ -130,6 +130,11 @@ model Membership {
   /// for this user within this tenant. Scoped per organization since each IdP
   /// owns its own id-space. Null for memberships not created via SCIM.
   externalId     String?  @map("externalId")
+  /// Set when this organisation opened the account itself, together with this
+  /// membership (SCIM, or its SAML connection). Null when the membership was
+  /// added to an account that already existed: the organisation's identity
+  /// provider does not sign such an account in by its address.
+  provisionedAt  DateTime? @map("provisionedAt")
   createdAt      DateTime @default(now()) @map("createdAt")
   updatedAt      DateTime @updatedAt @map("updatedAt")
 

@@ -94,6 +94,8 @@ export const en = {
 
   // Social sign-in
   'auth.social.or': 'or continue with',
+  'auth.social.error.samlNotConnected':
+    'An account already exists for that email and is not connected to your organisation’s sign-in. Sign in the way you usually do, then connect your organisation’s sign-in from your account.',
   'auth.social.error.emailConflict':
     'An account already exists for that email. Sign in with your existing method, then link this provider from account settings.',
   'auth.social.error.failed': 'Social sign-in failed. Please try again.',

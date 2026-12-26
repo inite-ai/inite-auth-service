@@ -95,6 +95,8 @@ export const pt: Partial<Dict> = {
 
   // Social sign-in
   'auth.social.or': 'ou continue com',
+  'auth.social.error.samlNotConnected':
+    'Já existe uma conta com esse e-mail e ela não está conectada ao login da sua organização. Entre como você costuma entrar e depois conecte o login da sua organização na sua conta.',
   'auth.social.error.emailConflict':
     'Já existe uma conta com esse e-mail. Entre pelo método que você já usa e depois vincule este provedor nas configurações da conta.',
   'auth.social.error.failed': 'Não foi possível entrar com a rede social. Tente de novo.',

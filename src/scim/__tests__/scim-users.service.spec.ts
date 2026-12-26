@@ -52,7 +52,10 @@ describe('ScimUsersService', () => {
       BASE,
     );
     expect(identity.createIdentity).toHaveBeenCalledWith('a@b.com', 'Ada');
-    expect(prisma.membership.create).toHaveBeenCalled();
+    // The directory opened this account: recorded, so its SAML connection may sign it in by address.
+    expect(prisma.membership.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 'u1', organizationId: 'org-1', provisionedAt: expect.any(Date) }),
+    });
     expect(result.userName).toBe('a@b.com');
     expect(result.externalId).toBe('ext-1');
     expect(result.active).toBe(true);
@@ -63,6 +66,23 @@ describe('ScimUsersService', () => {
     identity.getIdentityByEmail.mockResolvedValue(user);
     await svc.createUser('co-1', { userName: 'a@b.com' }, BASE);
     expect(identity.createIdentity).not.toHaveBeenCalled();
+  });
+
+  it('a membership added to an account that already existed is not marked as provisioned', async () => {
+    const { svc, identity, prisma } = setup();
+    identity.getIdentityByEmail.mockResolvedValue(user);
+    await svc.createUser('co-1', { userName: 'a@b.com', externalId: 'ext-1' }, BASE);
+    expect(prisma.membership.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ userId: 'u1', externalId: 'ext-1', provisionedAt: null }),
+    });
+  });
+
+  it('re-provisioning an existing membership leaves who opened the account as it was', async () => {
+    const { svc, identity, prisma } = setup();
+    identity.getIdentityByEmail.mockResolvedValue(user);
+    prisma.membership.findUnique.mockResolvedValue({ id: 'm1', status: 'inactive', externalId: null });
+    await svc.createUser('co-1', { userName: 'a@b.com' }, BASE);
+    expect(prisma.membership.update.mock.calls[0][0].data).not.toHaveProperty('provisionedAt');
   });
 
   it('409s when an active membership already exists (uniqueness)', async () => {

@@ -1,0 +1,14 @@
+-- 0050_membership_provisioned_at — additive: one nullable column. The
+-- previous release neither reads nor writes it, so it runs unchanged beside
+-- this one.
+--
+-- memberships."provisionedAt": when the organisation opened the account
+-- itself together with this membership (its SCIM directory, or the first
+-- sign-in through its SAML connection). Null for a membership added to an
+-- account that already existed, and for every row written before this
+-- release: nothing recorded which of the two a row was, so none is assumed
+-- to be provisioned.
+--
+-- Read by the SAML door: an assertion signs in by address only an account
+-- its own organisation opened.
+ALTER TABLE "memberships" ADD COLUMN IF NOT EXISTS "provisionedAt" TIMESTAMP(3);

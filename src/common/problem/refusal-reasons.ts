@@ -30,6 +30,9 @@ const INTERNAL_REASONS = [
   'demo_account',
   'provider_refused',
   'state_mismatch',
+  // SAML: an assertion presented twice; an account the assertion names only by its address.
+  'assertion_replayed',
+  'identity_not_linked',
   // Sign-up and mail
   'disposable_domain',
   'mail_domain_unreachable',

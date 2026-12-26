@@ -98,8 +98,33 @@ authorization only in the browser that asked for it.
 
 ## SAML connections
 
-A connection belongs to one tenant. It signs in and links only active
-members of that tenant's organisation, never an account with an admin scope,
-and an address it names for the first time opens an account that is a member
-of the organisation with its e-mail not marked verified. Creating and
-deleting a connection is for platform operators.
+A connection belongs to one tenant. It signs in only active members of that
+tenant's organisation, never an account with an admin scope, and among the
+members only:
+
+- an account already bound to the connection (it signed in through it
+  before); and
+- an account the organisation opened itself: through this connection, or
+  through its SCIM directory (`memberships.provisionedAt`). Such an account
+  is bound on its first sign-in.
+
+An account the assertion names only by its e-mail address is neither signed
+in nor bound, member or not: an organisation can add anybody's account as a
+member, and that is not the account owner's consent to be signed in by the
+organisation's identity provider. The person lands on the login page with
+`federation_error=saml_not_connected`; the security event's reason is
+`identity_not_linked`. A membership written before the column existed counts
+as not provisioned.
+
+An address the connection names for the first time opens an account that is
+a member of the organisation with its e-mail not marked verified.
+
+Only SP-initiated sign-in is accepted. The id of every AuthnRequest is kept
+in Redis for ten minutes, per connection, so any instance can receive the
+answer; a response without `InResponseTo`, or naming a request this
+connection did not send, is refused, and so is an assertion id seen before
+(remembered until the assertion's `NotOnOrAfter`). The answer is honoured
+only in the browser that started the request (a `__Host-` cookie set at
+`/start`).
+
+Creating and deleting a connection is for platform operators.

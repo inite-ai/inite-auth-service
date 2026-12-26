@@ -9,6 +9,13 @@ import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
+// The hash cost is not what these tests are about: enabling and regenerating
+// hash twenty backup codes, which at the production cost outlasts the timeout.
+jest.mock('bcryptjs', () => {
+  const actual = jest.requireActual<typeof import('bcryptjs')>('bcryptjs');
+  return { ...actual, hash: (value: string) => actual.hash(value, 4) };
+});
+
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
 /**

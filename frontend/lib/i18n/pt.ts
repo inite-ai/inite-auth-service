@@ -100,6 +100,9 @@ export const pt: Partial<Dict> = {
     'Já existe uma conta com esse e-mail. Entre pelo método que você já usa e depois vincule este provedor nas configurações da conta.',
   'auth.social.error.failed': 'Não foi possível entrar com a rede social. Tente de novo.',
   'auth.social.error.telegram': 'Não foi possível entrar com o Telegram. Tente de novo.',
+  'auth.social.error.signupDisabled':
+    'No momento não é possível abrir contas novas por este meio. Se você já tem uma conta, entre como costuma entrar.',
+  'auth.social.error.signupLimited': 'Não é possível concluir agora. Tente mais tarde.',
 
   // OAuth consent screen
   'consent.header': 'Autorizar app',

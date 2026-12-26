@@ -99,6 +99,9 @@ export const en = {
     'An account already exists for that email. Sign in with your existing method, then link this provider from account settings.',
   'auth.social.error.failed': 'Social sign-in failed. Please try again.',
   'auth.social.error.telegram': 'Telegram sign-in failed. Please try again.',
+  'auth.social.error.signupDisabled':
+    'New accounts cannot be opened this way right now. If you already have an account, sign in the way you usually do.',
+  'auth.social.error.signupLimited': 'This cannot be completed right now. Please try again later.',
 
   // OAuth consent screen
   'consent.header': 'Authorize app',

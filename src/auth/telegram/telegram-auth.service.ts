@@ -6,6 +6,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { LoggerService } from '../../common/logger.service';
 import { FederationService } from '../federation/federation.service';
 import { FederationResult } from '../federation/contracts/federation-result';
+import { carryOAuthParams } from '../federation/failed-sign-in';
 import { NormalizedProfile } from '../federation/contracts/normalized-profile';
 import { TelegramBotsStore } from './telegram-bots.store';
 import { TelegramAuthError } from './contracts/telegram-auth.error';
@@ -118,6 +119,18 @@ export class TelegramAuthService {
     const raw = await this.redis.getDel(STATE_KEY(state));
     if (!raw) throw new TelegramAuthError('state_mismatch');
     const saved = JSON.parse(raw) as TelegramWidgetState;
+    try {
+      return await this.finishWidget(rest, saved);
+    } catch (err) {
+      // The state is gone; a failure from here on still says which request it was for.
+      throw carryOAuthParams(err, saved.oauthParams);
+    }
+  }
+
+  private async finishWidget(
+    rest: Record<string, unknown>,
+    saved: TelegramWidgetState,
+  ): Promise<FederationResult> {
     const bot = this.bots.byName(saved.bot);
     if (!bot || !bot.clients.includes(saved.clientId)) throw new TelegramAuthError('bot_not_bound');
 

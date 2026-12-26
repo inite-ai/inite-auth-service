@@ -71,6 +71,7 @@ function authService(user: unknown, accountState?: unknown) {
       findUnique: jest.fn(async () => user),
       findFirst: jest.fn(async () => user),
       update: jest.fn(async () => user),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
   };
   const identity = { getIdentityById: jest.fn(async () => user) };

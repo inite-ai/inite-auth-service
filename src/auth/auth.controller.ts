@@ -302,7 +302,10 @@ export class AuthController {
     await establishSession(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
-      amr: ['pwd'],
+      // What was proven is the mailed link. The password is the one this
+      // request chose, which is not knowledge of anything: `pwd` here, with
+      // a mailed code on top, would read as two factors (step-up.service.ts).
+      amr: ['magic-link'],
     });
     if (req.session) this.logger.session('Set after password reset', { userId: result.user.id });
 

@@ -15,7 +15,10 @@ import { SettingsService } from '../../../common/settings/settings.service';
 describe('WalletAuthService', () => {
   let service: WalletAuthService;
   let store: Map<string, string>;
-  let prisma: { wallet: { findUnique: jest.Mock; create: jest.Mock } };
+  let prisma: {
+    wallet: { findUnique: jest.Mock; create: jest.Mock };
+    user: { delete: jest.Mock };
+  };
   let identity: { createIdentity: jest.Mock };
   const settings: Record<string, string> = {};
 
@@ -44,6 +47,7 @@ describe('WalletAuthService', () => {
     };
     prisma = {
       wallet: { findUnique: jest.fn(), create: jest.fn() },
+      user: { delete: jest.fn() },
     };
     identity = { createIdentity: jest.fn() };
 
@@ -164,6 +168,68 @@ describe('WalletAuthService', () => {
     );
   });
 
+  it('writes the address in its checksum form, whatever case the browser sent', async () => {
+    const wallet = ethers.Wallet.createRandom();
+    const { message } = await service.createSiweChallenge(wallet.address.toLowerCase());
+
+    expect(message.split('\n')[1]).toBe(wallet.address);
+    // The domain is the host of the page (RP_ORIGIN), port included.
+    expect(message.split('\n')[0]).toBe('localhost:3000 wants you to sign in with your Ethereum account:');
+    // The lowercase form is still what the challenge is bound to and looked up by.
+    prisma.wallet.findUnique.mockResolvedValue({ user: { id: 'u2' } });
+    await service.verifySiweLogin(message, await wallet.signMessage(message));
+    expect(prisma.wallet.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { address: wallet.address.toLowerCase() } }),
+    );
+  });
+
+  describe('two first sign-ins of one wallet at the same moment', () => {
+    const taken = Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+
+    async function signedChallenge() {
+      const wallet = ethers.Wallet.createRandom();
+      const { message } = await service.createSiweChallenge(wallet.address);
+      return { message, signature: await wallet.signMessage(message) };
+    }
+
+    it('signs the later one in to the account that got the wallet, and leaves no empty account', async () => {
+      const { message, signature } = await signedChallenge();
+      const holder = { id: 'first', did: 'did:first', email: null, name: null };
+      prisma.wallet.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ userId: 'first', user: holder });
+      identity.createIdentity.mockResolvedValue({ id: 'second' });
+      prisma.wallet.create.mockRejectedValue(taken);
+
+      const result = await service.verifySiweLogin(message, signature);
+
+      expect(result).toEqual({ user: holder, isNewUser: false });
+      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'second' } });
+    });
+
+    it('refuses when the account that got the wallet is disabled', async () => {
+      const { message, signature } = await signedChallenge();
+      prisma.wallet.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ userId: 'first', user: { id: 'first', disabledAt: new Date() } });
+      identity.createIdentity.mockResolvedValue({ id: 'second' });
+      prisma.wallet.create.mockRejectedValue(taken);
+
+      await expect(service.verifySiweLogin(message, signature)).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'second' } });
+    });
+
+    it('does not hide a failure that is not the address being taken', async () => {
+      const { message, signature } = await signedChallenge();
+      prisma.wallet.findUnique.mockResolvedValue(null);
+      identity.createIdentity.mockResolvedValue({ id: 'second' });
+      prisma.wallet.create.mockRejectedValue(new Error('database is down'));
+
+      await expect(service.verifySiweLogin(message, signature)).rejects.toThrow('database is down');
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+  });
+
   it('rejects a malformed signature', async () => {
     await expect(
       service.verifySiweLogin('localhost ...\nNonce: abc', '0xdeadbeef'),
@@ -218,7 +284,8 @@ describe('WalletAuthService with a contract wallet', () => {
 
     // A text for another address cannot ride on this address's nonce.
     const again = await service.createSiweChallenge(contract);
-    const swapped = again.message.replace(contract, '0x' + 'aa'.repeat(20));
+    const swapped = again.message.replace(ethers.getAddress(contract), '0x' + 'aa'.repeat(20));
+    expect(swapped).not.toBe(again.message);
     await expect(service.verifySiweLogin(swapped, '0x1234')).rejects.toThrow(
       'Message mismatch',
     );

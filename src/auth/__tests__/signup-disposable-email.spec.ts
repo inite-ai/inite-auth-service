@@ -41,7 +41,7 @@ describe('no account is created on a disposable e-mail domain', () => {
   it('password registration answers the generic refusal before any lookup or hashing', async () => {
     const { service, prisma, identity, hibp } = authService();
     await expect(
-      service.registerWithPassword('someone@sub.guerrillamailblock.com', 'pw'),
+      service.registerWithPassword('someone@sub.guerrillamailblock.com', 'a-long-passphrase'),
     ).rejects.toMatchObject({ status: 400, message: SIGNUP_REFUSED_MESSAGE });
     expect(prisma.user.findUnique).not.toHaveBeenCalled();
     expect(hibp.assertNotBreached).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe('every e-mail door counts a new account against the network', () => {
       undefined,
       openMailBudget(),
     );
-    await expect(service.registerWithPassword('a@example.com', 'pw')).resolves.toMatchObject({ userId: null });
+    await expect(service.registerWithPassword('a@example.com', 'a-long-passphrase')).resolves.toMatchObject({ userId: null });
     expect(ok.countSignup).toHaveBeenCalledTimes(1);
 
     const refused = new AuthService(
@@ -243,7 +243,7 @@ describe('every e-mail door counts a new account against the network', () => {
       openMailBudget(),
     );
     findUnique.mockClear();
-    await expect(refused.registerWithPassword('a@example.com', 'pw')).rejects.toMatchObject({ status: 429 });
+    await expect(refused.registerWithPassword('a@example.com', 'a-long-passphrase')).rejects.toMatchObject({ status: 429 });
     expect(findUnique).not.toHaveBeenCalled();
   });
 

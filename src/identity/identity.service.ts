@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { User, Wallet, Passkey } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DidService, DidDocument } from './did.service';
+import { ethers } from 'ethers';
+import { refusal } from '../common/problem/refusal';
+import { siteHost, siteOrigin } from '../common/site-host';
+
+const walletLinkedElsewhere = (): ConflictException =>
+  refusal(new ConflictException('Wallet is already linked to another identity'), 'conflict');
 
 @Injectable()
 export class IdentityService {
@@ -92,10 +98,14 @@ export class IdentityService {
       if (existingWallet.userId === input.userId) {
         return existingWallet;
       }
-      throw new BadRequestException('Wallet is already linked to another identity');
+      throw walletLinkedElsewhere();
     }
 
-    return await this.prisma.wallet.create({ data: { ...input } });
+    return await this.prisma.wallet.create({ data: { ...input } }).catch((error: unknown) => {
+      // The address is unique: somebody linked it between the look and the write.
+      if ((error as { code?: unknown })?.code === 'P2002') throw walletLinkedElsewhere();
+      throw error;
+    });
   }
 
   /**
@@ -129,24 +139,28 @@ export class IdentityService {
   }
 
   /**
-   * Generate SIWE message for wallet linking
+   * The EIP-4361 message a wallet signs to be linked. It follows the format
+   * to the letter (checksum address, one-line statement, Version, Chain ID),
+   * so a wallet reads it as a sign-in request and compares its domain with
+   * the site that asked. The account is named in the statement: the format
+   * has no field for it.
    */
   generateSiweMessage(
     address: string,
     did: string,
     nonce: string,
   ): string {
-    const domain = this.configService.get<string>('RP_ID', 'localhost');
-    const uri = this.configService.get<string>('RP_ORIGIN', 'http://localhost:3000');
+    const read = (key: string): string | undefined => this.configService.get<string>(key);
     const issuedAt = new Date().toISOString();
 
-    return `${domain} wants you to sign in with your Ethereum account:
-${address}
+    return `${siteHost(read)} wants you to sign in with your Ethereum account:
+${ethers.getAddress(address.toLowerCase())}
 
-Link this wallet to your INITE identity.
+Link this wallet to your INITE identity ${did}
 
-DID: ${did}
-URI: ${uri}
+URI: ${siteOrigin(read)}
+Version: 1
+Chain ID: 1
 Nonce: ${nonce}
 Issued At: ${issuedAt}`;
   }

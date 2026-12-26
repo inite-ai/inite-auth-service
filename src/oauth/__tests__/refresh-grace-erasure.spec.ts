@@ -7,6 +7,7 @@ import { BackchannelLogoutService } from '../backchannel-logout.service';
 import { SessionService } from '../../session/session.service';
 import { IdentityAccountService } from '../../identity/identity-account.service';
 import { IdentityService } from '../../identity/identity.service';
+import { AccountStateService } from '../../account/account-state.service';
 import { EmailService } from '../../email/email.service';
 import { AdminService } from '../../admin/admin.service';
 import { AdminClientsService } from '../../admin/admin-clients.service';
@@ -73,7 +74,12 @@ describe('no kept refresh pair outlives a revoke', () => {
   it('password change', async () => {
     await rotated();
     const email = { sendPasswordChanged: async () => undefined } as unknown as EmailService;
-    const account = new IdentityAccountService(prisma, email, {} as IdentityService);
+    // As wired in the application: the change ends sessions through AccountStateService.
+    const sessions = new AccountStateService(
+      Object.assign(prisma, { magicLink: { deleteMany: async () => ({ count: 0 }) } }),
+      { set: async () => undefined } as never,
+    );
+    const account = new IdentityAccountService(prisma, email, {} as IdentityService, undefined, sessions);
     await account.changePassword(fixtureUser.id, 'unused', 'NewPassw0rd');
     noKeptPair();
   });

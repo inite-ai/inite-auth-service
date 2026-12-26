@@ -55,7 +55,8 @@ describe('POST /auth/password/reset', () => {
     );
 
     expect(req.session.id).toBe('sid-1');
-    expect(req.session).toMatchObject({ userId: user.id, amr: ['pwd'] });
+    // The mailed link is what was proven, not knowledge of a password.
+    expect(req.session).toMatchObject({ userId: user.id, amr: ['magic-link'] });
     expect(saved).toEqual(['sid-1']);
     expect(res.cookie).toHaveBeenCalledTimes(1);
     expect(String(res.cookie.mock.calls[0][1])).toMatch(/^s:sid-1\./);

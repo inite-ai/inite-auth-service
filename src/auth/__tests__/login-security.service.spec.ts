@@ -38,23 +38,40 @@ describe('LoginSecurityService', () => {
   });
 
   describe('recordFailedLogin (exponential-backoff lockout)', () => {
-    it('increments the counter without locking under threshold', async () => {
-      await service.recordFailedLogin('user-1', 2);
+    /** The count the database answers with after its own increment. */
+    const counted = (count: number) => prisma.user.update.mockResolvedValueOnce({ failedLoginCount: count });
 
+    it('counts in the database, not from a number read before the password was compared', async () => {
+      counted(3);
+      await service.recordFailedLogin('user-1');
+
+      expect(prisma.user.update).toHaveBeenCalledTimes(1);
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
-        data: { failedLoginCount: 3, lockoutUntil: null },
+        data: { failedLoginCount: { increment: 1 } },
+        select: { failedLoginCount: true },
       });
       expect(metrics.accountLockouts.inc).not.toHaveBeenCalled();
     });
 
+    it('wrong guesses that arrive together each count: the fifth locks', async () => {
+      // Five requests that all read "0 so far" before any of them wrote.
+      for (const count of [1, 2, 3, 4, 5]) counted(count);
+      await Promise.all([1, 2, 3, 4, 5].map(() => service.recordFailedLogin('user-1')));
+
+      const locks = prisma.user.update.mock.calls.filter(([call]) => call.data.lockoutUntil);
+      expect(locks).toHaveLength(1);
+      expect(metrics.accountLockouts.inc).toHaveBeenCalledTimes(1);
+    });
+
     it('triggers a 1-minute lockout on the 5th failed attempt', async () => {
       const before = Date.now();
-      await service.recordFailedLogin('user-1', 4);
+      counted(5);
+      await service.recordFailedLogin('user-1');
       const after = Date.now();
 
-      const call = prisma.user.update.mock.calls[0][0];
-      expect(call.data.failedLoginCount).toBe(5);
+      const call = prisma.user.update.mock.calls[1][0];
+      expect(call.where).toEqual({ id: 'user-1' });
       const lockMs = call.data.lockoutUntil.getTime();
       expect(lockMs).toBeGreaterThanOrEqual(before + 60_000 - 50);
       expect(lockMs).toBeLessThanOrEqual(after + 60_000 + 50);
@@ -63,18 +80,18 @@ describe('LoginSecurityService', () => {
 
     it('escalates the lockout window with each subsequent failure', async () => {
       const before = Date.now();
-      // 8 prior failures => next is the 9th => 24h
-      await service.recordFailedLogin('user-1', 8);
+      counted(9); // the 9th => 24h
+      await service.recordFailedLogin('user-1');
 
-      const call = prisma.user.update.mock.calls[0][0];
-      expect(call.data.failedLoginCount).toBe(9);
+      const call = prisma.user.update.mock.calls[1][0];
       expect(call.data.lockoutUntil.getTime()).toBeGreaterThanOrEqual(
         before + 24 * 60 * 60 * 1000 - 100,
       );
     });
 
     it('debounces the account-locked email via redis setIfAbsent', async () => {
-      await service.recordFailedLogin('user-1', 4); // crosses into lockout
+      counted(5); // crosses into lockout
+      await service.recordFailedLogin('user-1');
       // setIfAbsent resolved false => suppressed => no user lookup for email
       expect(redis.setIfAbsent).toHaveBeenCalled();
       expect(prisma.user.findUnique).not.toHaveBeenCalled();

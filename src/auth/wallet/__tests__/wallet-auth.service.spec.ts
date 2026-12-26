@@ -61,7 +61,7 @@ describe('WalletAuthService', () => {
         EvmSignatureService,
         {
           provide: SettingsService,
-          useValue: { value: (key: string) => settings[key] ?? '', flag: () => true },
+          useValue: { value: (key: string) => settings[key] ?? '', flag: (key: string) => (key === 'TON_WALLET_LINKING_ENABLED' ? settings[key] === 'true' : true) },
         },
       ],
     }).compile();
@@ -83,9 +83,12 @@ describe('WalletAuthService', () => {
   });
 
   it('tells the browser the WalletConnect project id set in the admin, or that there is none', () => {
-    expect(service.browserConfig()).toEqual({ walletConnectProjectId: null });
+    expect(service.browserConfig()).toEqual({ walletConnectProjectId: null, tonLinkingEnabled: false });
     settings.WALLETCONNECT_PROJECT_ID = 'abc123';
-    expect(service.browserConfig()).toEqual({ walletConnectProjectId: 'abc123' });
+    expect(service.browserConfig()).toEqual({ walletConnectProjectId: 'abc123', tonLinkingEnabled: false });
+    settings.TON_WALLET_LINKING_ENABLED = 'true';
+    expect(service.browserConfig().tonLinkingEnabled).toBe(true);
+    delete settings.TON_WALLET_LINKING_ENABLED;
     delete settings.WALLETCONNECT_PROJECT_ID;
   });
 

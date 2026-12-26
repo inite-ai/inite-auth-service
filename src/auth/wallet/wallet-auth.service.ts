@@ -93,10 +93,12 @@ export class WalletAuthService {
   }
 
   /** What the browser needs to offer wallets. Nothing here is secret. */
-  browserConfig(): { walletConnectProjectId: string | null } {
+  browserConfig(): { walletConnectProjectId: string | null; tonLinkingEnabled: boolean } {
     return {
       walletConnectProjectId:
         this.settings.value('WALLETCONNECT_PROJECT_ID') || null,
+      // The account page offers TON, and loads its SDK, only when this is on.
+      tonLinkingEnabled: this.settings.flag('TON_WALLET_LINKING_ENABLED'),
     };
   }
 

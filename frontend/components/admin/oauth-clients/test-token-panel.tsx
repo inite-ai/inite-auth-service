@@ -16,6 +16,7 @@ import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { OAuthClient, decodeJwtSegment } from './types'
 import { FieldLabel, TextField } from './shared'
+import { failure } from '../failure'
 
 export function TestTokenPanel({
   client,
@@ -139,8 +140,8 @@ export function TestTokenPanel({
                   toast.success(
                     'Fresh secret issued (1h grace on the previous one)',
                   )
-                } catch {
-                  toast.error('Rotation failed')
+                } catch (err) {
+                  toast.error(failure('Rotation failed', err))
                 }
               }}
               className="text-[11px] text-[color:var(--warning)] hover:opacity-80 inline-flex items-center gap-1 -mt-1"

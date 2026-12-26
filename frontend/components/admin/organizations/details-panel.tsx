@@ -9,6 +9,7 @@ import type { Organization, Membership, OrgRoleView } from './types'
 import { SYSTEM_ROLES } from './types'
 import { MembersManager } from './members-manager'
 import { RolesManager } from './roles-manager'
+import { failure } from '../failure'
 
 // ===== shared section header =====
 
@@ -60,8 +61,8 @@ export function OrgDetailsPanel({
       ])
       setMembers(m.data as Membership[])
       setRoles(r.data as OrgRoleView[])
-    } catch {
-      toast.error('Failed to load organization details')
+    } catch (err) {
+      toast.error(failure('Failed to load organization details', err))
     } finally {
       setLoading(false)
     }

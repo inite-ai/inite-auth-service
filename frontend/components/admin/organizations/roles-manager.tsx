@@ -9,6 +9,7 @@ import { FieldLabel, TextField } from '@/components/admin/form-controls'
 import { SYSTEM_ROLES, type OrgRoleView } from './types'
 import { SectionHeader } from './details-panel'
 import { PermissionPicker } from './permission-picker'
+import { failure } from '../failure'
 
 // ===== Roles =====
 
@@ -67,7 +68,7 @@ export function RolesManager({
       setEditingSlug(null)
       onChanged()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to update role')
+      toast.error(failure('Failed to update role', err))
     } finally {
       setBusy(false)
     }
@@ -98,7 +99,7 @@ export function RolesManager({
       setAdding(false)
       onChanged()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to create role')
+      toast.error(failure('Failed to create role', err))
     } finally {
       setBusy(false)
     }

@@ -3,7 +3,6 @@
 import { useState, useCallback } from 'react'
 import { ethers } from 'ethers'
 import toast from 'react-hot-toast'
-import { useTonConnectUI } from '@tonconnect/ui-react'
 import { EthereumProvider } from '@walletconnect/ethereum-provider'
 import api from '@/lib/api'
 import { walletConnectProjectId, discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
@@ -30,7 +29,6 @@ export type LinkKind = 'evm' | 'ton'
 export function useWalletLinking(accessToken: string, onUpdate: () => void) {
   const t = useT()
   const [pending, setPending] = useState<LinkKind | null>(null)
-  const [tonConnectUI] = useTonConnectUI()
   const [evmChoices, setEvmChoices] = useState<EvmWallet[] | null>(null)
 
   const auth = { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -104,53 +102,6 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
     }
   }, [accessToken, onUpdate, t])
 
-  const linkTon = useCallback(async () => {
-    setPending('ton')
-    try {
-      // Server-issued, single-use: the wallet must sign a payload we minted,
-      // so a proof captured anywhere else carries the wrong one.
-      const { data } = await api.post('/auth/identity/wallet/ton/payload', {}, auth)
-
-      // ton_proof only comes back with a fresh connect handshake.
-      if (tonConnectUI.connected) await tonConnectUI.disconnect()
-      tonConnectUI.setConnectRequestParameters({
-        state: 'ready',
-        value: { tonProof: data.payload },
-      })
-
-      const wallet = await tonConnectUI.connectWallet()
-      const item = wallet.connectItems?.tonProof
-
-      if (!item || !('proof' in item)) {
-        toast.error(t('account.wallets.proofRefused'))
-        return
-      }
-
-      await api.post(
-        '/auth/identity/wallet/ton/link',
-        {
-          address: wallet.account.address,
-          publicKey: wallet.account.publicKey,
-          walletStateInit: wallet.account.walletStateInit,
-          proof: item.proof,
-        },
-        auth,
-      )
-      toast.success(t('account.wallets.linked'))
-      onUpdate()
-    } catch (error: any) {
-      // The UI rejects with a plain Error when the user closes the modal.
-      if (/reject|cancel|abort/i.test(error?.message ?? '')) {
-        toast.error(t('account.wallets.cancelled'))
-      } else {
-        toast.error(error.response?.data?.message || t('error.network'))
-      }
-    } finally {
-      setPending(null)
-      tonConnectUI.setConnectRequestParameters(null)
-    }
-  }, [tonConnectUI, accessToken, onUpdate, t])
-
   const unlink = useCallback(
     async (walletId: string) => {
       await api.delete(`/auth/identity/wallet/${walletId}`, auth)
@@ -160,5 +111,5 @@ export function useWalletLinking(accessToken: string, onUpdate: () => void) {
     [accessToken, onUpdate, t],
   )
 
-  return { pending, linkEvm, linkEvmWith, evmChoices, linkTon, unlink }
+  return { pending, linkEvm, linkEvmWith, evmChoices, unlink }
 }

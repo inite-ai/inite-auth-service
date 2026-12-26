@@ -6,6 +6,7 @@ import api from '@/lib/api'
 import { AuditRow, SuccessFilter, AuditSortColumn } from './types'
 import { Filters } from './filters'
 import { ResultsTable } from './results-table'
+import { failure } from '../failure'
 
 interface AuditLogSectionProps {
   accessToken: string
@@ -61,8 +62,8 @@ export default function AuditLogSection({ accessToken }: AuditLogSectionProps) {
         const res = await api.get(`/admin/audit-log?${params.toString()}`, config)
         setRows(res.data.rows)
         setPagination(res.data.pagination)
-      } catch {
-        toast.error('Failed to load audit log')
+      } catch (err) {
+        toast.error(failure('Failed to load audit log', err))
       } finally {
         setLoading(false)
       }
@@ -124,8 +125,8 @@ export default function AuditLogSection({ accessToken }: AuditLogSectionProps) {
         } else {
           toast.success(`Exported ${format.toUpperCase()}`)
         }
-      } catch {
-        toast.error('Failed to export audit log')
+      } catch (err) {
+        toast.error(failure('Failed to export audit log', err))
       } finally {
         setExporting(null)
       }

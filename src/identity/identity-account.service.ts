@@ -8,6 +8,7 @@ import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { refusal } from '../common/problem/refusal';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
+import { assertPasswordAcceptable } from '../auth/password-policy';
 
 @Injectable()
 export class IdentityAccountService {
@@ -66,15 +67,8 @@ export class IdentityAccountService {
       }
     }
 
-    if (newPassword.length < 8) {
-      throw new BadRequestException('Password must be at least 8 characters long');
-    }
-    if (!/[A-Z]/.test(newPassword)) {
-      throw new BadRequestException('Password must contain at least one uppercase letter');
-    }
-    if (!/[0-9]/.test(newPassword)) {
-      throw new BadRequestException('Password must contain at least one number');
-    }
+    // The one rule, the same at sign-up and at a reset (auth/password-policy.ts).
+    assertPasswordAcceptable(newPassword);
 
     const newPasswordHash = await bcrypt.hash(newPassword, 10);
     await this.prisma.user.update({

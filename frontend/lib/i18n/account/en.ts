@@ -88,8 +88,6 @@ export const enAccount = {
   'account.password.new': 'New password',
   'account.password.confirm': 'Confirm new password',
   'account.password.rule.length': 'At least 8 characters',
-  'account.password.rule.uppercase': 'One uppercase letter',
-  'account.password.rule.number': 'One number',
   'account.password.rule.match': 'Both entries match',
   'account.password.changed': 'Password changed — other devices signed out',
   'account.password.error.mismatch': 'The two passwords do not match',

@@ -7,6 +7,7 @@ import type { AxiosRequestConfig } from 'axios'
 import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { SettingView } from './types'
+import { failure } from '../failure'
 
 /**
  * Editor for a secret setting (e.g. the mTLS trusted CA PEM). The current value
@@ -39,8 +40,7 @@ export default function SecretPanel({
       toast.success(`${setting.label} updated`)
       onSaved()
     } catch (err) {
-      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message
-      toast.error(msg ?? 'Failed to save')
+      toast.error(failure('Failed to save', err))
     } finally {
       setSaving(false)
     }

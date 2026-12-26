@@ -87,8 +87,6 @@ export const esAccount: Partial<Dict> = {
   'account.password.new': 'Nueva contraseña',
   'account.password.confirm': 'Confirma la nueva contraseña',
   'account.password.rule.length': 'Al menos 8 caracteres',
-  'account.password.rule.uppercase': 'Una letra mayúscula',
-  'account.password.rule.number': 'Un número',
   'account.password.rule.match': 'Ambas contraseñas coinciden',
   'account.password.changed': 'Contraseña cambiada — se cerró la sesión en los demás dispositivos',
   'account.password.error.mismatch': 'Las contraseñas no coinciden',

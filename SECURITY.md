@@ -52,6 +52,7 @@ tighten this with an explicit `@Throttle` (per-IP unless noted):
 | `POST /v1/oauth/device/approve` | 10 / min |
 | `POST /v1/auth/otp/request` · `mfa/request` | 5 / min (+ email throttler guard) |
 | `POST /v1/auth/otp/verify` · `mfa/verify` | 10 / min |
+| `POST /v1/auth/second-step` | 10 / min (+ per-account count with growing holds) |
 | `GET /v1/auth/oauth/:provider/{start,callback}` | 20 / min |
 | `POST /v1/auth/password/reset-request` | login-email throttler guard |
 | `GET /v1/auth/security/audit` | 20 / min |
@@ -401,6 +402,55 @@ budget bounds how many strangers can be mailed; it can also be spent by
 somebody to delay real sign-ups by e-mail for the rest of the hour. Sign-in
 of verified accounts, and sign-up through a provider, a passkey or a wallet,
 do not depend on it.
+## Two-step sign-in (TOTP)
+
+An account that turned two-factor on (an authenticator app, RFC 6238) passes
+a second step at every sign-in that is one factor: password, sign-in link,
+e-mailed code, a password reset that ends in a session, wallet, Telegram, a
+social or OIDC provider, SAML, and a passkey that did not verify its holder.
+A passkey that did (`fido` + `mfa`) is two factors already and is not asked.
+
+After the first factor nothing says the browser is signed in. No session is
+bound to the account, and the door hands out no token and no authorization
+code. The server keeps a pending step in that browser's session (regenerated
+at that moment): the account, the first factor and its door, where the
+sign-in goes on, good for five minutes. A JSON door answers
+`{ "mfa_required": true }`; a redirect door sends the browser to
+`/login/second-step`. `POST /v1/auth/second-step { code }` takes a code of
+the app or a backup code, binds the session (regenerated again, so the step
+is used once) with `amr` = the first factor's values plus `totp` or
+`backup-code`, plus `mfa`, and answers what the door would have answered.
+The account is read again at that moment: one disabled meanwhile is refused.
+A Telegram Mini App has no page of this server, so there such an account
+gets 403 `second_factor_required` and signs in through `/authorize`.
+
+Every door goes through one function, `completeFirstFactor`
+(`src/auth/session/first-factor.ts`); a server whose gate is not connected
+completes no sign-in.
+
+The code is checked in one place (`src/identity/second-factor.service.ts`),
+at sign-in and for a confirmation inside a session
+(`POST /v1/auth/identity/2fa/verify`, which raises the session's `amr`):
+
+- An authenticator code is accepted once. The time step it belongs to is
+  remembered per account; a code of that step or an earlier one is refused.
+- A backup code is removed by one conditional UPDATE, so of two requests
+  carrying it one is let through.
+- Wrong codes are counted per account, wherever they come from and across
+  sign-in attempts. From the fifth in a row, each further one is followed by
+  a hold of 1 min, 5 min, 15 min, 1 h, then 24 h (429 with `retry_after`),
+  and requests arriving together cannot each have a code looked at. Only a
+  right code ends the count. The route's own per-address limit is on top.
+
+A person who lost both the app and the backup codes is helped by an operator
+(`POST /v1/admin/users/:userId/two-factor/reset`, docs/ACCOUNT-STATE.md).
+
+Events: `signin.challenge_issued` with door `totp` when the step is opened
+(the first factor alone is not a `signin.succeeded`), `signin.succeeded` with
+the first factor's door and the full `amr` when it is completed,
+`signin.refused` with a reason when it is not, `account.locked` with
+`details.factor: second` when a hold starts.
+
 ## Changes to credentials need a recent sign-in
 
 Changing the password or the e-mail address, adding or removing a passkey,

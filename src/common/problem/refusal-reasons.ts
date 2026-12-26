@@ -23,6 +23,8 @@ const INTERNAL_REASONS = [
   'nothing_pending',
   'token_invalid',
   'token_expired',
+  // A mailed link presented outside the session of the account it is for.
+  'session_required',
   'challenge_expired',
   'unknown_credential',
   'counter_regressed',

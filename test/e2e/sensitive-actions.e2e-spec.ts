@@ -213,6 +213,35 @@ describe("a product's access token for this server", () => {
 });
 
 describe('a mailed e-mail verification code', () => {
+  it('completes an e-mail change only in a browser signed in to the account that asked', async () => {
+    const visitor = new Visitor();
+    const who = await signedInPerson(visitor);
+    const newEmail = `moved-${unique()}@e2e.test`;
+    const asked = await visitor.post('/v1/auth/identity/email/change', {
+      bearer: who.accessToken,
+      json: { newEmail, password: who.password },
+    });
+    expect(asked.status).toBeLessThan(300);
+    const token = /verify-email\?token=([0-9a-f]+)/.exec(await mailTo(newEmail, /verify-email\?token=/))?.[1];
+    expect(token).toBeDefined();
+
+    const other = new Visitor();
+    await signedInPerson(other);
+    for (const elsewhere of [new Visitor(), other]) {
+      const refused = await elsewhere.post('/v1/auth/identity/email/verify', { json: { token } });
+      expect(refused.status).toBe(401);
+      expect(refused.body.code).toBe('unauthenticated');
+    }
+    const pending = await db().user.findUniqueOrThrow({ where: { id: who.userId } });
+    expect(pending).toMatchObject({ email: who.email, pendingEmail: newEmail });
+    expect(pending.pendingEmailTokenHash).toEqual(expect.any(String));
+
+    const confirmed = await visitor.post('/v1/auth/identity/email/verify', { json: { token } });
+    expect(confirmed.status).toBeLessThan(300);
+    const row = await db().user.findUniqueOrThrow({ where: { id: who.userId } });
+    expect(row).toMatchObject({ email: newEmail, emailVerified: true, pendingEmail: null });
+  });
+
   it('is burned by five wrong ones against a pending e-mail change, and each step is a security event', async () => {
     const visitor = new Visitor();
     const who = await signedInPerson(visitor);

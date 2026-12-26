@@ -21,21 +21,37 @@ export interface EvmWallet {
   provider: Eip1193
 }
 
-let projectId: Promise<string> | undefined
+interface WalletConfig {
+  walletConnectProjectId: string
+  tonLinkingEnabled: boolean
+}
 
-/**
- * The WalletConnect project id, set in the admin and read from the API when
- * first needed. Empty when there is none: WalletConnect is then not offered.
- */
-export function walletConnectProjectId(): Promise<string> {
-  projectId ??= api
+let config: Promise<WalletConfig> | undefined
+
+/** What the admin has set for wallets, read from the API when first needed. */
+function walletConfig(): Promise<WalletConfig> {
+  config ??= api
     .get('/auth/wallet/config')
-    .then((res) => (typeof res.data?.walletConnectProjectId === 'string' ? res.data.walletConnectProjectId : ''))
+    .then((res) => ({
+      walletConnectProjectId:
+        typeof res.data?.walletConnectProjectId === 'string' ? res.data.walletConnectProjectId : '',
+      tonLinkingEnabled: res.data?.tonLinkingEnabled === true,
+    }))
     .catch(() => {
-      projectId = undefined
-      return ''
+      config = undefined
+      return { walletConnectProjectId: '', tonLinkingEnabled: false }
     })
-  return projectId
+  return config
+}
+
+/** The WalletConnect project id. Empty when there is none: WalletConnect is then not offered. */
+export function walletConnectProjectId(): Promise<string> {
+  return walletConfig().then((c) => c.walletConnectProjectId)
+}
+
+/** Whether linking a TON wallet is switched on (TON_WALLET_LINKING_ENABLED). Off when unknown. */
+export function tonLinkingEnabled(): Promise<boolean> {
+  return walletConfig().then((c) => c.tonLinkingEnabled)
 }
 
 export function discoverEvmWallets(waitMs = 300): Promise<EvmWallet[]> {

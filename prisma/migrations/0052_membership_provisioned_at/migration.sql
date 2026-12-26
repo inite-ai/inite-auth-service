@@ -1,4 +1,4 @@
--- 0050_membership_provisioned_at — additive: one nullable column. The
+-- 0052_membership_provisioned_at — additive: one nullable column. The
 -- previous release neither reads nor writes it, so it runs unchanged beside
 -- this one.
 --

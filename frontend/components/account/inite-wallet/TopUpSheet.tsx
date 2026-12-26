@@ -96,7 +96,7 @@ export function TopUpSheet({
           <Qr value={address} label={t('account.initeWallet.address')} />
           <div className="flex items-center gap-2 break-all font-mono text-sm text-[var(--text)]">
             {address}
-            <CopyButton value={address} what="Address" />
+            <CopyButton value={address} what={t('copy.what.address')} />
           </div>
         </div>
       ) : deposit ? (

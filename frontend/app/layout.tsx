@@ -25,7 +25,8 @@ export default function RootLayout({
         <Toaster
           position="top-right"
           toastOptions={{
-            duration: 4000,
+            // Long enough to read a sentence; an error stays longer still.
+            duration: 5000,
             style: {
               background: '#363636',
               color: '#fff',
@@ -37,6 +38,7 @@ export default function RootLayout({
               },
             },
             error: {
+              duration: 9000,
               iconTheme: {
                 primary: '#ef4444',
                 secondary: '#fff',

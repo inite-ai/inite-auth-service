@@ -1,5 +1,6 @@
 'use client'
 
+import { currentLocale } from '@/lib/i18n/current'
 import { ReactNode } from 'react'
 import { AlertTriangle, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui'
@@ -209,13 +210,11 @@ export function formatRelativeDays(value: string | Date | null | undefined): str
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
 
+  // In the language of the page, not of the browser: "вчера", not "yesterday".
+  const locale = currentLocale()
   const days = Math.round((date.getTime() - Date.now()) / 86_400_000)
-  if (days === 0) return 'today'
-  if (days === 1) return 'tomorrow'
-  if (days === -1) return 'yesterday'
-  if (days > 1 && days < 7) return `in ${days} days`
-  if (days < -1 && days > -7) return `${Math.abs(days)} days ago`
-  return date.toLocaleDateString()
+  if (Math.abs(days) < 7) return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day')
+  return date.toLocaleDateString(locale)
 }
 
 /** Coarse device label parsed from a user-agent string. */

@@ -111,7 +111,7 @@ export default function IniteWalletSection({
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
               <span className="font-mono">{formatAddress(wallet.address)}</span>
               <Badge variant="neutral">Base</Badge>
-              <CopyButton value={wallet.address} what="Address" />
+              <CopyButton value={wallet.address} what={t('copy.what.address')} />
               <a
                 href={explorer.address(wallet.address)}
                 target="_blank"

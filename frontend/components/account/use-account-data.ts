@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
+import { translate } from '@/lib/i18n/current'
+import { problemTextOfError } from '@/lib/problem-text'
 import { asList } from './shared'
 import type { AccountUser, SecurityStatus, Passkey, LinkedWallet } from './types'
 
@@ -27,6 +29,11 @@ type TokenResult =
   | { status: 'unauthenticated' }
   | { status: 'error'; message: string }
 
+/** The refusal's own sentence; with no answer at all, that the connection failed. */
+function failureText(error: unknown): string {
+  return problemTextOfError(error, translate('error.network'))
+}
+
 function isUnauthorized(error: any): boolean {
   return error?.response?.status === 401 || error?.response?.status === 403
 }
@@ -39,11 +46,7 @@ function toLoadable<T>(
   if (result.status === 'fulfilled') {
     return { status: 'ready', data: normalise(result.value.data) }
   }
-  const message =
-    result.reason?.response?.data?.message ??
-    result.reason?.message ??
-    'Request failed'
-  return { status: 'error', message }
+  return { status: 'error', message: failureText(result.reason) }
 }
 
 /**
@@ -92,7 +95,7 @@ export function useAccountData() {
       if (isUnauthorized(error)) return { status: 'unauthenticated' }
       return {
         status: 'error',
-        message: error?.response?.data?.message ?? error?.message ?? 'Request failed',
+        message: failureText(error),
       }
     }
   }, [])

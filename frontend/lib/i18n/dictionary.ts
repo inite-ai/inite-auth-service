@@ -2,7 +2,9 @@ import { enSignin } from './signin/en'
 import { enReauth } from './reauth'
 import { enSecondStep } from './second-step'
 import { enAccount } from './account/en'
+import { enActivity } from './activity/en'
 import { enWallet } from './wallet/en'
+import { enPages } from './pages/en'
 import { enMail } from './mail/en'
 import { enProblem } from './problem/en'
 
@@ -264,7 +266,9 @@ export const en = {
 
   ...enSignin,
   ...enAccount,
+  ...enActivity,
   ...enWallet,
+  ...enPages,
   ...enReauth,
   ...enSecondStep,
   ...enMail,

@@ -1,5 +1,6 @@
 'use client'
 
+import { useT } from '@/lib/i18n'
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X } from 'lucide-react'
@@ -54,6 +55,7 @@ export function Sheet({
 }: SheetProps) {
   const panelRef = useRef<HTMLElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const t = useT()
   const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   // Closing a dirty panel routes through a discard confirmation.
@@ -154,7 +156,7 @@ export function Sheet({
                 <button
                   type="button"
                   onClick={attemptClose}
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                   className="p-1.5 -mr-1 text-[var(--text-faint)] hover:text-[var(--text)] hover:bg-[var(--bg-overlay)] rounded-md transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -175,10 +177,10 @@ export function Sheet({
 
       <ConfirmDialog
         open={confirmDiscard}
-        title="Discard changes?"
-        description="You have unsaved changes. Closing now will lose them."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
+        title={t('sheet.discard.title')}
+        description={t('sheet.discard.body')}
+        confirmLabel={t('sheet.discard.confirm')}
+        cancelLabel={t('sheet.discard.keep')}
         intent="danger"
         onConfirm={() => {
           setConfirmDiscard(false)

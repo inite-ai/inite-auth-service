@@ -152,7 +152,7 @@ export function TwoFactorSetupSheet({
                   <code className="min-w-0 flex-1 break-all font-mono text-xs text-[var(--text)]">
                     {secret}
                   </code>
-                  <CopyButton value={secret} what="Setup key" />
+                  <CopyButton value={secret} what={t('copy.what.setupKey')} />
                 </>
               )}
             </div>

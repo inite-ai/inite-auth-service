@@ -44,6 +44,7 @@ import { refuseTokenWithoutEmail } from '../auth/email-required';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 import { emitSecurityEvent } from '../security-events/emit';
 import { TokenMintService } from '../tokens/token-mint.service';
+import { aboutAccount } from '../security-events/token-refusal';
 
 export interface GenerateTokensInput {
   user: User;
@@ -154,6 +155,11 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * the reuse grace (refresh-grace.ts).
    */
   async generateTokens(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
+    // A refusal from here on is about this account (security-events/token-refusal.ts).
+    return this.issue(asked, gate).catch(aboutAccount(asked.user.id));
+  }
+
+  private async issue(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
     // Every user grant passes here (code, refresh, device): a demo persona
     // gets its tokens from the demo grant alone (demo-boundary.ts).
     if (isDemoPersonaUser(asked.user)) throw demoNoGrant();

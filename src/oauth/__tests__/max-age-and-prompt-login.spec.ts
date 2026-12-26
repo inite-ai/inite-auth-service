@@ -100,6 +100,7 @@ function setup(opts: { consentRequired?: boolean } = {}) {
     undefined,
     undefined,
     undefined,
+    undefined,
     freshness,
   );
   const registry = {
@@ -557,6 +558,7 @@ describe('auth_time in the ID token', () => {
       passkeyAuthAt: null,
       authTime: SIGNED_IN,
       authorizationDetails: null,
+      expiresAt: new Date(Date.now() + 60_000),
     };
     const prisma = {
       authorizationCode: {

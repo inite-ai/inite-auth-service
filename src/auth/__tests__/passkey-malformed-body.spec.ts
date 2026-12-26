@@ -8,6 +8,13 @@ import { establishSession } from '../session/establish-session';
 import { problemDocument } from '../../common/problem/problem';
 import { emitSecurityEvent } from '../../security-events/emit';
 import { authenticationBody, browserAuthentication, registrationBody } from './passkey-response.fixture';
+import { fakeSecondStepGate } from '../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 jest.mock('../session/establish-session', () => ({
   establishSession: jest.fn().mockResolvedValue(undefined),

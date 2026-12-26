@@ -2,10 +2,21 @@ import * as crypto from 'crypto';
 import { IdentityController } from '../identity.controller';
 import { IdentityEmailService } from '../identity-email.service';
 import { IdentityMfaService } from '../identity-mfa.service';
+import { SecondFactorService } from '../second-factor.service';
+import * as bcrypt from 'bcryptjs';
 import { selfMetadata } from '../self-profile';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { refusalMark } from '../../common/problem/refusal';
+import { reasonOfRefusal } from '../../security-events/reasons';
+
+// The hash cost is not what these tests are about: enabling and regenerating
+// hash twenty backup codes, which at the production cost outlasts the timeout.
+jest.mock('bcryptjs', () => {
+  const actual = jest.requireActual<typeof import('bcryptjs')>('bcryptjs');
+  return { ...actual, hash: (value: string) => actual.hash(value, 4) };
+});
 
 const sha256 = (v: string) => crypto.createHash('sha256').update(v).digest('hex');
 
@@ -83,11 +94,15 @@ describe('GET /auth/identity/me returns an allow-list', () => {
 });
 
 /** The counts are tested on their own (email-code-limits.spec.ts). */
-const noLimits = {
-  countChangeRequest: async () => undefined,
-  codeIssued: async () => undefined,
-  wrongCode: async () => undefined,
-} as never;
+const limits = {
+  countChangeRequest: jest.fn(async () => undefined),
+  codeIssued: jest.fn(async () => undefined),
+  wrongCode: jest.fn(async () => undefined),
+};
+const noLimits = limits as never;
+/** The browser signed in to the account that asked. */
+const OWN = { sessionUserId: 'u' };
+beforeEach(() => jest.clearAllMocks());
 
 describe('an e-mail change completes only with the token from the mail', () => {
   function build(
@@ -162,16 +177,54 @@ describe('an e-mail change completes only with the token from the mail', () => {
     await expect(service.verifyEmail('guess')).rejects.toThrow('Invalid verification token');
     expect(state.email).toBe('old@example.com');
 
-    await expect(service.verifyEmail(token)).resolves.toMatchObject({ success: true });
+    await expect(service.verifyEmail(token, OWN)).resolves.toMatchObject({ success: true });
     expect(state).toMatchObject({ email: 'new@example.com', emailVerified: true, pendingEmail: null, pendingEmailTokenHash: null });
     expect(accountState.endSessions).toHaveBeenCalledWith('u');
-    await expect(service.verifyEmail(token)).rejects.toThrow('Invalid verification token');
+    await expect(service.verifyEmail(token, OWN)).rejects.toThrow('Invalid verification token');
+  });
+
+  it.each([
+    ['a browser that is not signed in', {}],
+    ['a browser signed in to another account', { sessionUserId: 'somebody-else' }],
+    ['the browser of a sign-up that is not a session', { ownSignupUserId: 'u' }],
+  ])('from %s the change does not complete, and the link keeps working', async (_who, by) => {
+    const { service, state, mails, prisma, accountState } = build();
+    await service.requestEmailChange('u', 'new@example.com', '');
+    const token = mailedToken(mails);
+    const pending = { ...state };
+
+    const refused = await service.verifyEmail(token, by).catch((e: unknown) => e);
+    expect(refused).toMatchObject({ status: 401 });
+    expect(refusalMark(refused)).toEqual({ code: 'unauthenticated', reason: 'session_required' });
+    expect(reasonOfRefusal(refused)).toBe('session_required');
+    expect(state).toEqual(pending);
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+    expect(accountState.endSessions).not.toHaveBeenCalled();
+    expect(mails.map((m) => m.kind)).toEqual(['verify', 'requested']);
+    // A real link in the wrong browser is not a wrong code against anybody.
+    expect(limits.wrongCode).not.toHaveBeenCalled();
+
+    await expect(service.verifyEmail(token, OWN)).resolves.toMatchObject({ success: true });
+    expect(state).toMatchObject({ email: 'new@example.com', emailVerified: true, pendingEmailTokenHash: null });
+    expect(accountState.endSessions).toHaveBeenCalledWith('u');
+  });
+
+  it('an expired link is refused as expired whoever presents it', async () => {
+    const { service, state, mails } = build();
+    await service.requestEmailChange('u', 'new@example.com', '');
+    state.pendingEmailExpires = new Date(Date.now() - 1000);
+    for (const by of [{}, OWN]) {
+      const refused = await service.verifyEmail(mailedToken(mails), by).catch((e: unknown) => e);
+      expect(refused).toMatchObject({ status: 400 });
+      expect(reasonOfRefusal(refused)).toBe('token_expired');
+    }
+    expect(state.email).toBe('old@example.com');
   });
 
   it('tells the address being replaced, at the request and at completion', async () => {
     const { service, mails } = build();
     await service.requestEmailChange('u', 'new@example.com', '');
-    await service.verifyEmail(mailedToken(mails));
+    await service.verifyEmail(mailedToken(mails), OWN);
     expect(mails.filter((m) => m.to === 'old@example.com').map((m) => m.kind)).toEqual(['requested', 'completed']);
   });
 
@@ -202,7 +255,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
     it('an allow-list entry wins', async () => {
       const { service, state, mails } = build({ SIGNUP_ALLOWED_EMAIL_DOMAINS: 'mailinator.com' });
       await service.requestEmailChange('u', 'me@mailinator.com', '');
-      await expect(service.verifyEmail(mailedToken(mails))).resolves.toMatchObject({ success: true });
+      await expect(service.verifyEmail(mailedToken(mails), OWN)).resolves.toMatchObject({ success: true });
       expect(state).toMatchObject({ email: 'me@mailinator.com', emailVerified: true });
     });
 
@@ -214,7 +267,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
       const token = mailedToken(mails);
       delete env.SIGNUP_ALLOWED_EMAIL_DOMAINS;
 
-      await expect(service.verifyEmail(token)).rejects.toMatchObject({ status: 400, message: REFUSED });
+      await expect(service.verifyEmail(token, OWN)).rejects.toMatchObject({ status: 400, message: REFUSED });
       expect(state.email).toBe('old@example.com');
       expect(state.emailVerified).toBeUndefined();
       expect(prisma.user.updateMany).not.toHaveBeenCalled();
@@ -297,18 +350,27 @@ describe('no account-triggered flow rewrites users.metadata', () => {
       $executeRaw: jest.fn(async () => 1),
     };
     const crypt = { decrypt: (v: string) => v, encrypt: (v: string) => v };
-    const mfa = new IdentityMfaService(prisma as never, {} as never, crypt as never);
+    const redis = {
+      get: jest.fn(async () => null),
+      set: jest.fn(async () => undefined),
+      del: jest.fn(async () => undefined),
+      setIfAbsent: jest.fn(async () => true),
+      incrWithTtl: jest.fn(async () => 1),
+    };
+    const secondFactor = new SecondFactorService(prisma as never, redis as never, crypt as never);
+    const mfa = new IdentityMfaService(prisma as never, {} as never, crypt as never, secondFactor);
 
     await mfa.enable2FA('u', code());
-    await mfa.regenerateBackupCodes('u', '');
-    await mfa.verify2FA('u', code());
+    const { backupCodes } = await mfa.regenerateBackupCodes('u', '');
+    row.metadata.backupCodes = [bcrypt.hashSync(backupCodes[0]!, 4)];
+    await expect(secondFactor.verify('u', backupCodes[0]!)).resolves.toBe('backup-code');
     await mfa.disable2FA('u', code(), '');
 
     expect(prisma.user.update.mock.calls.length).toBeGreaterThan(0);
     for (const call of prisma.user.update.mock.calls) {
       expect((call as unknown as [{ data: object }])[0].data).not.toHaveProperty('metadata');
     }
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(4);
     expect(row.metadata.isSuperadmin).toBe(true);
   });
 

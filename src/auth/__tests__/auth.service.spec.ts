@@ -18,9 +18,12 @@ import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture
 import { AccountStateService } from '../../account/account-state.service';
 import { MailBudgetService } from '../../common/mail-budget/mail-budget.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { problemDocument } from '../../common/problem/problem';
+import { reasonOfRefusal } from '../../security-events/reasons';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let module: TestingModule;
   let mockPrisma: {
     user: {
       findUnique: jest.Mock;
@@ -75,7 +78,7 @@ describe('AuthService', () => {
       recordFailedLogin: jest.fn().mockResolvedValue(undefined),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: AccountStateService, useValue: { endSessions: jest.fn(), proveEmail: jest.fn() } },
@@ -124,24 +127,39 @@ describe('AuthService', () => {
   });
 
   describe('account lockout', () => {
-    it('rejects login when lockoutUntil is in the future', async () => {
-      const future = new Date(Date.now() + 60_000);
+    it('answers a locked account exactly as a wrong password and an unknown address, and never tries the password', async () => {
       const hash = await bcrypt.hash('correct', 10);
-      mockPrisma.user.findUnique.mockResolvedValue({
-        ...mockUser,
-        passwordHash: hash,
-        lockoutUntil: future,
-        // The shape the wrong-password backoff writes; a lock without the
-        // misses is an administrative one (account-state.ts).
-        failedLoginCount: 5,
-      });
-
-      await expect(
-        service.loginWithPassword('test@example.com', 'correct'),
-      ).rejects.toThrow(/Account temporarily locked/);
-
-      // Even valid password is refused while locked
+      const answer = async (row: unknown, password: string) => {
+        mockPrisma.user.findUnique.mockResolvedValue(row);
+        const refused: unknown = await service.loginWithPassword('test@example.com', password).catch((e: unknown) => e);
+        return { sent: JSON.stringify(problemDocument(refused, 'request-1')), reason: reasonOfRefusal(refused) };
+      };
+      const locked = await answer(
+        {
+          ...mockUser,
+          passwordHash: hash,
+          lockoutUntil: new Date(Date.now() + 60_000),
+          // The shape the wrong-password backoff writes; a lock without the
+          // misses is an administrative one (account-state.ts).
+          failedLoginCount: 5,
+        },
+        'correct',
+      );
+      // The right password is refused while locked, and nothing is counted or cleared.
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      expect(loginSecurity.recordFailedLogin).not.toHaveBeenCalled();
+      expect(loginSecurity.recordAttempt).toHaveBeenCalledWith('locked');
+      const wrong = await answer({ ...mockUser, passwordHash: hash }, 'wrong');
+      const unknown = await answer(null, 'correct');
+
+      expect(JSON.parse(locked.sent)).toMatchObject({
+        status: 401,
+        body: { status: 401, code: 'bad_credentials', detail: 'Invalid credentials', message: 'Invalid credentials' },
+      });
+      expect(locked.sent).toBe(wrong.sent);
+      expect(locked.sent).toBe(unknown.sent);
+      expect(locked.sent).not.toMatch(/lock|again in/i);
+      expect([locked.reason, wrong.reason, unknown.reason]).toEqual(['account_locked', 'bad_credentials', 'unknown_account']);
     });
 
     it('allows login after lockoutUntil expires', async () => {
@@ -240,6 +258,28 @@ describe('AuthService', () => {
     it('should not throw for non-existent email', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);
       await expect(service.requestPasswordReset('nonexistent@example.com')).resolves.not.toThrow();
+    });
+
+    it('answers a known address without waiting for the mail server, as it does an unknown one', async () => {
+      const email = module.get(EmailService) as unknown as { sendPasswordReset: jest.Mock };
+      email.sendPasswordReset.mockReturnValue(new Promise<boolean>(() => undefined));
+      mockPrisma.user.findUnique.mockResolvedValue({ ...mockUser });
+      mockPrisma.user.update.mockResolvedValue({});
+
+      await expect(service.requestPasswordReset('test@example.com')).resolves.toBeUndefined();
+      expect(email.sendPasswordReset).toHaveBeenCalledTimes(1);
+    });
+
+    it('a mail that cannot be sent is logged and does not change the answer', async () => {
+      const email = module.get(EmailService) as unknown as { sendPasswordReset: jest.Mock };
+      email.sendPasswordReset.mockRejectedValue(new Error('smtp down'));
+      const logged = jest.spyOn((service as unknown as { logger: { error: (...a: unknown[]) => void } }).logger, 'error').mockImplementation(() => undefined);
+      mockPrisma.user.findUnique.mockResolvedValue({ ...mockUser });
+      mockPrisma.user.update.mockResolvedValue({});
+
+      await expect(service.requestPasswordReset('test@example.com')).resolves.toBeUndefined();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(logged).toHaveBeenCalledWith('Failed to send password reset mail', 'smtp down');
     });
 
     it('should hash the reset token before saving', async () => {

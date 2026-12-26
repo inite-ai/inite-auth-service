@@ -13,6 +13,7 @@ import { TelegramAuthService } from './telegram-auth.service';
 import { TelegramWebAppDto } from './dto/telegram-webapp.dto';
 import { TelegramLinkService } from './telegram-link.service';
 import { TelegramNotLinkedError } from './contracts/telegram-not-linked.error';
+import { refuseWhereNoSecondStep } from '../session/first-factor';
 import type { CreationChallenge } from '../../common/signup/signup-policy.service';
 
 /** Telegram is a single factor, recorded the way other federated logins are. */
@@ -60,6 +61,8 @@ export class TelegramWebAppService {
     const scope = this.oauthService.normalizeScope(body.scope || '', client);
 
     const { user, isNewUser } = await this.verify(body, creation);
+    // A Mini App has no page of this server to ask for a second step on.
+    await refuseWhereNoSecondStep(user.id, TELEGRAM_AMR);
 
     const mustAsk = await this.consent.isRequired({
       userId: user.id,

@@ -3,19 +3,20 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import type { ThrottlerRequest } from '@nestjs/throttler';
 import { Request } from 'express';
 import { clientIp } from '../common/client-ip';
-import {
-  DEMO_RATE_PER_CLIENT,
-  DEMO_RATE_PER_IP,
-  DEMO_RATE_WINDOW_MS,
-  isDemoGrantRequest,
-} from './demo-grant';
+import { DEMO_RATE_PER_IP, DEMO_RATE_WINDOW_MS, isDemoGrantRequest } from './demo-grant';
 
 /**
- * The demo grant's own buckets, one per client_id and one per address
- * (demo-grant.ts has the numbers and why). Every other token request skips
- * this guard and is limited by TokenEndpointThrottlerGuard alone. Both
- * buckets count every demo request, refused ones too, so a caller probing
- * personas or secrets runs out as fast as one minting tokens.
+ * The demo grant's bucket per address (demo-grant.ts has the number and
+ * why). Every other token request skips this guard and is limited by
+ * TokenEndpointThrottlerGuard alone. It counts every demo request, refused
+ * ones too, so a caller probing personas or secrets runs out as fast as one
+ * minting tokens.
+ *
+ * A guard runs before the client has authenticated, so the address is the
+ * one thing here the caller did not choose. The `client_id` of the body is
+ * not counted on: it used to name a second bucket, which anybody could then
+ * empty for the client they named. The budget per client is counted once the
+ * client is known (demo-grant-budget.service.ts).
  */
 @Injectable()
 export class DemoGrantThrottlerGuard extends ThrottlerGuard {
@@ -25,17 +26,10 @@ export class DemoGrantThrottlerGuard extends ThrottlerGuard {
   }
 
   protected override async handleRequest(props: ThrottlerRequest): Promise<boolean> {
-    const window = { ...props, ttl: DEMO_RATE_WINDOW_MS, blockDuration: DEMO_RATE_WINDOW_MS };
-    await super.handleRequest({
-      ...window,
-      limit: DEMO_RATE_PER_CLIENT,
-      getTracker: async (req) => {
-        const id = (req as Request).body?.client_id;
-        return `oauth:demo:client:${typeof id === 'string' && id ? id : '-'}`;
-      },
-    });
     return super.handleRequest({
-      ...window,
+      ...props,
+      ttl: DEMO_RATE_WINDOW_MS,
+      blockDuration: DEMO_RATE_WINDOW_MS,
       limit: DEMO_RATE_PER_IP,
       // req.ip, set by clientIpMiddleware from trusted hops only.
       getTracker: async (req) => `oauth:demo:ip:${clientIp(req as Request)}`,

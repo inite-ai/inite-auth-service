@@ -12,8 +12,11 @@ in here. Now each container is replaced by `deploy/gapless-swap.sh`.
 
 ## What a deploy does
 
-1. Writes `.env`, copies `deploy/docker-compose.prod.yml` to the host, pulls
-   this commit's two images (`IMAGE_TAG` = the commit).
+1. Pulls this commit's two images (`ghcr.io/inite-ai/inite-auth-service` and
+   `ghcr.io/inite-ai/inite-auth-frontend`, tagged by commit, read with the
+   job's own token: the host keeps no registry login), then writes `.env`
+   (`IMAGE_TAG` = the commit) and copies `deploy/docker-compose.prod.yml` to
+   the host.
 2. **Migration, once, before anything changes**: `node scripts/migrate.js` in
    a one-off container of the new API image. If it fails, no container is
    started or stopped and the job fails.
@@ -39,6 +42,9 @@ in here. Now each container is replaced by `deploy/gapless-swap.sh`.
 
 Roll back by re-running the deploy workflow of the commit to go back to: it
 swaps that commit's images in the same way. No migration is undone.
+A commit from before the images moved to GHCR (December 2026) runs its own
+workflow, which builds and pulls on Docker Hub: that works for as long as the
+Docker Hub repositories and the `DOCKERHUB_*` secrets exist.
 
 ## Rules this puts on a change
 

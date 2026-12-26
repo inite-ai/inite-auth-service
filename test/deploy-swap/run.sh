@@ -84,6 +84,8 @@ if [ "${REAL:-}" = 1 ]; then
     echo "ADMIN_EMAIL=admin@example.test"
     echo "ADMIN_PASSWORD=$(openssl rand -hex 16)"
     echo "ADMIN_NAME=Repro"
+    # The compose file requires it; both images are overridden below.
+    echo "IMAGE_TAG=repro"
   } > .env
   rm -f key.pem
   cat > docker-compose.override.yml <<YAML
@@ -117,7 +119,7 @@ YAML
   FORWARDED=(--entrypoints.websecure.forwardedheaders.insecure=true)
 else
   for v in POSTGRES_PASSWORD REDIS_PASSWORD JWT_SECRET JWT_PRIVATE_KEY JWT_PUBLIC_KEY REFRESH_TOKEN_HMAC_SECRET \
-    FIELD_ENCRYPTION_KEY SMTP_USER SMTP_PASS ADMIN_EMAIL ADMIN_PASSWORD ADMIN_NAME; do echo "$v=unused"; done > .env
+    FIELD_ENCRYPTION_KEY SMTP_USER SMTP_PASS ADMIN_EMAIL ADMIN_PASSWORD ADMIN_NAME IMAGE_TAG; do echo "$v=unused"; done > .env
   cat > docker-compose.override.yml <<YAML
 services:
   auth-service:

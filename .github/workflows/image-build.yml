@@ -10,7 +10,7 @@ name: Image build (multi-arch)
 # arm64 image for real. ubuntu-24.04-arm is a standard GitHub-hosted runner
 # for public repositories.
 #
-# Called by release-image.yml (version tags) and deploy.yml (:latest + :sha).
+# Called by release-image.yml (version tags and :latest).
 
 on:
   workflow_call:

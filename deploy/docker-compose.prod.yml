@@ -17,7 +17,7 @@
 # a swap the old and the new container both define it.
 services:
   auth-service:
-    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-service:${IMAGE_TAG:-latest}
+    image: ghcr.io/inite-ai/inite-auth-service:${IMAGE_TAG:?the commit, written to .env by the deploy}
     restart: unless-stopped
     # SIGTERM, then this long for requests in flight (main.ts enables Nest's
     # shutdown hooks) before SIGKILL.
@@ -153,7 +153,7 @@ services:
       start_interval: 2s
 
   auth-frontend:
-    image: ${DOCKERHUB_USERNAME:-mikefluff}/inite-auth-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/inite-ai/inite-auth-frontend:${IMAGE_TAG:?the commit, written to .env by the deploy}
     restart: unless-stopped
     stop_grace_period: 30s
     labels:

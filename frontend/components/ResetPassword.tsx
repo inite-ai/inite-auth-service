@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { KeyRound, Mail, CheckCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
-import { OAuthParams, buildAuthorizeUrl, buildLoginUrl } from '@/lib/oauthHelpers'
+import { afterSignInPath } from '@/lib/return-to'
+import { OAuthParams, buildAuthorizeUrl, buildLoginUrl, buildPassthroughHref } from '@/lib/oauthHelpers'
 import { validateEmail, validatePassword } from '@/lib/validation'
 import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
-import { Input, Button, Card, CardHeader } from '@/components/ui'
+import { Input, Button, Card, CardHeader, FormError } from '@/components/ui'
+import { problemOfError } from '@/lib/problem'
 
 /**
  * Forgot / reset password, in two steps on one route:
@@ -21,23 +24,6 @@ import { Input, Button, Card, CardHeader } from '@/components/ui'
  * so the emailed link stays a bare token and finishing the reset drops an
  * invitee back into the client app that sent them, signed in.
  */
-
-async function postJson(path: string, body: object, extraHeaders: Record<string, string> = {}) {
-  // fetch + credentials: the reset sets the session cookie that the resumed
-  // /oauth/authorize relies on.
-  const response = await fetch(`/v1${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...extraHeaders },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    const message = Array.isArray(data?.message) ? data.message[0] : data?.message
-    throw Object.assign(new Error(message || 'Request failed'), { body: data })
-  }
-  return data
-}
 
 /** Only the params that are present — the DTO rejects nothing it lists, but nulls are noise. */
 function presentParams(params: OAuthParams): OAuthParams | undefined {
@@ -54,27 +40,28 @@ export function RequestResetForm({ oauthParams }: { oauthParams: OAuthParams }) 
   const [emailTouched, setEmailTouched] = useState(false)
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
-  const emailError = emailTouched ? validateEmail(email) : null
+  const [error, setError] = useState<string | null>(null)
+  const emailKey = emailTouched ? validateEmail(email) : null
+  const emailError = emailKey ? t(emailKey) : null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const err = validateEmail(email)
-    if (err) {
+    if (validateEmail(email)) {
       setEmailTouched(true)
-      toast.error(err)
       return
     }
     setLoading(true)
+    setError(null)
     try {
-      await postJson(
+      await api.post(
         '/auth/password/reset-request',
         { email, oauthParams: presentParams(oauthParams) },
-        challenge.headers(),
+        { headers: challenge.headers() },
       )
       setSent(true)
     } catch (error: any) {
-      toast.error(
-        challenge.errorMessage(error) || error?.message || t('auth.reset.error.generic'),
+      setError(
+        challenge.errorMessage(error) || error?.response?.data?.message || t('error.network'),
       )
     } finally {
       challenge.reset()
@@ -87,26 +74,27 @@ export function RequestResetForm({ oauthParams }: { oauthParams: OAuthParams }) 
   return (
     <Card>
       <CardHeader
-        icon={sent ? <CheckCircle className="w-8 h-8 text-white" /> : <Mail className="w-8 h-8 text-white" />}
-        iconClassName="from-gray-600 to-gray-800"
+        icon={sent ? <CheckCircle className="w-4 h-4" aria-hidden="true" /> : <Mail className="w-4 h-4" aria-hidden="true" />}
         title={t('auth.reset.request.title')}
         description={sent ? t('auth.reset.request.sent', { email }) : t('auth.reset.request.subtitle')}
       />
       {!sent && (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <Input
             type="email"
-            label="Email"
+            name="email"
+            label={t('common.email')}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             onBlur={() => setEmailTouched(true)}
-            placeholder="your@email.com"
+            placeholder="you@example.com"
             autoComplete="email"
             required
             error={emailError ?? undefined}
           />
           {challenge.widget}
-          <Button type="submit" loading={loading} disabled={!email || challenge.pending} icon={<Mail className="w-5 h-5" />}>
+          <FormError message={error} />
+          <Button type="submit" loading={loading} disabled={!email || challenge.pending} icon={<Mail className="w-4 h-4" aria-hidden="true" />}>
             {t('auth.reset.request.cta')}
           </Button>
         </form>
@@ -129,59 +117,86 @@ export function SetPasswordForm({ token, oauthParams }: { token: string; oauthPa
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
 
-  const passwordError = touched ? validatePassword(password) : null
+  const [error, setError] = useState<string | null>(null)
+  // The link itself was refused (old, used, cut short): no password will pass.
+  const [linkDead, setLinkDead] = useState(false)
+
+  const passwordKey = touched ? validatePassword(password) : null
+  const passwordError = passwordKey ? t(passwordKey) : null
   const confirmError = touched && confirm && confirm !== password ? t('auth.reset.set.mismatch') : null
+  const requestAgain = buildPassthroughHref('/reset-password', oauthParams)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    const err = validatePassword(password) ?? (confirm !== password ? t('auth.reset.set.mismatch') : null)
-    if (err) {
-      toast.error(err)
+    if (validatePassword(password)) return
+    if (confirm !== password) {
+      setError(t('auth.reset.set.mismatch'))
       return
     }
     setLoading(true)
+    setError(null)
     try {
-      const data = await postJson('/auth/password/reset', { token, password })
+      const { data } = await api.post('/auth/password/reset', { token, password })
       authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
       toast.success(t('auth.reset.set.success'))
 
-      // The flow stored with the token wins; the page's own query is the
-      // fallback (a link built by hand with the params still attached).
       const stored: OAuthParams | null = data.oauth_params ?? null
       const resume = stored?.clientId ? stored : oauthParams
       if (resume.clientId && resume.redirectUri && resume.codeChallenge) {
-        // The reset already set the session: /authorize goes straight on to
-        // consent or back to the client with a code.
         window.location.href = buildAuthorizeUrl(resume)
       } else if (resume.clientId) {
         window.location.href = buildLoginUrl(resume)
       } else {
-        router.push('/account')
+        router.push(afterSignInPath())
       }
     } catch (error: any) {
-      const breached = error?.body?.error === 'password_breached'
-      toast.error(
-        breached
-          ? t('auth.password.error.breached', { count: error?.body?.breach_count ?? '?' })
-          : error?.message || t('auth.reset.error.generic'),
-      )
+      const { code } = problemOfError(error)
+      if (code === 'invalid_code') {
+        setLinkDead(true)
+        setError(t('auth.reset.error.link'))
+      } else {
+        setError(error?.response?.data?.message || t('error.network'))
+      }
     } finally {
       setLoading(false)
     }
   }
 
+  if (linkDead) {
+    return (
+      <Card>
+        <CardHeader
+          icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
+          title={t('auth.reset.set.title')}
+        />
+        <FormError message={error} />
+        <div className="mt-6 space-y-3 text-center">
+          <a
+            href={requestAgain}
+            className="inline-flex w-full h-9 items-center justify-center rounded-md bg-[var(--accent)] px-3 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
+          >
+            {t('auth.reset.requestNew')}
+          </a>
+          <a href={buildLoginUrl(oauthParams)} className="block text-sm text-[var(--accent)] hover:underline">
+            {t('auth.reset.backToLogin')}
+          </a>
+        </div>
+      </Card>
+    )
+  }
+
   return (
     <Card>
       <CardHeader
-        icon={<KeyRound className="w-8 h-8 text-white" />}
-        iconClassName="from-gray-600 to-gray-800"
+        icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
         title={t('auth.reset.set.title')}
         description={t('auth.reset.set.subtitle')}
       />
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <Input
           type={showPassword ? 'text' : 'password'}
+          name="new-password"
           label={t('auth.reset.set.password')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -193,9 +208,11 @@ export function SetPasswordForm({ token, oauthParams }: { token: string; oauthPa
           isPasswordVisible={showPassword}
           onPasswordToggle={() => setShowPassword(!showPassword)}
           error={passwordError ?? undefined}
+          helper={t('validation.password.rule')}
         />
         <Input
           type={showPassword ? 'text' : 'password'}
+          name="confirm-password"
           label={t('auth.reset.set.confirm')}
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
@@ -204,11 +221,12 @@ export function SetPasswordForm({ token, oauthParams }: { token: string; oauthPa
           required
           error={confirmError ?? undefined}
         />
+        <FormError message={error} />
         <Button
           type="submit"
           loading={loading}
           disabled={!password || !confirm}
-          icon={<KeyRound className="w-5 h-5" />}
+          icon={<KeyRound className="w-4 h-4" aria-hidden="true" />}
         >
           {t('auth.reset.set.cta')}
         </Button>

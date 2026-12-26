@@ -1,3 +1,4 @@
+import { ruSignin } from './signin/ru'
 import { ruReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
@@ -241,6 +242,7 @@ export const ru: Partial<Dict> = {
   'error.rateLimit': 'Слишком много попыток. Подождите немного.',
 
   // ---------- Аккаунт ----------
+  ...ruSignin,
   ...ruAccount,
   ...ruWallet,
   ...ruReauth,

@@ -1,3 +1,4 @@
+import { enSignin } from './signin/en'
 import { enReauth } from './reauth'
 import { enAccount } from './account/en'
 import { enWallet } from './wallet/en'
@@ -255,6 +256,7 @@ export const en = {
   'error.network': 'Network error — please try again',
   'error.rateLimit': "You're trying that too often. Wait a moment.",
 
+  ...enSignin,
   ...enAccount,
   ...enWallet,
   ...enReauth,

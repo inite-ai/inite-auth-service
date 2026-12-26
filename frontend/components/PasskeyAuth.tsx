@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import { motion } from 'framer-motion'
 import { Fingerprint, CheckCircle } from 'lucide-react'
 import { startRegistration } from '@simplewebauthn/browser'
 import toast from 'react-hot-toast'
@@ -9,17 +8,27 @@ import { useRouter } from 'next/navigation'
 import { useChallenge } from '@/components/Challenge'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
+import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
 import { passkeyFailureMessage } from '@/lib/passkey-messages'
 import { usePasskeySignIn } from '@/components/passkey/use-passkey-sign-in'
-import { Input, Button, Card, CardHeader } from '@/components/ui'
+import { validateEmail } from '@/lib/validation'
+import { useCooldown } from '@/lib/use-cooldown'
+import { useT } from '@/lib/i18n'
+import { problemOfError } from '@/lib/problem'
+import { Input, Button, Card, CardHeader, FormError } from '@/components/ui'
 
 interface PasskeyAuthProps {
   oauthParams: OAuthParams
   initialMode?: 'login' | 'register'
 }
 
+const linkClass = 'text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline'
+const mutedLinkClass =
+  'text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:underline disabled:text-[var(--text-faint)] disabled:no-underline disabled:cursor-not-allowed'
+
 export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: PasskeyAuthProps) {
+  const t = useT()
   const [loading, setLoading] = useState(false)
   // login_hint (an invite's address) prefills; the person can still change it.
   const [email, setEmail] = useState(oauthParams.loginHint ?? '')
@@ -29,7 +38,9 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
   // created, then the passkey is added to the now signed-in account. 'failed'
   // is a signed-in user whose authenticator said no: they may retry or go on.
   const [step, setStep] = useState<'email' | 'code' | 'failed'>('email')
+  const [error, setError] = useState<string | null>(null)
   const challenge = useChallenge('signup', 'email_code')
+  const resend = useCooldown()
   const signedInToken = useRef<string | null>(null)
   const router = useRouter()
   // window.location.href for OAuth to force a full reload + session check.
@@ -37,7 +48,7 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     if (isOAuthFlow(oauthParams)) {
       window.location.href = buildConsentUrl(oauthParams)
     } else {
-      router.push('/account')
+      router.push(afterSignInPath())
     }
   }
 
@@ -48,29 +59,34 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
   const passkey = usePasskeySignIn({
     active: mode === 'login',
     onSignedIn: (data) => {
-      toast.success('Authenticated successfully!')
+      setError(null)
+      toast.success(t('auth.passkey.success.signin'))
       authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
       proceed()
     },
-    onError: (message) => toast.error(message),
+    onError: (message) => setError(message),
   })
 
-  const requestCode = async () => {
-    if (!email) {
-      toast.error('Please enter your email')
+  const requestCode = async (again = false) => {
+    const problem = validateEmail(email)
+    if (problem) {
+      setError(t(problem))
       return
     }
     setLoading(true)
+    setError(null)
     try {
       // Always-generic response server-side: it does not say whether the
       // address already has an account. It does not need to — the code works
       // for both, and an existing account simply gets a passkey added.
       await api.post('/auth/otp/request', { email }, { headers: challenge.headers() })
       setStep('code')
-      toast.success('Code sent — check your email')
+      setCode('')
+      resend.start()
+      toast.success(t(again ? 'auth.resend.sent' : 'auth.otp.sent'))
     } catch (error: any) {
-      toast.error(
-        challenge.errorMessage(error) || error.response?.data?.message || 'Could not send a code',
+      setError(
+        challenge.errorMessage(error) || error.response?.data?.message || t('error.network'),
       )
     } finally {
       challenge.reset()
@@ -84,16 +100,17 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     // Server keeps the expected challenge in Redis; the client never sends it.
     const response = await startRegistration({ optionsJSON: options })
     await api.post('/auth/passkey/registration/verify', { response }, auth)
-    toast.success('Passkey added')
+    toast.success(t('auth.passkey.success.added'))
     proceed()
   }
 
   const verifyCodeAndRegister = async () => {
     if (!/^\d{6}$/.test(code)) {
-      toast.error('Enter the 6-digit code')
+      setError(t('auth.otp.error.format'))
       return
     }
     setLoading(true)
+    setError(null)
     try {
       // Proves the address, creates the account if there is none, and starts
       // the session — the same call the email-code sign-in makes.
@@ -101,15 +118,20 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
       signedInToken.current = data.access_token
       authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Invalid or expired code')
+      setCode('')
+      const { code: refusal, detail } = problemOfError(error)
+      setError(
+        refusal === 'invalid_code' && !/too many/i.test(detail ?? '')
+          ? t('auth.otp.error.invalid')
+          : error.response?.data?.message || t('error.network'),
+      )
       setLoading(false)
       return
     }
     try {
       await createPasskey(signedInToken.current!)
     } catch (error: any) {
-      const message = passkeyFailureMessage(error, 'create')
-      if (message) toast.error(message)
+      setError(passkeyFailureMessage(error, 'create', { t }))
       setStep('failed')
     } finally {
       setLoading(false)
@@ -119,11 +141,11 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
   const retryPasskey = async () => {
     if (!signedInToken.current) return
     setLoading(true)
+    setError(null)
     try {
       await createPasskey(signedInToken.current)
     } catch (error: any) {
-      const message = passkeyFailureMessage(error, 'create')
-      if (message) toast.error(message)
+      setError(passkeyFailureMessage(error, 'create', { t }))
     } finally {
       setLoading(false)
     }
@@ -133,18 +155,17 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
     setMode(mode === 'login' ? 'register' : 'login')
     setStep('email')
     setCode('')
+    setError(null)
   }
+
+  const icon = <Fingerprint className="w-4 h-4" aria-hidden="true" />
 
   return (
     <Card>
       <CardHeader
-        icon={<Fingerprint className="w-8 h-8 text-white" />}
-        iconClassName="from-violet-500 to-purple-600"
-        title={mode === 'login' ? 'Sign in with Passkey' : 'Create a passkey'}
-        description={mode === 'login'
-          ? 'Use your fingerprint, face, or security key'
-          : 'Confirm your email with a code, then save a passkey on this device'
-        }
+        icon={icon}
+        title={mode === 'login' ? t('auth.passkey.title.login') : t('auth.passkey.title.create')}
+        description={mode === 'login' ? t('auth.passkey.subtitle.login') : t('auth.passkey.subtitle.create')}
       />
 
       <div className="space-y-6">
@@ -157,111 +178,127 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
               // passkeys in the suggestions for this field. Nothing typed here
               // is sent: the browser offers the passkeys it has for this site.
               autoComplete="username webauthn"
-              label="Email"
+              label={t('common.email')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="your@email.com"
+              placeholder="you@example.com"
             />
-            <Button onClick={passkey.signIn} loading={passkey.loading} icon={<Fingerprint className="w-5 h-5" />}>
-              {passkey.loading ? 'Authenticating...' : 'Sign in with a passkey'}
+            <FormError message={error} />
+            <Button onClick={passkey.signIn} loading={passkey.loading} icon={icon}>
+              {passkey.loading ? t('auth.passkey.cta.authenticating') : t('auth.passkey.cta.signin')}
             </Button>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Your browser offers the passkeys saved for this site. No passkey on this device? Sign in with an email code, then add one in account settings.
-            </p>
+            <p className="text-xs text-[var(--text-muted)]">{t('auth.passkey.hint.login')}</p>
           </>
         )}
 
         {mode === 'register' && step === 'email' && (
-          <>
+          <form
+            className="space-y-6"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              void requestCode()
+            }}
+          >
             <Input
               type="email"
               name="email"
               autoComplete="email"
-              label="Email"
+              label={t('common.email')}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="your@email.com"
+              placeholder="you@example.com"
               required
             />
             {challenge.widget}
-            <Button onClick={requestCode} loading={loading} disabled={!email || challenge.pending} icon={<Fingerprint className="w-5 h-5" />}>
-              {loading ? 'Sending…' : 'Send a code'}
+            <FormError message={error} />
+            <Button type="submit" loading={loading} disabled={!email || challenge.pending} icon={icon}>
+              {loading ? t('auth.otp.cta.sending') : t('auth.otp.cta.send')}
             </Button>
-          </>
+          </form>
         )}
 
         {mode === 'register' && step === 'code' && (
-          <>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              We sent a 6-digit code to <span className="font-medium">{email}</span>. Enter it, then confirm the passkey on your device.
-            </p>
+          <form
+            className="space-y-6"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              void verifyCodeAndRegister()
+            }}
+          >
+            <p className="text-sm text-[var(--text-muted)]">{t('auth.passkey.code.sent', { email })}</p>
             <Input
               type="text"
               name="one-time-code"
               autoComplete="one-time-code"
               inputMode="numeric"
-              label="Code"
+              label={t('auth.otp.field.code')}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder="123456"
+              autoFocus
               required
             />
-            <Button onClick={verifyCodeAndRegister} loading={loading} disabled={code.length !== 6} icon={<Fingerprint className="w-5 h-5" />}>
-              {loading ? 'Creating your passkey…' : 'Confirm and create passkey'}
+            <FormError message={error} />
+            <Button type="submit" loading={loading} disabled={code.length !== 6} icon={icon}>
+              {loading ? t('auth.passkey.cta.creating') : t('auth.passkey.cta.confirm')}
             </Button>
-            <button type="button" onClick={() => setStep('email')} className="text-sm text-gray-500 hover:underline">
-              Use a different email
-            </button>
-          </>
+            <div className="flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void requestCode(true)}
+                disabled={loading || resend.left > 0}
+                className={mutedLinkClass}
+              >
+                {resend.left > 0 ? t('auth.resend.wait', { seconds: resend.left }) : t('auth.resend.code')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('email')
+                  setError(null)
+                }}
+                className={mutedLinkClass}
+              >
+                {t('auth.otp.useDifferent')}
+              </button>
+            </div>
+          </form>
         )}
 
         {mode === 'register' && step === 'failed' && (
           <>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              You are signed in, but the passkey was not created. Try again, or continue and add one later in account settings.
-            </p>
-            <Button onClick={retryPasskey} loading={loading} icon={<Fingerprint className="w-5 h-5" />}>
-              Try again
+            <FormError message={error} />
+            <p className="text-sm text-[var(--text-muted)]">{t('auth.passkey.failed.body')}</p>
+            <Button onClick={retryPasskey} loading={loading} icon={icon}>
+              {t('auth.challenge.retry')}
             </Button>
-            <button type="button" onClick={proceed} className="text-sm text-violet-600 dark:text-violet-400 hover:underline">
-              Continue without a passkey
-            </button>
+            <div className="text-center">
+              <button type="button" onClick={proceed} className={linkClass}>
+                {t('auth.passkey.skip')}
+              </button>
+            </div>
           </>
         )}
       </div>
 
       <div className="mt-6 text-center">
-        <button
-          onClick={switchMode}
-          className="text-sm text-violet-600 dark:text-violet-400 hover:underline"
-        >
-          {mode === 'login' ? "Don't have a passkey? Create one" : 'Already have a passkey? Sign in'}
+        <button type="button" onClick={switchMode} className={linkClass}>
+          {mode === 'login' ? t('auth.passkey.switch.toRegister') : t('auth.passkey.switch.toLogin')}
         </button>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="space-y-4"
-      >
-        <Card variant="success" className="mt-8 p-4">
-          <div className="flex items-start gap-3">
-            <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-medium text-green-800 dark:text-green-200">
-                Most Secure Option
-              </p>
-              <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                Passkeys are phishing-resistant and don't require passwords.
-              </p>
-            </div>
+      <Card variant="success" className="mt-8 p-4">
+        <div className="flex items-start gap-3">
+          <CheckCircle className="w-5 h-5 text-[color:var(--success)] shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-medium text-[var(--text)]">{t('auth.passkey.mostSecure')}</p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">{t('auth.passkey.mostSecureHint')}</p>
           </div>
-        </Card>
-        
-        <p className="text-xs text-center text-gray-500 dark:text-gray-500">
-          On Safari/iOS: Select "This Device" to use Touch ID or Face ID
-        </p>
-      </motion.div>
+        </div>
+      </Card>
+      <p className="mt-4 text-xs text-center text-[var(--text-muted)]">{t('auth.passkey.safariHint')}</p>
     </Card>
   )
 }

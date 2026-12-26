@@ -6,15 +6,23 @@ import toast from 'react-hot-toast'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
+import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
-import { Button, Card, CardHeader } from '@/components/ui'
+import { Button, Card, CardHeader, FormError } from '@/components/ui'
 import { discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { EvmWalletChooser } from '@/components/EvmWalletChooser'
 import { useChallenge } from '@/components/Challenge'
 import { attachStatus } from '@/lib/emailAttach'
+import { useT } from '@/lib/i18n'
 
 interface WalletAuthProps {
   oauthParams: OAuthParams
+}
+
+/** EIP-1193: the person said no in the wallet (4001), or closed its window. */
+function declined(error: any): boolean {
+  const code = error?.code ?? error?.cause?.code
+  return code === 4001 || code === 'ACTION_REJECTED' || /user (rejected|denied)|rejected the request/i.test(error?.message ?? '')
 }
 
 /**
@@ -26,10 +34,12 @@ interface WalletAuthProps {
  */
 export default function WalletAuth({ oauthParams }: WalletAuthProps) {
   const router = useRouter()
+  const t = useT()
   const [loading, setLoading] = useState(false)
   // null until the browser has been asked which wallets it has.
   const [wallets, setWallets] = useState<EvmWallet[] | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // Shown whenever the challenge is on for sign-ups. The server asks for the
   // token only when this sign-in creates an account, which nobody knows
   // before the wallet has signed: so the page always sends one.
@@ -45,6 +55,7 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
 
   const start = () => {
     if (!wallets?.length) return
+    setError(null)
     if (wallets.length === 1) void signIn(wallets[0])
     else setChoosing(true)
   }
@@ -52,6 +63,7 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
   const signIn = async ({ provider }: EvmWallet) => {
     setChoosing(false)
     setLoading(true)
+    setError(null)
     try {
       const accounts: string[] = await provider.request({
         method: 'eth_requestAccounts',
@@ -69,7 +81,7 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
         { message, signature },
         { headers: challenge.headers() },
       )
-      toast.success('Signed in')
+      toast.success(t('auth.otp.success'))
       authStorage.save({
         accessToken: data.access_token,
         userId: data.user?.id,
@@ -80,14 +92,16 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
       } else if (isOAuthFlow(oauthParams)) {
         window.location.href = buildConsentUrl(oauthParams)
       } else {
-        router.push('/account')
+        router.push(afterSignInPath())
       }
     } catch (error: any) {
-      toast.error(
+      // Three sources: the server (its sentence, lib/api.ts), the person
+      // saying no in the wallet, and the wallet itself, whose own text is in
+      // whatever language it speaks and is not shown.
+      setError(
         challenge.errorMessage(error) ||
           error.response?.data?.message ||
-          error?.message ||
-          'Could not sign in with your wallet',
+          t(error.response ? 'auth.wallet.failed' : declined(error) ? 'auth.wallet.rejected' : 'auth.wallet.failed'),
       )
     } finally {
       challenge.reset()
@@ -95,42 +109,36 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
     }
   }
 
+  const icon = <Wallet className="w-4 h-4" aria-hidden="true" />
+
   if (wallets !== null && wallets.length === 0) {
     return (
       <Card>
-        <CardHeader
-          icon={<Wallet className="w-8 h-8 text-white" />}
-          iconClassName="from-amber-500 to-orange-600"
-          title="No Ethereum wallet detected"
-          description="Install a Web3 wallet (e.g. MetaMask) to sign in with Ethereum."
-        />
+        <CardHeader icon={icon} title={t('auth.wallet.none.title')} description={t('auth.wallet.none.body')} />
+        <p className="text-sm text-[var(--text-muted)]">{t('auth.wallet.none.other')}</p>
       </Card>
     )
   }
 
   return (
     <Card>
-      <CardHeader
-        icon={<Wallet className="w-8 h-8 text-white" />}
-        iconClassName="from-amber-500 to-orange-600"
-        title="Sign in with your wallet"
-        description="Connect your Web3 wallet and sign a message — no password needed."
-      />
-      {challenge.widget}
-      <Button
-        type="button"
-        loading={loading || wallets === null}
-        disabled={challenge.pending}
-        onClick={start}
-        icon={<Wallet className="w-5 h-5" />}
-      >
-        {loading ? 'Waiting for wallet…' : 'Connect wallet & sign'}
-      </Button>
-      {choosing && wallets && (
-        <div className="mt-3">
-          <EvmWalletChooser wallets={wallets} label="Which wallet?" onChoose={signIn} />
-        </div>
-      )}
+      <CardHeader icon={icon} title={t('auth.wallet.title')} description={t('auth.wallet.subtitle')} />
+      <div className="space-y-4">
+        {challenge.widget}
+        <FormError message={error} />
+        <Button
+          type="button"
+          loading={loading || wallets === null}
+          disabled={challenge.pending}
+          onClick={start}
+          icon={icon}
+        >
+          {loading ? t('auth.wallet.waiting') : t('auth.wallet.cta')}
+        </Button>
+        {choosing && wallets && (
+          <EvmWalletChooser wallets={wallets} label={t('auth.wallet.which')} onChoose={signIn} />
+        )}
+      </div>
     </Card>
   )
 }

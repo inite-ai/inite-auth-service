@@ -9,7 +9,7 @@ import { useLocale, LOCALES, type LocaleCode } from '@/lib/i18n'
  * and a dropdown of options. Matches the dense Linear-style header.
  */
 export function LocaleSwitcher({ className = '' }: { className?: string }) {
-  const { locale, setLocale } = useLocale()
+  const { locale, setLocale, t } = useLocale()
   const [open, setOpen] = useState(false)
   const codes = Object.keys(LOCALES) as LocaleCode[]
 
@@ -19,7 +19,7 @@ export function LocaleSwitcher({ className = '' }: { className?: string }) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}
-        aria-label="Language"
+        aria-label={t('common.language')}
         aria-haspopup="listbox"
         aria-expanded={open}
         className="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-overlay)] transition-colors"

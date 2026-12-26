@@ -22,6 +22,7 @@ import SocialLogin from '@/components/SocialLogin'
 import { AppHeader } from '@/components/AppHeader'
 import { authStorage } from '@/lib/authStorage'
 import { useT } from '@/lib/i18n'
+import { ORG } from '@/lib/brand'
 import {
   AuthMethod,
   AuthPageFallback,
@@ -221,11 +222,11 @@ export default function AuthPage({ variant }: AuthPageProps) {
 
             <p className="mt-12 text-xs text-[var(--text-faint)] leading-relaxed">
               {t('auth.legal.prefix')}{' '}
-              <a href="/terms" className="text-[var(--text-muted)] hover:text-[var(--text)]">
+              <a href={`${ORG.url}/terms`} target="_blank" rel="noopener noreferrer" className="text-[var(--text-muted)] hover:text-[var(--text)]">
                 {t('auth.legal.terms')}
               </a>{' '}
               {t('auth.legal.and')}{' '}
-              <a href="/privacy" className="text-[var(--text-muted)] hover:text-[var(--text)]">
+              <a href={`${ORG.url}/privacy`} target="_blank" rel="noopener noreferrer" className="text-[var(--text-muted)] hover:text-[var(--text)]">
                 {t('auth.legal.privacy')}
               </a>
               .

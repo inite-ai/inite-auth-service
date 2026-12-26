@@ -6,9 +6,10 @@ import { motion } from 'framer-motion'
 import { CheckCircle, Loader2, XCircle } from 'lucide-react'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
+import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, buildAuthorizeUrl } from '@/lib/oauthHelpers'
-import toast from 'react-hot-toast'
 import { Card, Button } from '@/components/ui'
+import { useT } from '@/lib/i18n'
 
 type VerifyStatus = 'confirm' | 'loading' | 'success' | 'error'
 
@@ -17,6 +18,7 @@ function VerifyContent() {
   const router = useRouter()
   const [status, setStatus] = useState<VerifyStatus>('confirm')
   const [message, setMessage] = useState('')
+  const t = useT()
 
   const verifyMagicLink = useCallback(async (token: string) => {
     try {
@@ -36,25 +38,24 @@ function VerifyContent() {
         window.location.href = buildAuthorizeUrl(params)
         return
       }
-      setMessage(data.is_new_user ? 'Account created successfully!' : 'Signed in successfully!')
+      setMessage(t(data.is_new_user ? 'auth.magic.land.created' : 'auth.magic.land.signedIn'))
       setStatus('success')
-      setTimeout(() => router.push('/account'), 2000)
+      setTimeout(() => router.push(afterSignInPath()), 2000)
     } catch (error: any) {
-      console.error('Verify magic link error:', error)
       setStatus('error')
-      setMessage(error.response?.data?.message || 'Verification failed')
-      toast.error('Magic link verification failed')
+      // The refusal's sentence (lib/api.ts): the link is wrong, old or used.
+      setMessage(error.response?.data?.message || t('error.network'))
     }
-  }, [router])
+  }, [router, t])
 
   useEffect(() => {
     const token = searchParams.get('token')
     if (!token) {
       setStatus('error')
-      setMessage('No verification token provided')
+      setMessage(t('auth.magic.land.missing'))
       return
     }
-  }, [searchParams])
+  }, [searchParams, t])
 
   // Opening the link signs nobody in: the person confirms with one click.
   const confirm = () => {
@@ -74,17 +75,17 @@ function VerifyContent() {
           {status === 'confirm' && (
             <>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Sign in to INITE
+                {t('auth.welcome.title')}
               </h2>
               <p className="text-gray-600 dark:text-gray-400 mb-6">
-                Confirm to finish signing in with the link from your email.
+                {t('auth.magic.land.body')}
               </p>
               <button
                 type="button"
                 onClick={confirm}
                 className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium text-white hover:bg-blue-700"
               >
-                Sign in
+                {t('common.signIn')}
               </button>
             </>
           )}
@@ -93,10 +94,10 @@ function VerifyContent() {
             <>
               <Loader2 className="w-16 h-16 text-blue-500 animate-spin mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Verifying...
+                {t('auth.magic.land.verifying')}
               </h2>
               <p className="text-gray-600 dark:text-gray-400">
-                Please wait while we verify your magic link
+                {t('auth.magic.land.verifyingBody')}
               </p>
             </>
           )}
@@ -114,10 +115,10 @@ function VerifyContent() {
                 {message}
               </h2>
               <p className="text-gray-600 dark:text-gray-400">
-                Redirecting to your account...
+                {t('auth.magic.land.redirecting')}
               </p>
               <p className="text-sm text-gray-500 dark:text-gray-500 mt-2">
-                You can add a passkey for faster login in your account settings.
+                {t('auth.magic.land.passkeyHint')}
               </p>
             </>
           )}
@@ -126,11 +127,12 @@ function VerifyContent() {
             <>
               <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Verification Failed
+                {t('auth.magic.land.failed')}
               </h2>
-              <p className="text-gray-600 dark:text-gray-400 mb-6">{message}</p>
+              <p role="alert" className="text-gray-600 dark:text-gray-400 mb-2">{message}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{t('auth.magic.land.failedNext')}</p>
               <Button onClick={() => router.push('/login')}>
-                Back to Login
+                {t('auth.magic.land.newLink')}
               </Button>
             </>
           )}
@@ -147,7 +149,7 @@ export default function VerifyPage() {
         <Card className="p-12 text-center max-w-md">
           <Loader2 className="w-16 h-16 text-blue-500 animate-spin mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-            Loading...
+            …
           </h2>
         </Card>
       </div>

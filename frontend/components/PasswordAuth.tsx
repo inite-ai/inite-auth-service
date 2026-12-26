@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
+import { afterSignInPath } from '@/lib/return-to'
 import {
   OAuthParams,
   isOAuthFlow,
@@ -17,8 +18,7 @@ import { validateEmail, validatePassword } from '@/lib/validation'
 import { useT } from '@/lib/i18n'
 import SignupSent from '@/components/SignupSent'
 import { useChallenge } from '@/components/Challenge'
-import { Input, Button, Card, CardHeader } from '@/components/ui'
-import { problemOfError } from '@/lib/problem'
+import { Input, Button, Card, CardHeader, FormError } from '@/components/ui'
 
 interface PasswordAuthProps {
   oauthParams: OAuthParams
@@ -37,6 +37,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [name, setName] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
   const router = useRouter()
   // A sign-up is always covered when the challenge is on; a sign-in only in its `all` mode.
   const challenge = useChallenge(
@@ -44,23 +45,25 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
     mode === 'register' ? 'signup' : 'login',
   )
 
-  const emailError = emailTouched ? validateEmail(email) : null
-  const passwordError =
-    passwordTouched && mode === 'register' ? validatePassword(password) : null
+  const emailKey = emailTouched ? validateEmail(email) : null
+  const passwordKey = passwordTouched && mode === 'register' ? validatePassword(password) : null
+  const emailError = emailKey ? t(emailKey) : null
+  const passwordError = passwordKey ? t(passwordKey) : null
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    // What is wrong is said under the field it is about.
     const eErr = validateEmail(email)
     const pErr = mode === 'register' ? validatePassword(password) : null
     if (eErr || pErr) {
       setEmailTouched(true)
       setPasswordTouched(true)
-      toast.error(eErr ?? pErr ?? 'Please fix the highlighted fields')
       return
     }
 
     setLoading(true)
+    setFormError(null)
     try {
       const endpoint = mode === 'login' 
         ? '/auth/password/login' 
@@ -70,10 +73,8 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         ? { email, password }
         : { email, password, name: name.trim() || undefined }
 
-      // Use fetch for OAuth flow (needs credentials), axios for direct
-      const data = isOAuthFlow(oauthParams)
-        ? await fetchWithCredentials(endpoint, payload, challenge.headers())
-        : (await api.post(endpoint, payload, { headers: challenge.headers() })).data
+      // The API client sends the session cookie either way (lib/api.ts).
+      const { data } = await api.post(endpoint, payload, { headers: challenge.headers() })
 
       // A sign-up is answered the same for a new and a taken address, with
       // no session: the next step is the link in the mail.
@@ -98,31 +99,14 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
           window.location.href = buildConsentUrl(oauthParams)
         }, 100)
       } else {
-        router.push('/account')
+        router.push(afterSignInPath())
       }
     } catch (error: any) {
-      console.error('Password auth error:', error)
-      // The backend surfaces breached-password reject as a structured
-      // 400. Show a more useful message than the generic "Authentication
-      // failed" so the user picks a different password.
-      const breached =
-        problemOfError(error).code === 'password_breached' ||
-        error?.body?.error === 'password_breached' ||
-        /password_breached/.test(String(error?.message ?? ''))
-      const challengeMessage = challenge.errorMessage(error)
-      if (challengeMessage) {
-        toast.error(challengeMessage)
-      } else if (breached) {
-        const count =
-          error?.response?.data?.breach_count ?? error?.body?.breach_count ?? '?'
-        toast.error(t('auth.password.error.breached', { count }))
-      } else {
-        toast.error(
-          error?.response?.data?.message ||
-            error.message ||
-            t('auth.password.error.generic'),
-        )
-      }
+      // The refusal's own sentence, in the language of the page (lib/api.ts);
+      // without an answer from the server, that the request did not arrive.
+      setFormError(
+        challenge.errorMessage(error) || error?.response?.data?.message || t('error.network'),
+      )
     } finally {
       challenge.reset()
       setLoading(false)
@@ -134,8 +118,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
   return (
     <Card>
       <CardHeader
-        icon={<Lock className="w-8 h-8 text-white" />}
-        iconClassName="from-gray-600 to-gray-800"
+        icon={<Lock className="w-4 h-4" aria-hidden="true" />}
         title={
           mode === 'login'
             ? t('auth.password.title.login')
@@ -148,7 +131,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         }
       />
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {mode === 'register' && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
@@ -156,29 +139,34 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
           >
             <Input
               type="text"
-              label="Name"
+              name="name"
+              label={t('common.name')}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
+              placeholder={t('form.name.placeholder')}
+              autoComplete="name"
             />
           </motion.div>
         )}
 
         <Input
           type="email"
-          label="Email"
+          name={mode === 'login' ? 'username' : 'email'}
+          label={t('common.email')}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onBlur={() => setEmailTouched(true)}
-          placeholder="your@email.com"
-          autoComplete="email"
+          placeholder="you@example.com"
+          // `username` is what a password manager pairs the saved password with.
+          autoComplete={mode === 'login' ? 'username' : 'email'}
           required
           error={emailError ?? undefined}
         />
 
         <Input
           type={showPassword ? 'text' : 'password'}
-          label="Password"
+          name="password"
+          label={t('common.password')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onBlur={() => setPasswordTouched(true)}
@@ -189,6 +177,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
           isPasswordVisible={showPassword}
           onPasswordToggle={() => setShowPassword(!showPassword)}
           error={passwordError ?? undefined}
+          helper={mode === 'register' ? t('validation.password.rule') : undefined}
         />
 
         {mode === 'login' && (
@@ -200,7 +189,7 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
                 ...oauthParams,
                 loginHint: email || oauthParams.loginHint,
               })}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              className="text-xs text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline"
             >
               {t('auth.password.forgot')}
             </a>
@@ -209,12 +198,14 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
 
         {challenge.widget}
 
+        <FormError message={formError} />
+
         <Button
           type="submit"
           loading={loading}
           disabled={!email || !password || challenge.pending}
-          icon={<Lock className="w-5 h-5" />}
-          className="from-gray-600 to-gray-800 hover:from-gray-700 hover:to-gray-900 mt-6"
+          icon={<Lock className="w-4 h-4" aria-hidden="true" />}
+          className="mt-6"
         >
           {loading
             ? mode === 'login'
@@ -228,8 +219,12 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
 
       <div className="mt-6 text-center">
         <button
-          onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-          className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+          type="button"
+          onClick={() => {
+            setMode(mode === 'login' ? 'register' : 'login')
+            setFormError(null)
+          }}
+          className="text-sm text-[var(--accent)] hover:text-[var(--accent-hover)] hover:underline"
         >
           {mode === 'login'
             ? t('auth.password.switch.toRegister')
@@ -244,27 +239,4 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
       </Card>
     </Card>
   )
-}
-
-// Helper for fetch with credentials (needed for cookies in OAuth flow).
-// Mirrors the /v1 prefix that lib/api.ts applies to axios calls.
-async function fetchWithCredentials(
-  endpoint: string,
-  payload: object,
-  extraHeaders: Record<string, string>,
-) {
-  const url = endpoint.startsWith('/v1/') ? endpoint : `/v1${endpoint}`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...extraHeaders },
-    credentials: 'include',
-    body: JSON.stringify(payload),
-  })
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw Object.assign(new Error(error.message || 'Request failed'), { body: error })
-  }
-
-  return response.json()
 }

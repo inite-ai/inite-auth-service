@@ -18,6 +18,18 @@ describe('StepUpService', () => {
       expect(svc.sessionRank(['magic-link'])).toBe(1);
       expect(svc.sessionRank(['otp'])).toBe(1);
     });
+    it('ranks a mailed link with a mailed code as one factor, and with an authenticator code as two', () => {
+      expect(svc.sessionRank(['magic-link', 'otp'])).toBe(1);
+      expect(svc.sessionRank(['magic-link', 'totp'])).toBe(2);
+      expect(svc.sessionRank(['magic-link', 'totp', 'mfa'])).toBe(2);
+    });
+    it('ranks what the second step of a sign-in states as two factors, whatever the first was', () => {
+      for (const first of [['pwd'], ['otp'], ['siwe'], ['federated'], ['federated', 'saml']]) {
+        expect(svc.sessionRank([...first, 'totp', 'mfa'])).toBe(2);
+        expect(svc.sessionRank([...first, 'backup-code', 'mfa'])).toBe(2);
+      }
+      expect(svc.sessionRank(['totp', 'backup-code'])).toBe(1);
+    });
     it('ranks an empty amr as 0', () => {
       expect(svc.sessionRank([])).toBe(0);
     });

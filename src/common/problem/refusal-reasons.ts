@@ -26,6 +26,7 @@ const INTERNAL_REASONS = [
   'challenge_expired',
   'unknown_credential',
   'counter_regressed',
+  'last_sign_in_method',
   'demo_account',
   'provider_refused',
   'state_mismatch',

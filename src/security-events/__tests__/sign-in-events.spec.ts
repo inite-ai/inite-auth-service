@@ -19,6 +19,7 @@ import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
 } from '../security-events.test-fixture';
+import { noteAttempt } from '../attempt';
 import { ATTEMPT_ROUTES } from '../attempt-routes';
 import { requestContext } from '../../common/request-context';
 
@@ -156,6 +157,16 @@ describe('sign-in success and refusal, per door', () => {
     await run('TelegramAuthController.webapp', {}, () => ({ code: 'c' }));
     expect(captured.records).toEqual([
       expect.objectContaining({ event: 'signin.succeeded', door: 'telegram', subjectUserId: null }),
+    ]);
+  });
+
+  it('and names the account the handler noted, as the Mini App sign-in does', async () => {
+    await run('TelegramAuthController.webapp', {}, () => {
+      noteAttempt({ userId: 'u-telegram' });
+      return { code: 'c' };
+    });
+    expect(captured.records).toEqual([
+      expect.objectContaining({ event: 'signin.succeeded', door: 'telegram', subjectUserId: 'u-telegram' }),
     ]);
   });
 

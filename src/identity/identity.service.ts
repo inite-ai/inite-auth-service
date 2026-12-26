@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { User, Wallet, Passkey } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DidService, DidDocument } from './did.service';
+import { hasWayInWithout, lastWayIn } from '../account/ways-in';
 
 @Injectable()
 export class IdentityService {
@@ -109,6 +110,9 @@ export class IdentityService {
     if (!wallet) {
       throw new NotFoundException('Wallet not found or not owned by user');
     }
+
+    // Refused when nothing else would let the account in afterwards (account/ways-in.ts).
+    if (!(await hasWayInWithout(this.prisma, userId, { wallets: 1 }))) throw lastWayIn('This wallet');
 
     await this.prisma.wallet.delete({ where: { id: walletId } });
   }

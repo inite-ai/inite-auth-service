@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { requestContext } from '../../../common/request-context';
 import { OAuthClientRegistryService } from '../../../oauth/oauth-client-registry.service';
 import { OAuthService } from '../../../oauth/oauth.service';
 import { ConsentService } from '../../../oauth/consent.service';
@@ -85,6 +86,15 @@ describe('Telegram Mini App → authorization code', () => {
         acrValues: 'aal1',
       }),
     );
+  });
+
+  it('notes the account for the sign-in event: this door binds no browser session to read it from', async () => {
+    const { service } = makeWebApp();
+    const data = {} as Parameters<typeof requestContext.run>[0];
+    await requestContext.run(data, () =>
+      service.issueCode(body(signInitData(initDataFields(), BOT_A_TOKEN))),
+    );
+    expect(data.attempt).toMatchObject({ userId: 'u1' });
   });
 
   it('refuses initData signed by a bot not bound to the client, and mints nothing', async () => {

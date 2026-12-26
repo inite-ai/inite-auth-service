@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
@@ -10,6 +10,11 @@ import { TELEGRAM_PROVIDER, toProfile } from './telegram-auth.service';
 import { OAuthAuditService } from '../../audit/oauth-audit.service';
 import { resolveAdminScope } from '../../admin/admin-scope';
 import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../../account/account-state';
+import { hasWayInWithout, lastWayIn } from '../../account/ways-in';
+import { refusal } from '../../common/problem/refusal';
+
+const telegramLinkedMeanwhile = (): ConflictException =>
+  refusal(new ConflictException('This Telegram account was linked a moment ago. Try again.'), 'conflict');
 
 /** A link ticket lives as long as a person needs to sign in on the web and confirm. */
 export const LINK_TICKET_TTL_SECONDS = 15 * 60;
@@ -109,21 +114,32 @@ export class TelegramLinkService {
     });
     let outcome: LinkOutcome;
     if (!existing) {
-      await this.prisma.oAuthIdentity.create({
-        data: {
-          userId,
-          provider: TELEGRAM_PROVIDER,
-          providerSubject: saved.user.id,
-          email: null,
-          emailVerified: false,
-          ...snapshot,
-        },
-      });
+      await this.prisma.oAuthIdentity
+        .create({
+          data: {
+            userId,
+            provider: TELEGRAM_PROVIDER,
+            providerSubject: saved.user.id,
+            email: null,
+            emailVerified: false,
+            ...snapshot,
+          },
+        })
+        .catch((error: unknown) => {
+          // The identity is unique: another request linked this Telegram user a moment ago.
+          if ((error as { code?: unknown })?.code === 'P2002') throw telegramLinkedMeanwhile();
+          throw error;
+        });
       outcome = 'created';
     } else if (existing.userId === userId) {
       await this.prisma.oAuthIdentity.update({ where: { id: existing.id }, data: snapshot });
       outcome = 'unchanged';
     } else {
+      // The account it leaves keeps a way in, or the move is refused: a
+      // Telegram-only account would otherwise be left with none (account/ways-in.ts).
+      if (!(await hasWayInWithout(this.prisma, existing.userId, { identities: 1 }))) {
+        throw lastWayIn('For the account it is linked to now, this Telegram account');
+      }
       await this.prisma.oAuthIdentity.update({
         where: { id: existing.id },
         data: { userId, ...snapshot },
@@ -152,13 +168,17 @@ export class TelegramLinkService {
    * App open no longer finds them. With `telegramId`, only that one.
    */
   async unlink(userId: string, telegramId?: string): Promise<{ removed: number }> {
-    const { count } = await this.prisma.oAuthIdentity.deleteMany({
-      where: {
-        userId,
-        provider: TELEGRAM_PROVIDER,
-        ...(telegramId ? { providerSubject: telegramId } : {}),
-      },
-    });
+    const where = {
+      userId,
+      provider: TELEGRAM_PROVIDER,
+      ...(telegramId ? { providerSubject: telegramId } : {}),
+    };
+    // Refused when nothing else would let the account in afterwards (account/ways-in.ts).
+    const going = await this.prisma.oAuthIdentity.count({ where });
+    if (going > 0 && !(await hasWayInWithout(this.prisma, userId, { identities: going }))) {
+      throw lastWayIn('Telegram');
+    }
+    const { count } = await this.prisma.oAuthIdentity.deleteMany({ where });
     this.logger.auth('Telegram unlinked', { userId, removed: count });
     return { removed: count };
   }

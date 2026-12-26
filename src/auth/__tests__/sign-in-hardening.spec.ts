@@ -3,7 +3,6 @@ import { FederationService } from '../federation/federation.service';
 import { sameState } from '../federation/federation-state-cookie';
 import { OtpService } from '../otp/otp.service';
 import { PasskeyNoticeService } from '../passkey-notice.service';
-import { TelegramLinkService } from '../telegram/telegram-link.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
 
 describe('step-up: two factors are two classes of factor', () => {
@@ -76,28 +75,5 @@ describe('a passkey added or removed is audited and mailed', () => {
       expect.objectContaining({ event: `passkey.${change}`, sub: 'did:key:u', metadata: { userId: 'u1', passkeyId: 'pk1' } }),
     );
     expect(email.sendPasskeyChanged).toHaveBeenCalledWith({ email: 'a@example.com', name: undefined }, change);
-  });
-});
-
-describe('Telegram import door', () => {
-  it('does not attach a Telegram account to an admin or a disabled account, and is audited', async () => {
-    const rows: Record<string, unknown> = {
-      'did:key:admin': { id: 'a', metadata: { isSuperadmin: true }, disabledAt: null },
-      'did:key:off': { id: 'o', metadata: null, disabledAt: new Date() },
-      'did:key:user': { id: 'u', metadata: null, disabledAt: null },
-    };
-    const prisma = {
-      user: { findUnique: async ({ where }: { where: { did: string } }) => rows[where.did] ?? null },
-      oAuthIdentity: { findUnique: async () => null, create: jest.fn(async () => ({})) },
-    };
-    const audit = { record: jest.fn(async () => undefined) };
-    const links = new TelegramLinkService(prisma as never, {} as never, audit as never);
-    const { results } = await links.importLinks(
-      Object.keys(rows).map((user, i) => ({ user, telegram_id: String(1000 + i) })),
-      'product',
-    );
-    expect(results.map((r) => r.outcome)).toEqual(['no_user', 'no_user', 'created']);
-    expect(prisma.oAuthIdentity.create).toHaveBeenCalledTimes(1);
-    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ event: 'telegram.links_imported', clientId: 'product' }));
   });
 });

@@ -7,7 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { TelegramWebAppService } from '../telegram-webapp.service';
 import { TelegramLinkService } from '../telegram-link.service';
-import { TelegramLinkController, TELEGRAM_LINK_SCOPE } from '../telegram-link.controller';
+import { TelegramLinkController } from '../telegram-link.controller';
 import { AuthenticatedUser } from '../../authenticated-user';
 import { makeTelegram } from './telegram-harness';
 import { BOT_A_TOKEN, NOW, initDataFields, signInitData } from './telegram-fixtures';
@@ -41,7 +41,7 @@ function make() {
     new StepUpService(),
     links,
   );
-  const controller = new TelegramLinkController(tg.service, links, tg.bots);
+  const controller = new TelegramLinkController(tg.service, links);
   // An INITE account that exists before any Telegram sign-in.
   const existing = { id: 'acc-1', did: 'did:web:auth:acc-1', email: 'ana@x.io', name: 'Ana' };
   tg.db.users.set(existing.id, existing);
@@ -95,9 +95,9 @@ afterEach(() => jest.restoreAllMocks());
 
 /**
  * A Mini App that serves only existing accounts asks auth not to open one:
- * an unlinked Telegram user gets a ticket, the person signs in on the web and
- * the product redeems the ticket with their token. Neither proof is the
- * product's own.
+ * an unlinked Telegram user gets a ticket, the person signs in to INITE on
+ * the web and redeems the ticket there with their own token. Neither proof
+ * is the product's own.
  */
 describe('Telegram link tickets', () => {
   it('create_user false: no account and no code for an unlinked Telegram user, a ticket instead', async () => {
@@ -153,7 +153,7 @@ describe('Telegram link tickets', () => {
     const { webApp, controller } = make();
     const { link_ticket } = await ticketFor(webApp);
     await expect(
-      controller.link(machine('inite-shop', [TELEGRAM_LINK_SCOPE]), { ticket: link_ticket }),
+      controller.link(machine('inite-shop', ['telegram:link']), { ticket: link_ticket }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -262,62 +262,5 @@ describe('Telegram link tickets', () => {
     const { webApp } = make();
     const res = await webApp.issueCode(body(signInitData(initDataFields(), BOT_A_TOKEN)));
     expect(res).toMatchObject({ code: 'the-code', is_new_user: true });
-  });
-});
-
-/**
- * A first-party product carries over links it verified before auth knew
- * Telegram, so people who linked already keep their account. It never takes
- * a Telegram id away from someone else.
- */
-describe('Telegram link import', () => {
-  it('creates, keeps and reports, by DID or id', async () => {
-    const { controller, tg, existing } = make();
-    tg.db.users.set('acc-2', { id: 'acc-2', did: 'did:web:auth:acc-2', email: null, name: null });
-    tg.db.identities.push({
-      id: 'oi-x',
-      userId: 'acc-2',
-      provider: 'telegram',
-      providerSubject: '777',
-    });
-
-    const out = await controller.importIdentities(machine('inite-shop', [TELEGRAM_LINK_SCOPE]), {
-      links: [
-        { user: existing.did, telegram_id: '424242' },
-        { user: existing.did, telegram_id: '424242' },
-        { user: existing.did, telegram_id: '777' },
-        { user: 'did:web:auth:nobody', telegram_id: '1' },
-        { user: 'not-an-id', telegram_id: '2' },
-      ],
-    });
-    expect(out.results.map((r) => r.outcome)).toEqual([
-      'created',
-      'unchanged',
-      'conflict',
-      'no_user',
-      'invalid',
-    ]);
-    expect(tg.db.identities.find((i) => i.providerSubject === '777')!.userId).toBe('acc-2');
-  });
-
-  it('needs the telegram:link scope on a machine token', async () => {
-    const { controller, existing } = make();
-    const links = [{ user: existing.did, telegram_id: '424242' }];
-    await expect(
-      controller.importIdentities(machine('inite-shop', []), { links }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(
-      controller.importIdentities(person(existing.id), { links }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-  });
-
-  it('refuses a product that has no bot here', async () => {
-    const { controller, existing, tg } = make();
-    await expect(
-      controller.importIdentities(machine('inite-food', [TELEGRAM_LINK_SCOPE]), {
-        links: [{ user: existing.did, telegram_id: '424242' }],
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(tg.db.identities).toHaveLength(0);
   });
 });

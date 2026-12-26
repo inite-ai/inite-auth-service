@@ -769,11 +769,6 @@
     "access": "public: sign-in: the signed SAML assertion is the proof",
     "guards": "none"
   },
-  "POST /v1/auth/telegram/identities/import": {
-    "handler": "TelegramLinkController.importIdentities",
-    "access": "person audience=auth",
-    "guards": "person audience=auth"
-  },
   "POST /v1/auth/telegram/link": {
     "handler": "TelegramLinkController.link",
     "access": "person audience=auth",

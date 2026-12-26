@@ -320,7 +320,13 @@ export class OtpService {
     this.signupPolicy.assertEmailAllowed(email, 'email-code');
     await this.signupPolicy.admitProof({ email, door: 'email-code' });
     await this.signupPolicy.countSignup('email-code');
-    const created = await this.identityService.createIdentity(email);
+    const created = await this.identityService.createIdentity(email).catch((error: unknown) => {
+      // The address is unique: it got an account after the code was mailed.
+      if ((error as { code?: unknown })?.code === 'P2002') return null;
+      throw error;
+    });
+    // The code still proves the mailbox: it signs in to that account.
+    if (!created) return this.resolveOrCreateUser(email);
     logAccountCreated({ door: 'email-code', userId: created.id, contactProven: true });
     const verified = await this.prisma.user.update({
       where: { id: created.id },

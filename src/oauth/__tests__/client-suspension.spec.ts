@@ -290,7 +290,7 @@ describe('introspection (RFC 7662) and a suspended client', () => {
       {} as never,
       fakeSettings({}),
     );
-    const clientAuth = new ClientAuthService(registry, {} as never, { get: () => 'https://auth.example' } as never, {} as never);
+    const clientAuth = new ClientAuthService(registry, {} as never, { get: () => 'https://auth.example' } as never, { isEnabled: () => false, usesMtls: () => false } as never);
     const controller = new OAuthIntrospectionController(clientAuth, introspection);
     const revocation = new OAuthRevocationController(clientAuth, {} as never);
     return { controller, revocation, verifying };

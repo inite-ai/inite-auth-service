@@ -1,4 +1,5 @@
-import { Controller, Post, Body, UseGuards, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Body, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ClientIdThrottlerGuard } from './client-throttler.guard';
@@ -26,11 +27,15 @@ export class OAuthIntrospectionController {
   @Post('introspect')
   @UseGuards(ClientIdThrottlerGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async introspect(@Body('token') token: string, @Body() body: ClientAuthBody) {
+  async introspect(@Body('token') token: string, @Body() body: ClientAuthBody, @Req() req?: Request) {
     if (!token) throw new BadRequestException('token is required');
 
-    // By its secret, or with a client assertion when it is registered for private_key_jwt.
-    const caller = await this.clientAuth.authenticateCaller(body, this.clientAuth.introspectionAudiences());
+    // By the method it is registered for: a secret, a client assertion, a client certificate.
+    const caller = await this.clientAuth.authenticateCaller({
+      body,
+      audiences: this.clientAuth.introspectionAudiences(),
+      req,
+    });
     return this.introspection.introspect(token, caller);
   }
 }

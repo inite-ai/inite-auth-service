@@ -560,6 +560,9 @@ What a document may claim:
   the same client assertion at the revocation (RFC 7009) and introspection
   (RFC 7662) endpoints; the assertion may be made out to the issuer, to that
   endpoint or to the token endpoint. It is not accepted there with a secret.
+  Both endpoints authenticate the caller as the token endpoint does: a client
+  registered for a certificate (RFC 8705) presents it there and is not
+  accepted with a secret either.
   A self-registered client (`dcr_*`, a document) is told only about tokens
   issued to it under the caller rule: a redirect URI it chose does not make
   an origin's tokens its own.

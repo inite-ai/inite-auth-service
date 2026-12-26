@@ -122,27 +122,13 @@ export class ClientAuthService {
   }
 
   /**
-   * The caller of the revocation or introspection endpoint. A client that
-   * presents an assertion is authenticated as at the token endpoint
-   * (private_key_jwt); any other caller as these endpoints always did, by
-   * its secret, or by its id alone when it is public.
+   * The caller of the revocation or introspection endpoint, authenticated as
+   * at the token endpoint: by the method it is registered for (a client
+   * assertion, a client certificate, a secret) and by no weaker one. A
+   * public client is known by its id alone, as these endpoints always did.
    */
-  async authenticateCaller(body: ClientAuthBody, audiences: string[]): Promise<OAuthClient> {
-    const viaAssertion = await this.tryAssertion(body, audiences);
-    if (viaAssertion) return viaAssertion;
-    const client = await this.registry.validateClientWithSecret(body.client_id ?? '', body.client_secret ?? '');
-    // No downgrade, as at the token endpoint: a key client does not get in with a secret.
-    if (client.tokenEndpointAuthMethod === 'private_key_jwt') {
-      throw new UnauthorizedException('client must authenticate with private_key_jwt');
-    }
-    return client;
-  }
-
-  /** The client its assertion proves, or null when the request carries none: the caller then goes on to the secret. */
-  private async tryAssertion(body: ClientAuthBody, audiences: string[]): Promise<OAuthClient | null> {
-    return typeof body.client_assertion === 'string' && body.client_assertion.length > 0
-      ? this.authenticate({ body, audiences })
-      : null;
+  authenticateCaller(input: { body: ClientAuthBody; audiences: string[]; req?: Request }): Promise<OAuthClient> {
+    return this.authenticate(input);
   }
 
   /** Acceptable `aud` values for an assertion sent to the PAR endpoint. */

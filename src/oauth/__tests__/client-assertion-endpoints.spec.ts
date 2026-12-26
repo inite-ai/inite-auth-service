@@ -54,7 +54,7 @@ describe('a private_key_jwt client at the revocation and introspection endpoints
     row({ clientId: 'secret-client', tokenEndpointAuthMethod: 'client_secret_post', jwks: null, clientSecretHash: bcrypt.hashSync(SECRET, 4) });
   const PUBLIC = () => row({ clientId: 'public-client', isPublic: true, tokenEndpointAuthMethod: 'none', jwks: null });
 
-  function build(rows: Row[], payload: Record<string, unknown> = {}) {
+  function build(rows: Row[], payload: Record<string, unknown> = {}, mtls?: Record<string, unknown>) {
     const byId = new Map(rows.map((r) => [r.clientId, r]));
     const lookup = jest.fn(({ where }) => Promise.resolve(byId.get(where.clientId) ?? null));
     const prisma = { oAuthClient: { findFirst: lookup, findUnique: lookup } } as unknown as PrismaService;
@@ -66,7 +66,7 @@ describe('a private_key_jwt client at the revocation and introspection endpoints
       registry,
       new ClientAssertionService(prisma, new ClientJwksService({}, settings), jti as never),
       { get: () => ISSUER } as never,
-      { isEnabled: () => false, usesMtls: () => false } as never,
+      (mtls ?? { isEnabled: () => false, usesMtls: () => false }) as never,
     );
     const tokens = { revokeToken: jest.fn(() => Promise.resolve()) };
     const verifying = { verifyToken: jest.fn().mockResolvedValue(payload) };
@@ -160,6 +160,29 @@ describe('a private_key_jwt client at the revocation and introspection endpoints
       expect(tokens.revokeToken.mock.calls).toEqual([['rt', 'secret-client'], ['rt', 'public-client']]);
       await expect(revocation.revoke('rt', { client_id: 'secret-client', client_secret: 'wrong' })).rejects.toThrow(UnauthorizedException);
       await expect(revocation.revoke('rt', { client_id: 'secret-client' })).rejects.toThrow(/client_secret is required/);
+    });
+  });
+
+  describe('a client registered for a certificate (RFC 8705)', () => {
+    const MTLS = () => row({ clientId: 'mtls-client', tokenEndpointAuthMethod: 'tls_client_auth', jwks: null, clientSecretHash: bcrypt.hashSync(SECRET, 4) });
+    const mtls = (client: Row) => ({
+      isEnabled: () => true,
+      usesMtls: (c: Row) => c.tokenEndpointAuthMethod === 'tls_client_auth',
+      presentedCertificate: (req: { cert?: string }) => req.cert ?? null,
+      authenticate: jest.fn((id: string, cert: string) =>
+        cert === 'its-certificate' && id === client.clientId ? Promise.resolve(client) : Promise.reject(new UnauthorizedException('certificate')),
+      ),
+    });
+
+    it('revokes with its certificate, and is not accepted with a secret in its place', async () => {
+      const client = MTLS();
+      const { revocation, tokens } = build([client], {}, mtls(client));
+      await revocation.revoke('rt', { client_id: 'mtls-client' }, { cert: 'its-certificate' } as never);
+      expect(tokens.revokeToken).toHaveBeenCalledWith('rt', 'mtls-client');
+      tokens.revokeToken.mockClear();
+      await expect(revocation.revoke('rt', { client_id: 'mtls-client' }, { cert: 'another' } as never)).rejects.toThrow(UnauthorizedException);
+      await expect(revocation.revoke('rt', { client_id: 'mtls-client', client_secret: SECRET }, {} as never)).rejects.toThrow(/mTLS/);
+      expect(tokens.revokeToken).not.toHaveBeenCalled();
     });
   });
 

@@ -1,4 +1,5 @@
-import { Controller, Post, Body, UseGuards, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Body, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ClientIdThrottlerGuard } from './client-throttler.guard';
@@ -31,11 +32,15 @@ export class OAuthRevocationController {
   @Post('revoke')
   @UseGuards(ClientIdThrottlerGuard)
   @Throttle({ default: { limit: 30, ttl: 60000 } })
-  async revoke(@Body('token') token: string, @Body() body: ClientAuthBody) {
+  async revoke(@Body('token') token: string, @Body() body: ClientAuthBody, @Req() req?: Request) {
     if (!token) throw new BadRequestException('token is required');
 
-    // By its secret, or with a client assertion when it is registered for private_key_jwt.
-    const caller = await this.clientAuth.authenticateCaller(body, this.clientAuth.revocationAudiences());
+    // By the method it is registered for: a secret, a client assertion, a client certificate.
+    const caller = await this.clientAuth.authenticateCaller({
+      body,
+      audiences: this.clientAuth.revocationAudiences(),
+      req,
+    });
     // The authenticated client, not the id in the body: only its own tokens are revoked.
     const clientId = caller.clientId;
     await this.tokenIssuer.revokeToken(token, clientId);

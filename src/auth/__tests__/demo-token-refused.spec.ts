@@ -176,7 +176,7 @@ describe('POST /oauth/introspect with a demo token', () => {
       fakeSettings({}),
     );
     const controller = new OAuthIntrospectionController(
-      new ClientAuthService(clientRegistry as never, {} as never, { get: () => 'https://auth.example' } as never, {} as never),
+      new ClientAuthService(clientRegistry as never, {} as never, { get: () => 'https://auth.example' } as never, { isEnabled: () => false, usesMtls: () => false } as never),
       introspection,
     );
     return { controller };

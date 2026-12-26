@@ -17,6 +17,7 @@ import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixtur
 describe('IdentityService', () => {
   let accountService: IdentityAccountService;
   let emailService: IdentityEmailService;
+  let accountState: { endSessions: jest.Mock; proveEmail: jest.Mock };
   let mockPrisma: {
     user: {
       findUnique: jest.Mock;
@@ -62,13 +63,14 @@ describe('IdentityService', () => {
       },
     };
 
+    accountState = { endSessions: jest.fn(), proveEmail: jest.fn().mockResolvedValue(true) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         IdentityService,
         IdentityAccountService,
         IdentityEmailService,
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: AccountStateService, useValue: { endSessions: jest.fn(), proveEmail: jest.fn().mockResolvedValue(true) } },
+        { provide: AccountStateService, useValue: accountState },
         { provide: SignupPolicyService, useValue: fakeSignupPolicy() },
         { provide: MailBudgetService, useValue: openMailBudget() },
         {
@@ -115,18 +117,24 @@ describe('IdentityService', () => {
       await expect(accountService.changePassword('1', '', 'ValidPass1')).resolves.not.toThrow();
     });
 
-    it('revokes every outstanding refresh token', async () => {
+    it('ends everything signed in before the change: refresh tokens, links and browser sessions', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: '1', passwordHash: null });
       mockPrisma.user.update.mockResolvedValue({});
 
       await accountService.changePassword('1', '', 'ValidPass1');
 
-      // A password change is what a user does when they suspect compromise;
-      // leaving refresh tokens alive would keep an attacker signed in.
-      expect(mockPrisma.refreshToken.updateMany).toHaveBeenCalledWith({
-        where: { userId: '1', revoked: false },
-        data: { revoked: true, revokedAt: expect.any(Date) },
-      });
+      // A password change is what a person does when they suspect somebody
+      // else is in the account; a browser session left open would keep them in.
+      expect(accountState.endSessions).toHaveBeenCalledWith('1');
+      expect(mockPrisma.user.update.mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(
+        accountState.endSessions.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('ends nothing when the current password is wrong', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: '1', passwordHash: await bcrypt.hash('old', 4) });
+      await expect(accountService.changePassword('1', 'wrongold', 'NewPass1')).rejects.toThrow('incorrect');
+      expect(accountState.endSessions).not.toHaveBeenCalled();
     });
 
     it('should verify current password if set', async () => {

@@ -193,6 +193,7 @@ describe('the way to a verified address stays open', () => {
         findUnique: jest.fn(async () => null),
         findFirst: jest.fn(async () => ({ ...user, passwordResetExpires: new Date(Date.now() + 60_000) })),
         update: jest.fn(async () => user),
+        updateMany: jest.fn(async () => ({ count: 1 })),
       },
     };
     const service = new AuthService(

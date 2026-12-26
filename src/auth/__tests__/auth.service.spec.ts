@@ -27,6 +27,7 @@ describe('AuthService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
     userKnownDevice: { findUnique: jest.Mock; create: jest.Mock };
   };
@@ -56,6 +57,7 @@ describe('AuthService', () => {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       userKnownDevice: {
         findUnique: jest.fn(),
@@ -174,8 +176,8 @@ describe('AuthService', () => {
       ).rejects.toThrow('Invalid credentials');
 
       // Lockout backoff itself lives in LoginSecurityService (see its
-      // own spec); AuthService just hands off the current count.
-      expect(loginSecurity.recordFailedLogin).toHaveBeenCalledWith('user-1', 2);
+      // own spec), which counts in the database.
+      expect(loginSecurity.recordFailedLogin).toHaveBeenCalledWith('user-1');
       expect(loginSecurity.recordAttempt).toHaveBeenCalledWith('invalid');
       expect(loginSecurity.auditLoginFailed).toHaveBeenCalledWith(mockUser.did);
     });
@@ -283,7 +285,7 @@ describe('AuthService', () => {
   describe('resetPassword', () => {
     it('should throw for invalid token', async () => {
       mockPrisma.user.findFirst.mockResolvedValue(null);
-      await expect(service.resetPassword('bad-token', 'newpass')).rejects.toThrow('Invalid reset token');
+      await expect(service.resetPassword('bad-token', 'N3w-long-passphrase!')).rejects.toThrow('Invalid reset token');
     });
 
     it('should throw for expired token', async () => {
@@ -294,7 +296,7 @@ describe('AuthService', () => {
         passwordResetToken: 'hash',
         passwordResetExpires: expired,
       });
-      await expect(service.resetPassword('token', 'newpass')).rejects.toThrow('expired');
+      await expect(service.resetPassword('token', 'N3w-long-passphrase!')).rejects.toThrow('expired');
     });
 
     it('hands back the stored /authorize flow and clears it with the token', async () => {
@@ -311,12 +313,56 @@ describe('AuthService', () => {
       const result = await service.resetPassword('token', 'N3w-long-passphrase!');
 
       expect(result.oauthParams).toEqual(oauthParams);
-      const updateCall = mockPrisma.user.update.mock.calls[0][0];
-      expect(updateCall.data).toMatchObject({
-        passwordResetToken: null,
-        passwordResetExpires: null,
-        passwordResetOAuthParams: Prisma.DbNull,
+      // The link and the flow it carried are taken in one conditional write,
+      // before the password is set.
+      expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: mockUser.id,
+          passwordResetToken: expect.stringMatching(/^[0-9a-f]{64}$/),
+          passwordResetExpires: { gt: expect.any(Date) },
+        },
+        data: {
+          passwordResetToken: null,
+          passwordResetExpires: null,
+          passwordResetOAuthParams: Prisma.DbNull,
+        },
       });
+      expect(mockPrisma.user.updateMany.mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(
+        mockPrisma.user.update.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    const resettable = () => ({
+      ...mockUser,
+      passwordResetToken: 'hash',
+      passwordResetExpires: new Date(Date.now() + 60 * 60 * 1000),
+      passwordResetOAuthParams: null,
+    });
+
+    it('of two requests with one link, the one that does not find it changes nothing', async () => {
+      mockPrisma.user.findFirst.mockResolvedValue(resettable());
+      mockPrisma.user.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.resetPassword('token', 'N3w-long-passphrase!')).rejects.toThrow('Invalid reset token');
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the wrong-password backoff: the new password signs in at once', async () => {
+      mockPrisma.user.findFirst.mockResolvedValue({ ...resettable(), failedLoginCount: 7, lockoutUntil: new Date(Date.now() + 60_000) });
+      mockPrisma.user.update.mockResolvedValue({ ...mockUser });
+
+      await service.resetPassword('token', 'N3w-long-passphrase!');
+
+      expect(mockPrisma.user.update.mock.calls[0][0].data).toMatchObject({ failedLoginCount: 0, lockoutUntil: null });
+    });
+
+    it('refuses a password shorter than the pages allow, and leaves the link usable', async () => {
+      mockPrisma.user.findFirst.mockResolvedValue(resettable());
+      for (const short of ['', 'a', '1234567']) {
+        await expect(service.resetPassword('token', short)).rejects.toThrow('at least 8 characters');
+      }
+      expect(mockPrisma.user.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
     });
   });
 });

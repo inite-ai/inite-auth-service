@@ -67,8 +67,15 @@ export class LoginSecurityService {
    * 5th miss (count becomes 5) starts a 1-minute lock. Each further
    * miss multiplies: 5m, 15m, 1h, 24h, then capped at 24h.
    */
-  async recordFailedLogin(userId: string, currentCount: number): Promise<void> {
-    const next = currentCount + 1;
+  async recordFailedLogin(userId: string): Promise<void> {
+    // Counted in the database, not from the number this request read before
+    // it compared the password: wrong guesses that arrive together each
+    // count, so the lock comes after five of them and not after five rounds.
+    const { failedLoginCount: next } = await this.prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginCount: { increment: 1 } },
+      select: { failedLoginCount: true },
+    });
     const lockoutSchedule = [
       { atFailures: 5, lockMs: 60 * 1000 },           // 1m
       { atFailures: 6, lockMs: 5 * 60 * 1000 },       // 5m
@@ -81,12 +88,9 @@ export class LoginSecurityService {
       .find((t) => next >= t.atFailures);
     const lockoutUntil = tier ? new Date(Date.now() + tier.lockMs) : null;
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { failedLoginCount: next, lockoutUntil },
-    });
-
     if (lockoutUntil) {
+      await this.prisma.user.update({ where: { id: userId }, data: { lockoutUntil } });
+
       this.metrics.accountLockouts.inc();
       emitSecurityEvent({
         event: 'account.locked',

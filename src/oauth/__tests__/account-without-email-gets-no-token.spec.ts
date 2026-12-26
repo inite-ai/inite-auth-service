@@ -192,7 +192,7 @@ describe('an account without an address authorizes nothing', () => {
   it('records no consent', async () => {
     const prisma = prismaWith(NEW_WALLET_ACCOUNT);
     await expect(
-      new ConsentService(prisma as never, ON).record('u1', 'app', 'openid'),
+      new ConsentService(prisma as never, ON).record({ userId: 'u1', clientId: 'app', scope: 'openid' }),
     ).rejects.toMatchObject(DENIED);
     expect(prisma.oAuthConsent.findUnique).not.toHaveBeenCalled();
   });
@@ -226,7 +226,7 @@ describe('an account without an address authorizes nothing', () => {
       .catch(() => undefined);
     expect(prisma.oAuthClient.findUnique).toHaveBeenCalled();
     await new ConsentService(prisma as never, settings)
-      .record('u1', 'app', 'openid')
+      .record({ userId: 'u1', clientId: 'app', scope: 'openid' })
       .catch(() => undefined);
     expect(prisma.oAuthConsent.findUnique).toHaveBeenCalled();
     await expect(

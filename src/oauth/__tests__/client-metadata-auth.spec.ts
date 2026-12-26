@@ -8,6 +8,8 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { Resolve } from '../../common/safe-fetch';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { connectSecurityEventSinks, resetSecurityEventSinks } from '../../security-events/emit';
+import { SECURITY_EVENTS } from '../../security-events/catalogue';
+import { resetDowngradeEvents } from '../client-metadata-refusal';
 import { REFUSAL_REASONS } from '../../common/problem/refusal-reasons';
 import { CLIENT_ASSERTION_TYPE, ClientAssertionService } from '../client-assertion.service';
 import { ClientAuthService } from '../client-auth.service';
@@ -183,6 +185,7 @@ describe('a document client at the token endpoint', () => {
     hits = 0;
     keyHits = 0;
     events = [];
+    resetDowngradeEvents();
     connectSecurityEventSinks({ write: (line) => void events.push(JSON.parse(line)) });
   });
   afterEach(() => resetSecurityEventSinks());
@@ -298,10 +301,14 @@ describe('a document client at the token endpoint', () => {
         await expect(present(await signed())).rejects.toThrow(UnauthorizedException);
       }
       expect(rows.get(id())).toEqual(storedKey());
-      expect(refusals().length).toBeGreaterThan(0);
-      for (const event of refusals()) {
-        expect(event).toMatchObject({ reason: 'auth_method_downgrade', outcome: 'refused', details: { host: 'client.test' } });
-      }
+      // Its own event, a change and never sampled; once for the client, however often it is asked for.
+      expect(events.filter((e) => e.event === 'client.auth_method.downgrade_refused')).toEqual([
+        expect.objectContaining({ outcome: 'refused', details: { host: 'client.test', from: 'private_key_jwt', to: 'none' } }),
+      ]);
+      expect(SECURITY_EVENTS['client.auth_method.downgrade_refused']).toEqual({ outcome: 'refused', class: 'change' });
+      // Not also a sampled refusal, and never the path of the URL.
+      expect(refusals()).toHaveLength(0);
+      expect(JSON.stringify(events)).not.toContain('client.json');
 
       // The document declares the key again: the client is itself again.
       body = keyDoc();

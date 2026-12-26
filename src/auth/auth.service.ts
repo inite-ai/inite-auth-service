@@ -27,6 +27,7 @@ import { AccountStateService, requireAccountState } from '../account/account-sta
 import { refusal } from '../common/problem/refusal';
 import { notifyNewDevice } from './new-device-notice';
 import { noteAttempt } from '../security-events/attempt';
+import { assertPasswordAcceptable } from './password-policy';
 
 
 @Injectable()
@@ -114,6 +115,7 @@ export class AuthService {
     // one no mail can reach, gets no account, by this door or by the code
     // and link ones.
     await this.signupPolicy.assertMayRegister(email, 'password');
+    assertPasswordAcceptable(password);
     // Refuses a password in the HIBP breach corpus; a no-op when HIBP is off.
     await this.enforceHibp(password);
     await this.signupPolicy.countSignup('password');
@@ -197,7 +199,7 @@ export class AuthService {
     if (!isValid) {
       this.loginSecurity.recordAttempt('invalid');
       this.loginSecurity.auditLoginFailed(user.did);
-      await this.loginSecurity.recordFailedLogin(user.id, user.failedLoginCount);
+      await this.loginSecurity.recordFailedLogin(user.id);
       throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials');
     }
 
@@ -326,7 +328,19 @@ export class AuthService {
       throw refusal(new BadRequestException('Reset token expired'), 'invalid_code', 'token_expired');
     }
 
+    assertPasswordAcceptable(newPassword);
     await this.enforceHibp(newPassword);
+
+    // The link is taken before anything is changed, and only by the request
+    // that still finds it: of two that arrive with one link at the same
+    // moment, one sets a password and the other is told the link is spent.
+    const claimed = await this.prisma.user.updateMany({
+      where: { id: user.id, passwordResetToken: tokenHash, passwordResetExpires: { gt: new Date() } },
+      data: { passwordResetToken: null, passwordResetExpires: null, passwordResetOAuthParams: Prisma.DbNull },
+    });
+    if (claimed.count !== 1) {
+      throw refusal(new BadRequestException('Invalid reset token'), 'invalid_code', 'token_invalid');
+    }
 
     // The reset link is the first proof of this address: what was on the
     // account before it does not survive (AccountStateService.proveEmail).
@@ -341,9 +355,10 @@ export class AuthService {
         // The reset link went to this address and came back: that is the
         // proof a verification link asks for (verified-email.ts).
         emailVerified: true,
-        passwordResetToken: null,
-        passwordResetExpires: null,
-        passwordResetOAuthParams: Prisma.DbNull,
+        // The wrong-password backoff was counted against the old password.
+        // (A lock an operator set never gets here: the account is disabled.)
+        failedLoginCount: 0,
+        lockoutUntil: null,
       },
     });
 

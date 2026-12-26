@@ -259,9 +259,11 @@ export class ClientMetadataDocuments {
  */
 function assertNoDowngrade(stored: StoredRow, row: DocumentRow): void {
   if (stored.tokenEndpointAuthMethod === 'private_key_jwt' && row.tokenEndpointAuthMethod === 'none') {
-    throw new MetadataDocumentError(
+    const refused = new MetadataDocumentError(
       'the document no longer declares private_key_jwt for a client that authenticates with it',
       'auth_method_downgrade',
     );
+    refused.methods = { from: stored.tokenEndpointAuthMethod, to: row.tokenEndpointAuthMethod };
+    throw refused;
   }
 }

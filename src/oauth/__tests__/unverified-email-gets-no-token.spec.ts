@@ -94,7 +94,7 @@ describe('an unverified password account authorizes nothing', () => {
 
   it('records no consent', async () => {
     const prisma = prismaWith(UNVERIFIED);
-    await expect(new ConsentService(prisma as never, ON).record('u1', 'app', 'openid')).rejects.toMatchObject(DENIED);
+    await expect(new ConsentService(prisma as never, ON).record({ userId: 'u1', clientId: 'app', scope: 'openid' })).rejects.toMatchObject(DENIED);
     expect(prisma.oAuthConsent.findUnique).not.toHaveBeenCalled();
   });
 
@@ -114,7 +114,7 @@ describe('an unverified password account authorizes nothing', () => {
     // Past the valve: the code path goes on to look the client up.
     await oauth(prisma).createAuthorizationCode(code as never).catch(() => undefined);
     expect(prisma.oAuthClient.findUnique).toHaveBeenCalled();
-    await new ConsentService(prisma as never, ON).record('u1', 'app', 'openid').catch(() => undefined);
+    await new ConsentService(prisma as never, ON).record({ userId: 'u1', clientId: 'app', scope: 'openid' }).catch(() => undefined);
     expect(prisma.oAuthConsent.findUnique).toHaveBeenCalled();
     // The device valve passes too: the answer is about the code, not the account.
     await expect(
@@ -193,6 +193,7 @@ describe('the way to a verified address stays open', () => {
         findUnique: jest.fn(async () => null),
         findFirst: jest.fn(async () => ({ ...user, passwordResetExpires: new Date(Date.now() + 60_000) })),
         update: jest.fn(async () => user),
+        updateMany: jest.fn(async () => ({ count: 1 })),
       },
     };
     const service = new AuthService(

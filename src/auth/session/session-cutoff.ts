@@ -36,6 +36,19 @@ export function stampSession(session: { authAt?: number }): void {
   session.authAt = Date.now();
 }
 
+/**
+ * After `cutSessions` for an account: the session of this request, when it is
+ * that account's, is stamped anew and so is the one session that survives.
+ */
+export async function keepSession(req: Request, userId: string): Promise<void> {
+  const session = req.session;
+  if (!session || session.userId !== userId) return;
+  stampSession(session);
+  await new Promise<void>((resolve, reject) => {
+    session.save((error: unknown) => (error ? reject(error) : resolve()));
+  });
+}
+
 function destroy(req: Request): Promise<void> {
   return new Promise((resolve) => {
     req.session.destroy(() => resolve());

@@ -36,6 +36,7 @@ import { RegenerateBackupCodesDto } from './dto/regenerate-backup-codes.dto';
 import { LinkTonWalletDto } from './dto/link-ton-wallet.dto';
 import { selfProfile } from './self-profile';
 import { Access } from '../access/access.decorator';
+import { keepSession } from '../auth/session/session-cutoff';
 
 @ApiTags('identity')
 @Access.person()
@@ -205,12 +206,16 @@ export class IdentityController {
   async changePassword(
     @CurrentUserId() userId: string,
     @Body() body: ChangePasswordDto,
+    @Req() req: Request,
   ) {
     await this.accountService.changePassword(
       userId,
       body.currentPassword,
       body.newPassword,
     );
+    // Every session of the account was just ended. The one that made the
+    // change, by somebody who knew the current password a moment ago, goes on.
+    await keepSession(req, userId);
     return { success: true, message: 'Password changed successfully' };
   }
 

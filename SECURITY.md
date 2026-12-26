@@ -556,9 +556,19 @@ What a document may claim:
   fetched), and it is fetched under the rules above: no redirect, addresses
   checked on the socket, a size and a time limit, through the relay when one
   is set.
+- A `private_key_jwt` client, registered or made from a document, presents
+  the same client assertion at the revocation (RFC 7009) and introspection
+  (RFC 7662) endpoints; the assertion may be made out to the issuer, to that
+  endpoint or to the token endpoint. It is not accepted there with a secret.
+  Both endpoints authenticate the caller as the token endpoint does: a client
+  registered for a certificate (RFC 8705) presents it there and is not
+  accepted with a secret either.
+  A self-registered client (`dcr_*`, a document) is told only about tokens
+  issued to it under the caller rule: a redirect URI it chose does not make
+  an origin's tokens its own.
 - A client that authenticated with its key is not made public by a later
   document. A read that would do so is refused
-  (`client.metadata.refused`, `reason: auth_method_downgrade`), the row
+  (the `client.auth_method.downgrade_refused` security event, with both methods), the row
   stays as it was, and the client is refused until its document declares
   the key method again. Keys may change: that is rotation.
 - Only a row a document made is refreshed from a document (the
@@ -676,7 +686,17 @@ screen then puts only the scopes this person has not approved for that
 client as the question and lists the ones already allowed apart
 (`new_scope` and `approved_scope` of `/v1/oauth/consent/request`). An
 approval is added to the earlier one, a refusal leaves it as it was, and the
-code is issued for the whole request. A refresh token keeps the scope of the
+code is issued for the whole request. An approval is remembered for the
+resource the request named (RFC 8707;
+draft-ietf-oauth-client-id-metadata-document §10.12): an approval for one
+resource does not answer a request for another, for any client, and an
+approval of a request that named no resource answers only requests that name
+none (`oauth_consent_resources`, one row per approved resource under the
+consent row; disconnecting the application removes them all). Approvals from
+before that table existed were carried over where the `consent.granted`
+security event shows the resource and the scopes the person was shown;
+otherwise the person is asked once for that resource. `GET
+/v1/oauth/consents` lists each resource with its scopes. A refresh token keeps the scope of the
 authorization it came from: it never gains what was approved later, and the
 `scope` parameter of a refresh request cannot add anything. Auth's own
 machine routes answer a token that lacks their scope with 403 and

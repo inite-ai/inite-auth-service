@@ -145,6 +145,17 @@ export type SecurityEvent =
   | (Common & { event: 'client.registered'; clientId: string; via: 'dcr' | 'admin' | 'metadata_document' })
   /** A client_id URL whose metadata document was not accepted: `reason`, and `details.host` only. */
   | (Common & { event: 'client.metadata.refused'; reason: string })
+  /**
+   * A client that authenticates with its key (`private_key_jwt`) published a
+   * metadata document that no longer declares it. The document was refused
+   * and the stored client left as it was. `details.host` is the host of the
+   * client_id URL, `details.from` and `details.to` the stored method and the
+   * one the document declared. Written once an hour per client while it lasts.
+   */
+  | (Common & {
+      event: 'client.auth_method.downgrade_refused';
+      details: { host: string; from: string; to: string };
+    })
   | (Common & Target & { event: 'admin.action'; action: string; failed?: boolean })
   /**
    * A runtime setting was set or reset; `targetId` is its key. `details.old`
@@ -278,6 +289,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'setting.changed': { outcome: 'success', class: 'change' },
   'client.updated': { outcome: 'success', class: 'change' },
   'client.metadata.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
+  'client.auth_method.downgrade_refused': { outcome: 'refused', class: 'change' },
   'client.suspended': { outcome: 'success', class: 'change' },
   'client.resumed': { outcome: 'success', class: 'change' },
   'client.secret_rotated': { outcome: 'success', class: 'change' },

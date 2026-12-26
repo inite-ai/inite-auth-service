@@ -87,6 +87,17 @@ describe('EvmSignatureService', () => {
     expect(await down.signedBy(contract, message, '0x1234')).toBe(false);
   });
 
+  it('refuses an address that answers with what it was sent', async () => {
+    // The magic value is also the selector of the question: an echo of the
+    // call data begins with it, and is not one ABI word.
+    const echo = new OnFakeChain('https://rpc.test', (_to, data) => data);
+    expect(await echo.signedBy(contract, message, '0x1234')).toBe(false);
+    const padded = new OnFakeChain('https://rpc.test', () => MAGIC + '00'.repeat(32));
+    expect(await padded.signedBy(contract, message, '0x1234')).toBe(false);
+    const short = new OnFakeChain('https://rpc.test', () => '0x1626ba7e');
+    expect(await short.signedBy(contract, message, '0x1234')).toBe(false);
+  });
+
   describe('a wallet that is not deployed yet (ERC-6492)', () => {
     const wrapped =
       ethers.AbiCoder.defaultAbiCoder().encode(
@@ -138,6 +149,13 @@ describe('EvmSignatureService', () => {
         ]),
       );
       expect(await refused.signedBy(contract, message, wrapped)).toBe(false);
+      const echoed = new OnFakeChain('https://rpc.test', () =>
+        answer([
+          [true, '0x'],
+          [true, wallet1271.encodeFunctionData('isValidSignature', [hash, '0x1234'])],
+        ]),
+      );
+      expect(await echoed.signedBy(contract, message, wrapped)).toBe(false);
       const garbage = new OnFakeChain('https://rpc.test', none);
       expect(await garbage.signedBy(contract, message, '0x1234' + SUFFIX)).toBe(false);
     });

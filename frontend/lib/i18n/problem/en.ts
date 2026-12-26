@@ -51,6 +51,12 @@ export const enProblem = {
   'problem.detail.emailTaken': 'That address already belongs to another account. Use a different one.',
   'problem.detail.lastWayIn':
     'This is the only way into the account. Add an email address, a password or a passkey first, then remove it.',
+  'problem.second_factor_required':
+    'This account signs in with a second step, and this way of signing in cannot ask for it. Sign in with your password or a passkey on the sign-in page.',
+  'problem.detail.secondStepGone':
+    'This sign-in is no longer waiting for a code. Sign in again.',
+  'problem.detail.totpNotSetUp':
+    'Two-factor sign-in is not set up on this account.',
   'problem.detail.totp': 'That code is not right. Check the authenticator app and enter the current code.',
   'problem.detail.walletTaken': 'This wallet is already linked to another account.',
   'problem.detail.passkeyTaken': 'This passkey is already registered.',

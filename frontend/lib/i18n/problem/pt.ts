@@ -45,6 +45,12 @@ export const ptProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.detail.emailTaken': 'Esse endereço já pertence a outra conta. Use outro.',
   'problem.detail.lastWayIn':
     'Esta é a única forma de entrar na conta. Adicione primeiro um e-mail, uma senha ou uma chave de acesso e depois remova.',
+  'problem.second_factor_required':
+    'Esta conta entra com uma segunda etapa, e esta forma de entrar não consegue pedi-la. Entre com sua senha ou uma chave de acesso na página de login.',
+  'problem.detail.secondStepGone':
+    'Este login não está mais aguardando um código. Entre de novo.',
+  'problem.detail.totpNotSetUp':
+    'A verificação em duas etapas não está configurada nesta conta.',
   'problem.detail.totp': 'O código não está correto. Abra o app autenticador e digite o código atual.',
   'problem.detail.walletTaken': 'Esta carteira já está vinculada a outra conta.',
   'problem.detail.passkeyTaken': 'Esta chave de acesso já está registrada.',

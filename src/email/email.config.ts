@@ -36,6 +36,11 @@ export type EmailTemplateParams =
   | { user: EmailUser; magicLink: string; app: EmailApp }
   | { user: EmailUser; app: EmailApp; deviceInfo?: string };
 
+/** The footer's notice, with the year the mail is sent in. */
+export function copyright(now: Date = new Date()): string {
+  return `© ${now.getUTCFullYear()} INITE. All rights reserved.`;
+}
+
 export const EMAIL_TEMPLATES = {
   welcome: {
     templateName: 'welcome-layout',
@@ -60,7 +65,7 @@ export const EMAIL_TEMPLATES = {
           text: 'Start exploring the INITE ecosystem',
         },
         footer: {
-          copyright: '© 2024 INITE. All rights reserved.',
+          copyright: copyright(),
           questions: 'Questions? Contact us at ',
           privacy: 'Privacy Policy',
           terms: 'Terms of Service',
@@ -89,7 +94,7 @@ export const EMAIL_TEMPLATES = {
         expiry: 'This link will expire in 1 hour.',
         security: 'If you did not request this, please ignore this email or contact support if you have concerns.',
         footer: {
-          copyright: '© 2024 INITE. All rights reserved.',
+          copyright: copyright(),
           questions: 'Questions? Contact us at ',
           privacy: 'Privacy Policy',
           terms: 'Terms of Service',
@@ -123,7 +128,7 @@ export const EMAIL_TEMPLATES = {
         notMeLink: "This wasn't me",
         notMeTail: ': we remove what was started with this address and do not write to it again.',
         footer: {
-          copyright: '© 2024 INITE. All rights reserved.',
+          copyright: copyright(),
           questions: 'Questions? Contact us at ',
           privacy: 'Privacy Policy',
           terms: 'Terms of Service',
@@ -147,7 +152,7 @@ export const EMAIL_TEMPLATES = {
         deviceLabel: 'Device:',
         warning: 'If this wasn\'t you, we recommend changing your password in security settings.',
         footer: {
-          copyright: '© 2024 INITE. All rights reserved.',
+          copyright: copyright(),
           questions: 'Questions? Contact us at ',
           automated: 'This is an automated message, please do not reply.',
         },

@@ -13,8 +13,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { AdminGuard } from '../auth/guards/admin.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../auth/authenticated-user';
-import { resolveAdminScope, AdminScope } from '../admin/admin-scope';
-import { OrganizationsService } from './organizations.service';
+import { resolveAdminScope } from '../admin/admin-scope';
+import { OrganizationsService, type OperatorScope } from './organizations.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpsertMembershipDto } from './dto/upsert-membership.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -32,10 +32,10 @@ import { Access } from '../access/access.decorator';
 export class OrganizationsController {
   constructor(private readonly organizations: OrganizationsService) {}
 
-  private scope(user: AuthenticatedUser): AdminScope {
+  private scope(user: AuthenticatedUser): OperatorScope {
     const scope = resolveAdminScope(user);
     if (!scope) throw new ForbiddenException('admin access required');
-    return scope;
+    return { ...scope, operator: user.kind === 'user' ? user.did : user.clientId };
   }
 
   @Get()

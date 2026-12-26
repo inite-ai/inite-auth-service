@@ -17,6 +17,7 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { assertNotLastSuperadmin } from '../admin/last-superadmin';
 import { SignupQuotaService } from '../common/signup/signup-quota.service';
 import type { EmailDoor, SecurityEvent } from '../security-events/catalogue';
+import { disabledAccount, endMembership, revokeMemberKeys } from '../organizations/membership-end';
 import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
 import { RevocationFeedService } from '../revocation/revocation-feed.service';
 
@@ -252,6 +253,8 @@ export class AccountStateService {
     // A disabled account signs in nowhere, the console included.
     await assertNotLastSuperadmin(this.prisma, user, null);
     const disabledAt = user.disabledAt ?? new Date();
+    const keysEnd = disabledAccount(userId, by);
+    const actor = keysEnd.actor;
     const made = await changeWithSecurityEvents(
       this.prisma,
       async (tx) => {
@@ -263,13 +266,15 @@ export class AccountStateService {
             ...NO_MAILED_TOKENS,
           },
         });
-        return this.endAccess(userId, tx);
+        // A disabled account is a member nowhere: its keys do not wait for it.
+        const keys = await revokeMemberKeys(tx, keysEnd);
+        return { keys, ended: { ...(await this.endAccess(userId, tx)), apiKeysRevoked: keys.length } };
       },
-      (ended) => [
+      ({ keys, ended }) => [
         {
           event: 'account.disabled',
           subjectUserId: userId,
-          actor: by.cause ? { kind: 'system' } : { kind: 'operator', userId: by.actor ?? null },
+          actor,
           details: {
             sub: user.did,
             from: user.disabledAt ? 'disabled' : 'active',
@@ -279,9 +284,10 @@ export class AccountStateService {
             ...ended,
           },
         },
+        ...keys,
         ...(by.also ?? []),
       ],
-    );
+    ).then((done) => done.ended);
     // Once the state is stored and nothing more is issued: every token the
     // account holds is behind this mark at the resource servers.
     const ended = { ...made, feedWritten: await this.closeInFeed(user.did) };
@@ -313,7 +319,9 @@ export class AccountStateService {
   ): Promise<{ signalled: true; feedWritten: boolean }> {
     const user = await this.load(userId);
     if (!isAccountDisabled(user)) throw new BadRequestException('The account is not disabled');
-    const made = await this.endAccess(userId);
+    const made = await endMembership(this.prisma, disabledAccount(userId, { actor: by.actor }), (tx) =>
+      this.endAccess(userId, tx),
+    );
     const ended = { ...made, feedWritten: await this.closeInFeed(user.did) };
     await this.signal(CAEP_EVENTS.accountDisabled, user.did, 'admin_disable');
     await this.audit?.recordRow({

@@ -5,6 +5,16 @@ import { IdentityService } from '../../identity/identity.service';
 import { SsfEmitterService } from '../../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../../ssf/caep-event-types';
 import { emailLookup } from '../../common/email-identity.test-fixture';
+import {
+  apiKeyTable,
+  keyOf,
+  standing,
+  type KeyRow,
+} from '../../organizations/membership-end.test-fixture';
+import {
+  withChangeTransaction,
+  writtenEvents,
+} from '../../security-events/security-events.test-fixture';
 
 const BASE = 'https://auth.example.com';
 const org = { id: 'org-1', companyId: 'co-1' };
@@ -17,8 +27,8 @@ const user = {
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 };
 
-function setup(overrides: Record<string, unknown> = {}) {
-  const prisma = {
+function setup(overrides: Record<string, unknown> = {}, keys: KeyRow[] = []) {
+  const prisma = withChangeTransaction({
     organization: { findUnique: jest.fn().mockResolvedValue(org) },
     membership: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -30,8 +40,9 @@ function setup(overrides: Record<string, unknown> = {}) {
     },
     $queryRaw: emailLookup(),
     user: { update: jest.fn() },
+    apiKey: apiKeyTable(keys),
     ...overrides,
-  };
+  });
   const identity = {
     getIdentityByEmail: jest.fn().mockResolvedValue(null),
     createIdentity: jest.fn().mockResolvedValue(user),
@@ -141,6 +152,104 @@ describe('ScimUsersService', () => {
         companyId: 'co-1',
       }),
     );
+  });
+
+  describe('a deprovisioned person’s API keys in the tenant', () => {
+    const member = (status: string) => ({
+      id: 'm1',
+      userId: 'u1',
+      organizationId: 'org-1',
+      status,
+      externalId: null,
+      user,
+    });
+    const keys = () => [
+      keyOf('theirs-here', { userId: 'u1', organizationId: 'org-1' }),
+      keyOf('theirs-elsewhere', { userId: 'u1', organizationId: 'org-2' }),
+      keyOf('another-person', { userId: 'u2', organizationId: 'org-1' }),
+      keyOf('the-tenant', { userId: null, organizationId: 'org-1' }),
+    ];
+    const left = ['theirs-elsewhere', 'another-person', 'the-tenant'];
+    const ways: Array<[string, (svc: ScimUsersService) => Promise<unknown>]> = [
+      ['DELETE', (svc) => svc.deactivateUser('co-1', 'u1')],
+      [
+        'PATCH active=false',
+        (svc) =>
+          svc.patchUser({
+            companyId: 'co-1',
+            id: 'u1',
+            operations: [{ op: 'replace', path: 'active', value: false }],
+            baseUrl: BASE,
+          }),
+      ],
+      [
+        'PUT active=false',
+        (svc) =>
+          svc.replaceUser({
+            companyId: 'co-1',
+            id: 'u1',
+            body: { userName: 'a@b.com', active: false },
+            baseUrl: BASE,
+          }),
+      ],
+    ];
+
+    it.each(ways)('%s revokes them, with the membership and with an event each', async (_n, run) => {
+      const rows = keys();
+      const { svc, prisma } = setup({}, rows);
+      prisma.membership.findFirst.mockResolvedValue(member('active'));
+      await run(svc);
+      expect(prisma.membership.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'inactive' }) }),
+      );
+      expect(standing(rows)).toEqual(left);
+      expect(rows[0]?.revokedAt).toBeInstanceOf(Date);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(writtenEvents(prisma)).toEqual([
+        expect.objectContaining({
+          event: 'api_key.revoked',
+          actorKind: 'machine',
+          subjectUserId: 'u1',
+          orgId: 'org-1',
+          targetType: 'api_key',
+          targetId: 'theirs-here',
+          details: { cause: 'member_deactivated' },
+        }),
+      ]);
+    });
+
+    it('provisioned again, the person is active and the old key is still revoked', async () => {
+      const rows = keys();
+      const { svc, prisma } = setup({}, rows);
+      prisma.membership.findFirst.mockResolvedValue(member('active'));
+      await svc.deactivateUser('co-1', 'u1');
+      prisma.membership.findFirst.mockResolvedValue(member('inactive'));
+      await svc.patchUser({
+        companyId: 'co-1',
+        id: 'u1',
+        operations: [{ op: 'replace', path: 'active', value: true }],
+        baseUrl: BASE,
+      });
+      expect(prisma.membership.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'active' }) }),
+      );
+      expect(standing(rows)).toEqual(left);
+      expect(writtenEvents(prisma)).toHaveLength(1);
+    });
+
+    it('a change that leaves the person active touches no key', async () => {
+      const rows = keys();
+      const { svc, prisma } = setup({}, rows);
+      prisma.membership.findFirst.mockResolvedValue(member('active'));
+      await svc.replaceUser({
+        companyId: 'co-1',
+        id: 'u1',
+        body: { userName: 'a@b.com', externalId: 'ext-2' },
+        baseUrl: BASE,
+      });
+      expect(standing(rows)).toHaveLength(4);
+      expect(writtenEvents(prisma)).toEqual([]);
+    });
   });
 
   it('getUser 404s when the user has no membership in the tenant', async () => {

@@ -1,3 +1,4 @@
+import { apiKeyTable } from '../../organizations/membership-end.test-fixture';
 import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -204,6 +205,7 @@ describe('AccountStateService', () => {
       refreshToken: { updateMany: jest.fn(async () => ({ count: 2 })) },
       magicLink: { deleteMany: jest.fn(async () => ({ count: 1 })) },
       agent: { updateMany: jest.fn(async () => ({ count: 1 })) },
+      apiKey: apiKeyTable(),
     });
     const audit = { record: jest.fn(async () => undefined), recordRow: jest.fn(async () => undefined) };
     return { service: new AccountStateService(prisma as never, redis as never, audit as never), prisma, redis, audit };

@@ -36,8 +36,12 @@ export type SignupDoor =
  */
 export type EmailDoor = SignupDoor | 'email-change' | 'password-reset';
 
-/** What a challenge (a code, a link, a passkey or wallet challenge) is asked for at. */
-export type ChallengeDoor = 'email-code' | 'magic-link' | 'passkey' | 'wallet' | 'mfa-code';
+/**
+ * What a challenge (a code, a link, a passkey or wallet challenge) is asked for at.
+ * `totp`: the second step of a sign-in was opened for an account with two-factor on;
+ * `details.firstFactor` is the door whose first factor succeeded.
+ */
+export type ChallengeDoor = 'email-code' | 'magic-link' | 'passkey' | 'wallet' | 'mfa-code' | 'totp';
 
 /** Which credential of an account an event is about. */
 export type CredentialKind =
@@ -192,7 +196,10 @@ export type SecurityEvent =
   | (Common & Audited & { event: 'org.owner_transferred' })
   /** `details.cause`: `operator`, `unverified_expired`. */
   | (Common & { event: 'account.deleted' })
-  /** Too many wrong passwords: the account refuses sign-in until `details.lockoutUntil`. */
+  /**
+   * Too many wrong passwords: the account refuses sign-in until `details.lockoutUntil`.
+   * With `details.factor: 'second'`, too many wrong second-factor codes: the second step is held until then.
+   */
   | (Common & { event: 'account.locked'; subjectUserId: string })
   /** A rotated refresh token was presented again: the family it belongs to was revoked. */
   | (Common & { event: 'token.refresh.reuse_detected' })

@@ -27,9 +27,8 @@ import { ChallengeGuard, RequiresChallenge } from '../common/challenge/challenge
 import { SendMagicLinkDto } from './dto/send-magic-link.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
-import { stampSession } from './session/session-cutoff';
 import * as crypto from 'crypto';
-import { establishSession } from './session/establish-session';
+import { completeFirstFactor } from './session/first-factor';
 import { VerifyMagicLinkDto } from './dto/verify-magic-link.dto';
 import { Access } from '../access/access.decorator';
 import { SignInDoor } from '../common/throttle/sign-in-door.decorator';
@@ -133,56 +132,15 @@ export class AuthController {
       body.password,
     );
 
-    if (req.session) {
-      const userId = result.user.id;
-      // The sign-up this browser started outlives the new session when it
-      // is for this account: signing in before following the link does not
-      // make the browser a stranger to its own sign-up.
-      const signup = req.session.signup?.userId === userId ? req.session.signup : undefined;
-
-      await new Promise<void>((resolve, reject) => {
-        req.session.regenerate((err: unknown) => {
-          if (err) {
-            this.logger.error('Session regenerate error', err instanceof Error ? err.message : String(err), { action: 'login' });
-            reject(err);
-            return;
-          }
-
-          req.session.userId = userId;
-          if (signup) req.session.signup = signup;
-          stampSession(req.session);
-          // Password login → 'pwd' AMR.
-          req.session.amr = ['pwd'];
-
-          req.session.save((saveErr: unknown) => {
-            if (saveErr) {
-              this.logger.error('Session save error', saveErr instanceof Error ? saveErr.message : String(saveErr), { action: 'login' });
-              reject(saveErr);
-            } else {
-              this.logger.session('Regenerated and saved', {
-                sessionId: req.session.id,
-                userId: req.session.userId,
-              });
-
-              // Manually set signed session cookie
-              const signedSessionId = 's:' + signature.sign(req.session.id, this.sessionSecret);
-              res.cookie(SESSION_COOKIE, signedSessionId, {
-                httpOnly: true,
-                secure: true,
-                sameSite: 'lax',
-                maxAge: 7 * 24 * 60 * 60 * 1000,
-                path: '/',
-              });
-
-              this.logger.session('Cookie set');
-              resolve();
-            }
-          });
-        });
-      });
-    } else {
-      this.logger.error('No session object available', undefined, { action: 'login' });
-    }
+    // A new session, never the one the browser arrived with; for an account
+    // with two-factor on, the pending second step and no token.
+    const step = await completeFirstFactor(req, res, {
+      sessionSecret: this.sessionSecret,
+      userId: result.user.id,
+      amr: ['pwd'],
+      door: 'password',
+    });
+    if (step.pending) return step.answer;
 
     this.authService.notifyNewDeviceIfNeeded(result.user.id, {
       userAgent: req.get('user-agent') || req.headers['user-agent'],
@@ -248,11 +206,14 @@ export class AuthController {
     res.clearCookie(LINK_REQUESTER_COOKIE, { path: '/' });
 
     // A new session, never the one the browser arrived with.
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       amr: ['magic-link'],
+      door: 'magic-link',
+      oauthParams: result.oauthParams,
     });
+    if (step.pending) return res.json(step.answer);
 
     this.authService.notifyNewDeviceIfNeeded(result.user.id, {
       userAgent: req.get('user-agent') || req.headers['user-agent'],
@@ -299,14 +260,18 @@ export class AuthController {
 
     // A new session, never the one the browser arrived with: the id it came
     // with may be one somebody else knows, or the session of another account.
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       // What was proven is the mailed link. The password is the one this
       // request chose, which is not knowledge of anything: `pwd` here, with
       // a mailed code on top, would read as two factors (step-up.service.ts).
       amr: ['magic-link'],
+      door: 'password-reset',
+      oauthParams: result.oauthParams,
     });
+    // The password is changed; the session waits for the second step.
+    if (step.pending) return step.answer;
     if (req.session) this.logger.session('Set after password reset', { userId: result.user.id });
 
     this.logger.auth('Password reset successful', { userId: result.user.id });

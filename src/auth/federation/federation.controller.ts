@@ -15,7 +15,7 @@ import { FederationService } from './federation.service';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { sameState, STATE_COOKIE } from './federation-state-cookie';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
@@ -115,11 +115,17 @@ export class FederationController {
     // Fresh session id (no fixation), the user bound, the signed first-party
     // cookie set. RFC 8176 has no dedicated "federated" value; the assertion
     // came from an external IdP.
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       amr: ['federated'],
+      door: 'federation',
+      returnTo: result.returnTo,
     });
+    if (step.pending) {
+      res.redirect(step.redirectTo);
+      return;
+    }
 
     this.logger.auth('Federated login complete', {
       provider,

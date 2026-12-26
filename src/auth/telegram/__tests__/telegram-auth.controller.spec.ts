@@ -3,6 +3,13 @@ import { TelegramAuthController } from '../telegram-auth.controller';
 import { TelegramWebAppService } from '../telegram-webapp.service';
 import { fakeConfig, makeTelegram } from './telegram-harness';
 import { BOT_A_TOKEN, NOW, signWidget, widgetFields } from './telegram-fixtures';
+import { fakeSecondStepGate } from '../../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 const ENV = {
   FRONTEND_URL: 'https://auth.example',

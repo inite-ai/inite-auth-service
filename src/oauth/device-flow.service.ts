@@ -203,18 +203,23 @@ export class DeviceFlowService {
     if (row.status !== 'pending') {
       throw new BadRequestException(`Device code is ${row.status}`);
     }
-    return this.prisma.deviceAuthorization.update({
-      where: { id: row.id },
-      data: { status: 'approved', userId: opts.userId, passkeyAuthAt: opts.passkeyAt ?? null },
+    // Only a code that is still pending is approved: a decision made in
+    // another tab between the read above and this write stands.
+    const approval = { status: 'approved', userId: opts.userId, passkeyAuthAt: opts.passkeyAt ?? null };
+    const { count } = await this.prisma.deviceAuthorization.updateMany({
+      where: { id: row.id, status: 'pending' },
+      data: approval,
     });
+    if (count !== 1) throw new BadRequestException('Device code is no longer pending');
+    return { ...row, ...approval };
   }
 
   async deny(userCode: string): Promise<void> {
     const row = await this.findByUserCode(userCode);
     if (!row) return;
     if (row.status !== 'pending') return;
-    await this.prisma.deviceAuthorization.update({
-      where: { id: row.id },
+    await this.prisma.deviceAuthorization.updateMany({
+      where: { id: row.id, status: 'pending' },
       data: { status: 'denied' },
     });
   }
@@ -282,7 +287,12 @@ export class DeviceFlowService {
 
     // Single-use: invalidate the device_code now so a successful
     // poll can't be replayed.
-    await this.prisma.deviceAuthorization.delete({ where: { id: row.id } });
+    // Conditional, so of two polls that both read the approved row one
+    // redeems it and the other is told the grant is gone (RFC 6749 §5.2).
+    const { count } = await this.prisma.deviceAuthorization.deleteMany({
+      where: { id: row.id, status: 'approved' },
+    });
+    if (count !== 1) throw new BadRequestException({ error: 'invalid_grant' });
 
     return row;
   }

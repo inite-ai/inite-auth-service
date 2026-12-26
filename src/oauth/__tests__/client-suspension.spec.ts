@@ -290,15 +290,16 @@ describe('introspection (RFC 7662) and a suspended client', () => {
       {} as never,
       fakeSettings({}),
     );
-    const controller = new OAuthIntrospectionController(registry, introspection);
-    const revocation = new OAuthRevocationController(registry, {} as never);
+    const clientAuth = new ClientAuthService(registry, {} as never, { get: () => 'https://auth.example' } as never, { isEnabled: () => false, usesMtls: () => false } as never);
+    const controller = new OAuthIntrospectionController(clientAuth, introspection);
+    const revocation = new OAuthRevocationController(clientAuth, {} as never);
     return { controller, revocation, verifying };
   }
   const resourceServer = confidential({ clientId: 'resource-server' });
 
   it('a suspended client cannot introspect, and the token is not even read', async () => {
     const { controller, verifying } = build([confidential(SUSPENDED)], { sub: 'did:key:u' });
-    await expect(controller.introspect('a.jwt', 'partner-app', SECRET)).rejects.toBeInstanceOf(
+    await expect(controller.introspect('a.jwt', { client_id: 'partner-app', client_secret: SECRET })).rejects.toBeInstanceOf(
       ClientSuspendedException,
     );
     expect(verifying.verifyToken).not.toHaveBeenCalled();
@@ -312,7 +313,7 @@ describe('introspection (RFC 7662) and a suspended client', () => {
       aud: 'https://api.example',
       exp: NOW + 300,
     });
-    await expect(controller.introspect('a.jwt', 'resource-server', SECRET)).resolves.toEqual({
+    await expect(controller.introspect('a.jwt', { client_id: 'resource-server', client_secret: SECRET })).resolves.toEqual({
       active: false,
     });
   });
@@ -325,14 +326,14 @@ describe('introspection (RFC 7662) and a suspended client', () => {
       aud: 'https://api.example',
       exp: NOW + 300,
     });
-    await expect(controller.introspect('a.jwt', 'resource-server', SECRET)).resolves.toMatchObject({
+    await expect(controller.introspect('a.jwt', { client_id: 'resource-server', client_secret: SECRET })).resolves.toMatchObject({
       active: true,
     });
   });
 
   it('a suspended client cannot revoke either: it is refused before any token is touched', async () => {
     const { revocation } = build([confidential(SUSPENDED)], {});
-    await expect(revocation.revoke('rt', 'partner-app', SECRET)).rejects.toBeInstanceOf(
+    await expect(revocation.revoke('rt', { client_id: 'partner-app', client_secret: SECRET })).rejects.toBeInstanceOf(
       ClientSuspendedException,
     );
   });

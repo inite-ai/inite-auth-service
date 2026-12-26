@@ -766,12 +766,34 @@ model OAuthConsent {
   createdAt DateTime @default(now()) @map("createdAt")
   updatedAt DateTime @updatedAt @map("updatedAt")
 
-  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  client OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    OAuthClient            @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  /// What was approved for each resource the application named (RFC 8707).
+  /// `scopes` above is what was approved for requests that named none.
+  resources OAuthConsentResource[]
 
   @@unique([userId, clientId])
   @@index([clientId])
   @@map("oauth_consents")
+}
+
+/// What a person approved for one resource (RFC 8707) of an application:
+/// an approval for one resource does not answer a request for another
+/// (draft-ietf-oauth-client-id-metadata-document §10.12, RFC 9700 §4.14.2).
+/// A child of the consent row: disconnecting the application removes it.
+model OAuthConsentResource {
+  id        String   @id @default(uuid()) @db.Uuid
+  consentId   String   @map("consentId") @db.Uuid
+  /// The resource indicator as the request gave it (RFC 8707), compared as a string.
+  resourceUri String   @map("resourceUri")
+  scopes      String[] @default([])
+  createdAt DateTime @default(now()) @map("createdAt")
+  updatedAt DateTime @updatedAt @map("updatedAt")
+
+  consent OAuthConsent @relation(fields: [consentId], references: [id], onDelete: Cascade)
+
+  @@unique([consentId, resourceUri])
+  @@map("oauth_consent_resources")
 }
 
 /// Security events (src/security-events/catalogue.ts): who signed in through

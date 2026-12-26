@@ -81,6 +81,7 @@ export class OAuthController {
       clientId: p.clientId,
       scope: grantedScope,
       authorizationDetails: p.authorizationDetails,
+      resource: p.resource,
     });
     if (!mustAsk) {
       this.logger.oauth('Consent not needed — issuing code', { clientId: p.clientId, userId });
@@ -134,6 +135,7 @@ export class OAuthController {
       clientId: p.clientId,
       scope: grantedScope,
       authorizationDetails: p.authorizationDetails,
+      resource: p.resource,
     });
     if (mustAsk) {
       return this.redirectWithError(res, p, [

@@ -16,6 +16,9 @@ export type MetadataRefusal = RefusalReason &
 
 /** A client metadata document that could not be fetched or says what a client may not claim. */
 export class MetadataDocumentError extends Error {
+  /** For `auth_method_downgrade`: the stored method and the one the document declared. */
+  methods?: { from: string; to: string };
+
   constructor(
     message: string,
     readonly reason: MetadataRefusal = 'document_invalid',

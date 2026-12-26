@@ -55,7 +55,7 @@ export interface VerifyTonProofInput {
   /** Base64 BOC of the wallet's state-init, used to bind key to address. */
   walletStateInit: string;
   proof: TonProof;
-  /** Domain this server accepts proofs for (RP_ID). */
+  /** Domain this server accepts proofs for: the host of RP_ORIGIN. */
   expectedDomain: string;
   /** The single-use payload this server issued for this attempt. */
   expectedPayload: string;

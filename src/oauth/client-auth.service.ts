@@ -102,6 +102,35 @@ export class ClientAuthService {
     return this.audiencesFor('/v1/oauth/token');
   }
 
+  /** Acceptable `aud` values for an assertion sent to the revocation endpoint (RFC 7009). */
+  revocationAudiences(): string[] {
+    return this.sideEndpointAudiences('/v1/oauth/revoke');
+  }
+
+  /** Acceptable `aud` values for an assertion sent to the introspection endpoint (RFC 7662). */
+  introspectionAudiences(): string[] {
+    return this.sideEndpointAudiences('/v1/oauth/introspect');
+  }
+
+  /**
+   * The issuer, the endpoint itself, or the token endpoint: clients commonly
+   * sign one assertion audience for every endpoint they authenticate at
+   * (OIDC Core §9 names the token endpoint).
+   */
+  private sideEndpointAudiences(path: string): string[] {
+    return [...new Set([...this.audiencesFor(path), ...this.tokenAudiences()])];
+  }
+
+  /**
+   * The caller of the revocation or introspection endpoint, authenticated as
+   * at the token endpoint: by the method it is registered for (a client
+   * assertion, a client certificate, a secret) and by no weaker one. A
+   * public client is known by its id alone, as these endpoints always did.
+   */
+  authenticateCaller(input: { body: ClientAuthBody; audiences: string[]; req?: Request }): Promise<OAuthClient> {
+    return this.authenticate(input);
+  }
+
   /** Acceptable `aud` values for an assertion sent to the PAR endpoint. */
   parAudiences(): string[] {
     return this.audiencesFor('/v1/oauth/par');

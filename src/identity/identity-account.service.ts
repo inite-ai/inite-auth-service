@@ -5,9 +5,9 @@ import { EmailService } from '../email/email.service';
 import { IdentityService } from './identity.service';
 import * as bcrypt from 'bcryptjs';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
-import { ERASED_REPLAY, keptPairsIn } from '../oauth/refresh-grace';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { refusal } from '../common/problem/refusal';
+import { AccountStateService, requireAccountState } from '../account/account-state.service';
 
 @Injectable()
 export class IdentityAccountService {
@@ -17,6 +17,7 @@ export class IdentityAccountService {
     private readonly emailService: EmailService,
     private readonly identityService: IdentityService,
     @Optional() private readonly ssf?: SsfEmitterService,
+    @Optional() private readonly accountState?: AccountStateService,
   ) {}
 
   /**
@@ -81,19 +82,11 @@ export class IdentityAccountService {
       data: { passwordHash: newPasswordHash },
     });
 
-    // Cut every outstanding refresh token. A password change is the move a
-    // user makes when they think someone else is in the account, and it was
-    // previously cosmetic against an attacker already holding a refresh
-    // token — that token stayed valid for its full 7 days.
-    await this.prisma.refreshToken.updateMany({
-      where: { userId, revoked: false },
-      data: { revoked: true, revokedAt: new Date() },
-    });
-    // ...and every pair kept for the refresh reuse grace.
-    await this.prisma.refreshToken.updateMany({
-      where: keptPairsIn({ userId }),
-      data: ERASED_REPLAY,
-    });
+    // A password change is the move a person makes when they think someone
+    // else is in the account: refresh tokens, sign-in links and every browser
+    // session signed in before now end here (AccountStateService.endSessions).
+    // The controller keeps the session that made the change.
+    await requireAccountState(this.accountState).endSessions(userId);
 
     // Notify so the user has a compromise-recovery surface (the
     // email contains the password-reset link). Fire-and-forget: the

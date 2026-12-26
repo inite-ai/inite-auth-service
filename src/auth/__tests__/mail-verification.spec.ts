@@ -67,7 +67,7 @@ describe('a password sign-up answers the same for every address', () => {
     ['a disabled account', { ...WAITING, disabledAt: new Date() }, { userId: null, own: false, verifiedOwner: false }],
   ])('%s', async (_label, existing, expected) => {
     const { service, prisma, identity } = authService(existing);
-    await expect(service.registerWithPassword('a@mailbox.example', 'pw', 'N')).resolves.toEqual(expected);
+    await expect(service.registerWithPassword('a@mailbox.example', 'a-long-passphrase', 'N')).resolves.toEqual(expected);
     // An account that exists is never written to: the password typed now is not stored.
     expect(identity.createIdentity).toHaveBeenCalledTimes(existing ? 0 : 1);
     expect(prisma.user.update).toHaveBeenCalledTimes(existing ? 0 : 1);
@@ -76,7 +76,7 @@ describe('a password sign-up answers the same for every address', () => {
   it('two sign-ups for one address at once: the second is answered like a taken address', async () => {
     const { service, identity } = authService(null);
     identity.createIdentity.mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
-    await expect(service.registerWithPassword('a@mailbox.example', 'pw')).resolves.toMatchObject({ userId: null });
+    await expect(service.registerWithPassword('a@mailbox.example', 'a-long-passphrase')).resolves.toMatchObject({ userId: null });
   });
 
   it('the controller returns one answer, no token, and causes the one mail that fits', async () => {
@@ -87,7 +87,7 @@ describe('a password sign-up answers the same for every address', () => {
       const req = request();
       const res = response();
       const answer = await controller.registerWithPassword(
-        { email: 'a@mailbox.example', password: 'pw' } as never,
+        { email: 'a@mailbox.example', password: 'a-long-passphrase' } as never,
         req,
         res as never,
       );
@@ -109,7 +109,7 @@ describe('a password sign-up answers the same for every address', () => {
     const { service } = authService(null);
     const controller = new AuthController(service, { get: () => 'secret' } as never, undefined);
     const req = request(false);
-    await controller.registerWithPassword({ email: 'a@mailbox.example', password: 'pw' } as never, req, response() as never);
+    await controller.registerWithPassword({ email: 'a@mailbox.example', password: 'a-long-passphrase' } as never, req, response() as never);
     expect((req as { session: { signup: { own: boolean } } }).session.signup.own).toBe(false);
   });
 });

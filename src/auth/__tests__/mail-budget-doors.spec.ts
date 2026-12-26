@@ -77,7 +77,7 @@ function identityEmail(budget: MailBudgetService, user: Record<string, unknown>)
 describe('a password sign-up sends one mail, and it is not the welcome', () => {
   it('registration itself sends no welcome mail', async () => {
     const { service, email } = authService(openMailBudget());
-    await service.registerWithPassword('someone@mailbox.example', 'pw', 'N');
+    await service.registerWithPassword('someone@mailbox.example', 'a-long-passphrase', 'N');
     expect(email.sendWelcome).not.toHaveBeenCalled();
   });
 

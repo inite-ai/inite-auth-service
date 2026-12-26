@@ -7,6 +7,7 @@ import { IdentityController } from '../../identity/identity.controller';
 import { StepUpService } from '../../oauth/step-up.service';
 import { SessionController } from '../../session/session.controller';
 import { PasskeyController } from '../passkey.controller';
+import { TelegramLinkController } from '../telegram/telegram-link.controller';
 import { lastAuthenticatedAt, RecentAuthGuard, sensitiveActionMaxAge } from '../recent-auth.guard';
 
 /**
@@ -155,6 +156,7 @@ describe('which routes ask for a recent sign-in', () => {
       'verifyRegistration',
     ]);
     expect(guarded(SessionController)).toEqual(['revokeAllSessions']);
+    expect(guarded(TelegramLinkController)).toEqual(['link', 'unlink']);
   });
 
   it("each of them takes Auth's own token only, never a product's access token", () => {
@@ -162,11 +164,13 @@ describe('which routes ask for a recent sign-in', () => {
       IdentityController as never,
       PasskeyController as never,
       SessionController as never,
+      TelegramLinkController as never,
     ]);
     const handlers = [
       ...guarded(IdentityController).map((h) => `IdentityController.${h}`),
       ...guarded(PasskeyController).map((h) => `PasskeyController.${h}`),
       ...guarded(SessionController).map((h) => `SessionController.${h}`),
+      ...guarded(TelegramLinkController).map((h) => `TelegramLinkController.${h}`),
       'SessionController.revokeSession',
       'IdentityController.updateProfile',
     ];

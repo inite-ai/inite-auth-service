@@ -6,6 +6,13 @@ import type { PasskeyService } from '../passkey.service';
 import { establishSession } from '../session/establish-session';
 import { authenticationBody, registrationBody } from './passkey-response.fixture';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
+import { fakeSecondStepGate } from '../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 jest.mock('../session/establish-session', () => ({
   establishSession: jest.fn().mockResolvedValue(undefined),

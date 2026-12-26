@@ -76,6 +76,10 @@ export class RequestObjectService {
       const value = record[key];
       if (typeof value === 'string') out[key] = value;
     }
+    // OIDC max_age is a JSON number in a request object (Core §6.1).
+    if (typeof record.max_age === 'number' || typeof record.max_age === 'string') {
+      out.max_age = record.max_age;
+    }
     // RFC 9396 inside a JAR carries authorization_details as a native JSON
     // array; normalize it to the raw string the downstream validator expects.
     const details = record.authorization_details;

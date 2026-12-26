@@ -43,16 +43,16 @@ export const esAccount: Partial<Dict> = {
   'account.email.resent': 'Correo de verificación enviado',
   'account.email.pending.title': 'El cambio de correo está pendiente de confirmación',
   'account.email.pending.body':
-    'Enviamos un enlace de confirmación a {email}. Tu correo cambiará en cuanto lo abras.',
+    'Si {email} se puede usar, un enlace de confirmación va en camino. Tu correo cambiará en cuanto lo abras en un navegador con la sesión de esta cuenta iniciada.',
   'account.email.pending.cancel': 'Cancelar cambio',
   'account.email.pending.cancelled': 'Cambio de correo cancelado',
   'account.email.sheet.title': 'Cambiar correo electrónico',
   'account.email.sheet.subtitle':
-    'Enviaremos un enlace de confirmación al nuevo correo. Nada cambia hasta que lo abras.',
+    'Si el nuevo correo se puede usar, le enviaremos un enlace de confirmación. Nada cambia hasta que lo abras.',
   'account.email.sheet.new': 'Nuevo correo electrónico',
   'account.email.sheet.password': 'Confirma con tu contraseña',
   'account.email.sheet.submit': 'Enviar enlace de confirmación',
-  'account.email.sheet.sent': 'Enviamos el enlace de confirmación a tu nuevo correo',
+  'account.email.sheet.sent': 'Si la dirección se puede usar, le enviamos un enlace de confirmación',
   'account.email.error.same': 'Ese ya es tu correo electrónico',
 
   // Security overview

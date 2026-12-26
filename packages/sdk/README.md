@@ -24,6 +24,10 @@ const { user, accessToken } = await auth.loginWithPassword({
   password: '••••',
 })
 
+// An account with two-step sign-in (an authenticator app) is not signed in
+// by its password alone: loginWithPassword throws, and the person signs in
+// on the hosted page (`${baseUrl}/login`), where the code is asked for.
+
 auth.onAuthStateChange((session) => {
   console.log(session) // { user, accessToken } | null
 })

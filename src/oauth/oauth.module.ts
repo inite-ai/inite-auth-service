@@ -6,6 +6,7 @@ import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { OAuthTokenIssuerService } from './oauth-token-issuer.service';
 import { PersonalWorkspaceService } from './personal-workspace.service';
 import { OAuthM2mService } from './oauth-m2m.service';
+import { ExchangePartyService } from './exchange-party.service';
 import { OAuthOriginsService } from './oauth-origins.service';
 import { OAuthController } from './oauth.controller';
 import { AuthorizeRequestResolver } from './authorize-request-resolver.service';
@@ -25,6 +26,7 @@ import { StepUpService } from './step-up.service';
 import { TokenEndpointThrottlerGuard } from './token-throttler.guard';
 import { BackchannelLogoutService } from './backchannel-logout.service';
 import { ParService } from './par.service';
+import { AuthFreshnessService } from './auth-freshness.service';
 import { DeviceFlowService } from './device-flow.service';
 import { SystemClientsSeeder } from './system-clients.seeder';
 import { AgentsService } from './agents.service';
@@ -46,6 +48,7 @@ import { AuthModule } from '../auth/auth.module';
 import { EmailModule } from '../email/email.module';
 import { ClientIdThrottlerGuard } from './client-throttler.guard';
 import { DemoGrantService } from './demo-grant.service';
+import { DemoGrantBudget } from './demo-grant-budget.service';
 import { DemoGrantThrottlerGuard } from './demo-grant-throttler.guard';
 
 import { OAuthConsentController } from './oauth-consent.controller';
@@ -67,6 +70,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     OAuthTokenIssuerService,
     PersonalWorkspaceService,
     OAuthM2mService,
+    ExchangePartyService,
     OAuthOriginsService,
     TokenGrantService,
     PkceService,
@@ -75,8 +79,10 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     ClientIdThrottlerGuard,
     DemoGrantThrottlerGuard,
     DemoGrantService,
+    DemoGrantBudget,
     BackchannelLogoutService,
     ParService,
+    AuthFreshnessService,
     DeviceFlowService,
     SystemClientsSeeder,
     ConsentService,

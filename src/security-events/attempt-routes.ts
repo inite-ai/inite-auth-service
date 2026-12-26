@@ -77,7 +77,8 @@ export const ATTEMPT_ROUTES: Readonly<Record<string, AttemptRoute>> = {
   'OtpController.requestMfa': challenge('mfa-code'),
   'OtpController.verifyMfa': stepUp('step-up'),
   'PasskeyStepUpController.verify': stepUp('passkey'),
-  'IdentityController.verify2FA': stepUp('totp'),
+  // Success is written where the session is raised: a right code with no session to raise is not a step-up.
+  'TwoFactorStepUpController.verify': { kind: 'totp', refused: 'step_up.refused' },
   // Credentials of an account
   'IdentityController.changePassword': credential('password', 'changed'),
   // Success is `email.change_requested` / `email.verified`, written where it happens.

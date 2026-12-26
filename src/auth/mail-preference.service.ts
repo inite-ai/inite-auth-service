@@ -7,6 +7,7 @@ import { NotMeLinkService } from '../common/mail-budget/not-me-link.service';
 import { recipientDomain } from '../common/mail-budget/mail-address';
 import { IdentityEmailService } from '../identity/identity-email.service';
 import { refusal } from '../common/problem/refusal';
+import { normaliseEmail } from '../common/email-identity';
 
 /** Stable names of the log lines. */
 export const MAIL_NOT_ME_EVENT = 'mail.not_me';
@@ -44,9 +45,11 @@ export class MailPreferenceService {
     if (!address) throw refusal(new BadRequestException('This link is no longer valid'), 'invalid_code', 'token_invalid');
 
     const accountRemoved = await this.unverified.removePending(address);
-    await this.prisma.user.updateMany({ where: { pendingEmail: address }, data: NO_PENDING_CHANGE });
-    await this.prisma.magicLink.deleteMany({ where: { email: address, used: false } });
-    await this.redis.del(`otp:code:login:email:${address.toLowerCase()}`);
+    // Rows written before addresses were stored in lower case keep the spelling they were asked with.
+    const spellings = { in: [address, normaliseEmail(address)] };
+    await this.prisma.user.updateMany({ where: { pendingEmail: spellings }, data: NO_PENDING_CHANGE });
+    await this.prisma.magicLink.deleteMany({ where: { email: spellings, used: false } });
+    await this.redis.del(`otp:code:login:email:${normaliseEmail(address)}`);
     await this.suppressions.suppress(address, { reason: 'not_me', source: 'page' });
     this.logger.log(
       `${MAIL_NOT_ME_EVENT} ${JSON.stringify({ domain: recipientDomain(address), accountRemoved })}`,

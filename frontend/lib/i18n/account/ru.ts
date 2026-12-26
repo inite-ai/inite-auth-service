@@ -40,16 +40,16 @@ export const ruAccount: Partial<Dict> = {
   'account.email.resent': 'Письмо с подтверждением отправлено',
   'account.email.pending.title': 'Смена email ждёт подтверждения',
   'account.email.pending.body':
-    'Мы отправили ссылку на {email}. Адрес сменится, когда вы её откроете.',
+    'Если адрес {email} можно использовать, ссылка для подтверждения уже в пути. Адрес сменится, когда вы откроете её в браузере, где выполнен вход в этот аккаунт.',
   'account.email.pending.cancel': 'Отменить смену',
   'account.email.pending.cancelled': 'Смена email отменена',
   'account.email.sheet.title': 'Смена адреса email',
   'account.email.sheet.subtitle':
-    'Отправим ссылку на новый адрес. До перехода по ней ничего не изменится.',
+    'Если новый адрес можно использовать, отправим на него ссылку. До перехода по ней ничего не изменится.',
   'account.email.sheet.new': 'Новый адрес email',
   'account.email.sheet.password': 'Подтвердите паролем',
   'account.email.sheet.submit': 'Отправить ссылку',
-  'account.email.sheet.sent': 'Ссылка отправлена на новый адрес',
+  'account.email.sheet.sent': 'Если адрес можно использовать, мы отправили на него ссылку',
   'account.email.error.same': 'Это и есть ваш текущий адрес',
 
   'account.security.title': 'Безопасность',

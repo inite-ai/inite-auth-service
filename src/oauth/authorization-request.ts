@@ -8,6 +8,7 @@ import { assertResourceAllowed, assertResourceNamed } from './resource-registry'
 import { assertS256Method } from './pkce-method';
 import { suspendedAtAuthorize } from './client-suspension';
 import { rawHasWalletGrant, withWalletAcr, withWalletScopeGrant } from './wallet-grant';
+import { maxAgeSeconds } from './max-age';
 
 export interface AuthorizationRequestDeps {
   clientRegistry: Pick<OAuthClientRegistryService, 'validateClient' | 'validateRedirectUri' | 'validateGrantType'>;
@@ -59,6 +60,8 @@ export async function checkAuthorizationRequest(
   // We advertise S256-only in the OIDC discovery document, so reject the
   // weaker `plain` method instead of silently accepting it.
   if (p.codeChallengeMethod) assertS256Method(p.codeChallengeMethod);
+  // OIDC Core §3.1.2.1: max_age is a non-negative number of seconds.
+  maxAgeSeconds(p.maxAge);
 
   // `wallet:pay` is the wallet grant with its default limits.
   p.authorizationDetails = withWalletScopeGrant(grantedScope, p.authorizationDetails);

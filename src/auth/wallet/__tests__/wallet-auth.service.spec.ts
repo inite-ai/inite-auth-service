@@ -238,6 +238,92 @@ describe('WalletAuthService', () => {
       service.verifySiweLogin('localhost ...\nNonce: abc', '0xdeadbeef'),
     ).rejects.toThrow(UnauthorizedException);
   });
+
+  describe('the chain the text names', () => {
+    const askChainId = () =>
+      jest.spyOn(
+        EvmSignatureService.prototype as unknown as { askChainId: () => Promise<number> },
+        'askChainId',
+      );
+    const newAccount = () => {
+      identity.createIdentity.mockResolvedValue({ id: 'u1', did: 'd', email: null, name: null });
+      prisma.wallet.findUnique.mockResolvedValue(null);
+      prisma.wallet.create.mockResolvedValue({});
+    };
+
+    afterEach(() => {
+      delete settings.EVM_SIGNATURE_RPC_URL;
+      jest.restoreAllMocks();
+    });
+
+    it('is 1 when no RPC is configured, and nobody is asked', async () => {
+      const asked = askChainId();
+      const { message } = await service.createSiweChallenge('0x' + '1'.repeat(40));
+      expect(message).toContain('\nChain ID: 1\nNonce: ');
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('is the chain of the configured RPC, in the text and in the wallet it creates', async () => {
+      settings.EVM_SIGNATURE_RPC_URL = 'https://base.test';
+      askChainId().mockResolvedValue(8453);
+      const wallet = ethers.Wallet.createRandom();
+      const { message } = await service.createSiweChallenge(wallet.address);
+      expect(message).toContain('\nChain ID: 8453\nNonce: ');
+      newAccount();
+
+      await service.verifySiweLogin(message, await wallet.signMessage(message));
+
+      expect(prisma.wallet.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ chain: 'eip155:8453', message }),
+      });
+    });
+
+    it('is 1 when the RPC fails: the challenge is issued and signs in', async () => {
+      settings.EVM_SIGNATURE_RPC_URL = 'https://down.test';
+      askChainId().mockRejectedValue(new Error('connection refused'));
+      const wallet = ethers.Wallet.createRandom();
+      const { message } = await service.createSiweChallenge(wallet.address);
+      expect(message).toContain('\nChain ID: 1\nNonce: ');
+      newAccount();
+
+      await service.verifySiweLogin(message, await wallet.signMessage(message));
+
+      expect(prisma.wallet.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ chain: 'eip155:1' }),
+      });
+    });
+
+    it('a text issued for one chain stays good, and keeps its chain, when the RPC changes before it is signed', async () => {
+      settings.EVM_SIGNATURE_RPC_URL = 'https://base.test';
+      askChainId().mockResolvedValue(8453);
+      const wallet = ethers.Wallet.createRandom();
+      const { message } = await service.createSiweChallenge(wallet.address);
+      newAccount();
+
+      settings.EVM_SIGNATURE_RPC_URL = 'https://polygon.test';
+      jest.restoreAllMocks();
+      askChainId().mockResolvedValue(137);
+      await service.verifySiweLogin(message, await wallet.signMessage(message));
+
+      expect(prisma.wallet.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ chain: 'eip155:8453' }),
+      });
+    });
+
+    it('a signed text with its chain rewritten is refused', async () => {
+      settings.EVM_SIGNATURE_RPC_URL = 'https://base.test';
+      askChainId().mockResolvedValue(8453);
+      const wallet = ethers.Wallet.createRandom();
+      const { message } = await service.createSiweChallenge(wallet.address);
+      const altered = message.replace('Chain ID: 8453', 'Chain ID: 1');
+      expect(altered).not.toBe(message);
+
+      await expect(
+        service.verifySiweLogin(altered, await wallet.signMessage(altered)),
+      ).rejects.toThrow('Message mismatch');
+      expect(prisma.wallet.create).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('WalletAuthService with a contract wallet', () => {
@@ -252,11 +338,11 @@ describe('WalletAuthService with a contract wallet', () => {
       },
     };
     const config = { get: (_k: string, def?: string) => def ?? 'localhost' };
-    const created: Array<{ address: string }> = [];
+    const created: Array<{ address: string; chain: string }> = [];
     const prisma = {
       wallet: {
         findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn(async ({ data }: { data: { address: string } }) =>
+        create: jest.fn(async ({ data }: { data: { address: string; chain: string } }) =>
           created.push(data),
         ),
       },
@@ -267,6 +353,7 @@ describe('WalletAuthService with a contract wallet', () => {
         asked.push(address);
         return true;
       }),
+      chainId: async () => 8453,
     };
     const service = new WalletAuthService(
       prisma as never,
@@ -284,6 +371,9 @@ describe('WalletAuthService with a contract wallet', () => {
     expect(out.isNewUser).toBe(true);
     expect(asked).toEqual([contract.toLowerCase()]);
     expect(created[0]?.address).toBe(contract.toLowerCase());
+    // The chain its contract was asked on is the one the text names and the row keeps.
+    expect(message).toContain('\nChain ID: 8453\n');
+    expect(created[0]?.chain).toBe('eip155:8453');
 
     // A text for another address cannot ride on this address's nonce.
     const again = await service.createSiweChallenge(contract);

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { tokenRefusal } from '../security-events/token-refusal';
 import { permittedScopes, type ScopeBoundClient } from './oauth-scopes.registry';
 import { assertResourceNamed, isResourceAllowed, type ResourceBoundClient } from './resource-registry';
 
@@ -38,10 +39,13 @@ export function refreshBounds(
   // rotate into another `aud = client_id` token: refused as at /authorize.
   assertResourceNamed(client, token.resource);
   if (!isResourceAllowed(client, token.resource)) {
-    throw new BadRequestException({
-      error: 'invalid_grant',
-      error_description: 'Refresh token is bound to a resource this client may not target',
-    });
+    throw tokenRefusal(
+      new BadRequestException({
+        error: 'invalid_grant',
+        error_description: 'Refresh token is bound to a resource this client may not target',
+      }),
+      { reason: 'invalid_target' },
+    );
   }
   return {
     scope: permittedScopes(client, token.scope).join(' '),

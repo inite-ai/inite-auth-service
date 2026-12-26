@@ -17,6 +17,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { EmailService } from '../../email/email.service';
 import { EmailTransport, TRANSACTIONAL_HEADERS } from '../../email/email-transport.service';
 import { htmlToText } from '../../email/mail-text';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 let log: jest.SpyInstance;
 let warn: jest.SpyInstance;
@@ -30,7 +31,7 @@ const VERIFIED = { id: 'v1', email: 'a@mailbox.example', emailVerified: true };
 const WAITING = { id: 'w1', email: 'a@mailbox.example', emailVerified: false };
 
 function authService(existing: unknown) {
-  const prisma = { user: { findUnique: jest.fn(async () => existing), update: jest.fn(async () => ({})) } };
+  const prisma = { $queryRaw: emailLookup(), user: { findUnique: jest.fn(async () => existing), update: jest.fn(async () => ({})) } };
   const identity = { createIdentity: jest.fn(async () => ({ id: 'n1', email: 'a@mailbox.example' })) };
   const email = { sendAlreadyRegistered: jest.fn(async () => true) };
   const service = new AuthService(
@@ -132,6 +133,7 @@ describe('confirming the address of a sign-up', () => {
       emailVerificationExpires: new Date(Date.now() + 60_000),
     };
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findFirst: jest.fn(async ({ where }: { where: { emailVerificationToken: string } }) =>
           where.emailVerificationToken === state.emailVerificationToken ? { ...state } : null,
@@ -218,6 +220,7 @@ describe('confirming the address of a sign-up', () => {
 describe('"this wasn\'t me"', () => {
   function build(address: string | null) {
     const prisma = {
+      $queryRaw: emailLookup(),
       user: { updateMany: jest.fn(async () => ({ count: 0 })) },
       magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     };
@@ -242,9 +245,11 @@ describe('"this wasn\'t me"', () => {
     await service.notMe('token');
     expect(unverified.removePending).toHaveBeenCalledWith('Some.One@Mailbox.Example');
     expect(prisma.user.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { pendingEmail: 'Some.One@Mailbox.Example' } }),
+      expect.objectContaining({ where: { pendingEmail: { in: ['Some.One@Mailbox.Example', 'some.one@mailbox.example'] } } }),
     );
-    expect(prisma.magicLink.deleteMany).toHaveBeenCalledWith({ where: { email: 'Some.One@Mailbox.Example', used: false } });
+    expect(prisma.magicLink.deleteMany).toHaveBeenCalledWith({
+      where: { email: { in: ['Some.One@Mailbox.Example', 'some.one@mailbox.example'] }, used: false },
+    });
     expect(redis.del).toHaveBeenCalledWith('otp:code:login:email:some.one@mailbox.example');
     expect(suppressions.suppress).toHaveBeenCalledWith('Some.One@Mailbox.Example', { reason: 'not_me', source: 'page' });
     expect(String(log.mock.calls[log.mock.calls.length - 1]?.[0])).toBe(
@@ -343,7 +348,7 @@ describe('the list of mailboxes not to write to', () => {
       setIfAbsent: async (k: string) => (store.has(k) ? false : (store.add(k), true)),
       incrWithTtl: async () => 1,
     };
-    const prisma = { user: { findUnique: async () => (proven ? { emailVerified: true } : null) } };
+    const prisma = { $queryRaw: emailLookup(), user: { findUnique: async () => (proven ? { emailVerified: true } : null) } };
     return new MailBudgetService(prisma as never, redis as never, fakeSettings({}), {
       isSuppressed: async () => suppressed,
     } as never);
@@ -375,6 +380,7 @@ describe('the list of mailboxes not to write to', () => {
 describe('unverified accounts nobody came back for', () => {
   function build(env: Record<string, string>) {
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         count: jest.fn(async () => 7),
         findMany: jest.fn(async () => [{ id: 'a' }, { id: 'b' }]),

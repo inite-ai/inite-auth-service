@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { isDemoPersonaEmail } from '../organizations/demo-tenant';
+import { tokenRefusal } from '../security-events/token-refusal';
 
 /**
  * The demo stays in the products. A demo token (demo-grant.ts) is a
@@ -48,10 +49,13 @@ export const demoAccessDenied = (): ForbiddenException =>
 
 /** RFC 6749 §5.2, at the token endpoint: nothing a demo persona holds is a grant. */
 export const demoNoGrant = (): BadRequestException =>
-  new BadRequestException({
-    error: 'invalid_grant',
-    error_description: 'A demo account holds no grant',
-  });
+  tokenRefusal(
+    new BadRequestException({
+      error: 'invalid_grant',
+      error_description: 'A demo account holds no grant',
+    }),
+    { reason: 'demo_account' },
+  );
 
 /** The one query the code, consent and device valves share. */
 interface UserLookup {

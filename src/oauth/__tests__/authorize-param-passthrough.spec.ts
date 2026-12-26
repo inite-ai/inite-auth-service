@@ -8,6 +8,7 @@ import { ParService, ParPayload } from '../par.service';
 import { StepUpService } from '../step-up.service';
 import { RequestObjectService } from '../request-object.service';
 import { AuthorizeQuery, ResolvedAuthorizeParams } from '../dto/oauth-requests';
+import { freshnessInMemory } from './auth-freshness.fixture';
 
 /**
  * The watchdog for RFC 8707 (and its neighbours) on the INTERACTIVE path.
@@ -46,6 +47,7 @@ const ALL_PARAMS: Required<ResolvedAuthorizeParams> = {
   loginHint: 'invitee@example.com',
   organization: 'acme-bistro',
   customer: '1',
+  maxAge: '86400',
 };
 
 /** camelCase param -> the query key it travels as. */
@@ -66,6 +68,7 @@ const QUERY_KEY: Record<keyof ResolvedAuthorizeParams, keyof AuthorizeQuery> = {
   loginHint: 'login_hint',
   organization: 'organization',
   customer: 'customer',
+  maxAge: 'max_age',
 };
 
 /**
@@ -143,6 +146,7 @@ function harness({
       new AuthorizeRequestResolver(oauthService, clientRegistry, par, requestObject),
       stepUp,
       consent,
+      freshnessInMemory().freshness,
     ),
     createAuthorizationCode,
     parConsume,
@@ -179,7 +183,7 @@ describe('/authorize → login/consent param passthrough', () => {
     const h = harness();
     await h.controller.authorize(
       toQuery(ALL_PARAMS),
-      request({ userId: 'user-1', amr: ['pwd'] }),
+      request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() }),
       h.res as unknown as Response,
     );
 
@@ -238,7 +242,7 @@ describe('/authorize → authorization code binding', () => {
     const h = harness({ consentRequired: false });
     await h.controller.authorize(
       toQuery({ ...ALL_PARAMS, prompt: 'none' }),
-      request({ userId: 'user-1', amr: ['pwd'] }),
+      request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() }),
       h.res as unknown as Response,
     );
 
@@ -274,7 +278,7 @@ describe('/authorize → authorization code binding', () => {
         client_id: ALL_PARAMS.clientId,
         request_uri: 'urn:ietf:params:oauth:request_uri:ref',
       },
-      request({ userId: 'user-1', amr: ['pwd'] }),
+      request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() }),
       h.res as unknown as Response,
     );
 
@@ -343,7 +347,7 @@ describe('/authorize → consent', () => {
     const h = harness({ consentRequired: true });
     await h.controller.authorize(
       toQuery({ ...ALL_PARAMS, prompt: 'none' }),
-      request({ userId: 'user-1', amr: ['pwd'] }),
+      request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() }),
       h.res as unknown as Response,
     );
 
@@ -357,7 +361,7 @@ describe('/authorize → consent', () => {
     const h = harness({ consentRequired: false });
     await h.controller.authorize(
       toQuery(ALL_PARAMS),
-      request({ userId: 'user-1', amr: ['pwd'] }),
+      request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() }),
       h.res as unknown as Response,
     );
 
@@ -421,7 +425,7 @@ describe('/authorize → which account', () => {
     else process.env.FRONTEND_URL = previousFrontend;
   });
 
-  const session = () => request({ userId: 'user-1', amr: ['pwd'] });
+  const session = () => request({ userId: 'user-1', amr: ['pwd'], authAt: Date.now() });
 
   it('never answers as the session when the hint names another account', async () => {
     // The invite case: signed in as A, following a link sent to B.

@@ -3,6 +3,7 @@ import { memberOf, nbfClosing, nbfContinuing, revocationHash } from '../revocati
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { RedisService } from '../../common/redis.service';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { memoryRedis } from './memory-redis.fixture';
 
 /**
  * The revocation feed: what Auth tells the resource servers so that a
@@ -10,71 +11,6 @@ import type { PrismaService } from '../../prisma/prisma.service';
  * before the tokens expire. The list survives the loss of its Redis and
  * takes in a state written past the services that write it.
  */
-type Keys = { values: string };
-
-/** The four change-list methods of RedisService, in memory, with its semantics. */
-function memoryRedis() {
-  const strings = new Map<string, string>();
-  const values = new Map<string, string>();
-  const order = new Map<string, number>();
-  let seq = 0;
-  let down = false;
-  const guard = () => {
-    if (down) throw new Error('redis is down');
-  };
-  return {
-    fail: (on: boolean) => (down = on),
-    wipe: () => {
-      strings.clear();
-      values.clear();
-      order.clear();
-    },
-    async get(key: string) {
-      guard();
-      return strings.get(key) ?? null;
-    },
-    async setIfAbsent(key: string, value: string) {
-      guard();
-      if (strings.has(key)) return false;
-      strings.set(key, value);
-      return true;
-    },
-    async changeAppend(
-      _k: Keys,
-      change: { member: string; nbf: number; value: Record<string, unknown> },
-    ) {
-      guard();
-      const was = values.has(change.member)
-        ? (JSON.parse(values.get(change.member)!) as { nbf: number }).nbf
-        : 0;
-      seq += 1;
-      order.set(change.member, seq);
-      values.set(
-        change.member,
-        JSON.stringify({ ...change.value, nbf: Math.max(was, change.nbf) }),
-      );
-      return seq;
-    },
-    async changesAfter(_k: Keys, range: { after: number; limit: number }) {
-      guard();
-      return [...order.entries()]
-        .filter(([, s]) => s > range.after)
-        .sort((a, b) => a[1] - b[1])
-        .slice(0, range.limit)
-        .map(([member, s]) => ({ member, seq: s, value: values.get(member) ?? null }));
-    },
-    async changeHas(_k: Keys, member: string) {
-      return values.has(member);
-    },
-    async changeDrop(_k: Keys, members: string[]) {
-      for (const m of members) {
-        values.delete(m);
-        order.delete(m);
-      }
-    },
-  };
-}
-
 function build(
   db: { users?: Array<{ did: string | null }>; clients?: Array<{ clientId: string }> } = {},
 ) {
@@ -118,6 +54,35 @@ describe('revocation feed', () => {
       reason: 'sessions_ended',
     });
     expect(nbfContinuing(NOW)).toBe(1_766_700_000);
+  });
+
+  it('a replayed grant ends the account’s tokens so far, this second’s included, under a reason readers know', async () => {
+    const { service } = build();
+    expect(await service.tokensEnded('did:key:u1', NOW)).toBe(true);
+    expect((await service.read()).entries).toEqual([
+      {
+        k: 'sub',
+        h: revocationHash('sub', 'did:key:u1'),
+        nbf: nbfClosing(NOW),
+        reason: 'sessions_ended',
+      },
+    ]);
+    // A token signed in the second of the replay is behind the mark; one
+    // signed the second after (the next sign-in) is not.
+    expect(Math.floor(NOW / 1000)).toBeLessThan(nbfClosing(NOW));
+    expect(Math.floor(NOW / 1000) + 1).not.toBeLessThan(nbfClosing(NOW));
+  });
+
+  it('answers this server’s own question about one subject or client, and throws when it cannot read', async () => {
+    const { service, redis } = build();
+    await service.sessionsEnded('did:key:u1', NOW);
+    await service.clientSuspended('inite-x', NOW);
+    expect(await service.notBefore('sub', 'did:key:u1')).toBe(nbfContinuing(NOW));
+    expect(await service.notBefore('client', 'inite-x')).toBe(nbfClosing(NOW));
+    expect(await service.notBefore('sub', 'did:key:nobody')).toBeNull();
+    expect(await service.notBefore('client', 'did:key:u1')).toBeNull();
+    redis.fail(true);
+    await expect(service.notBefore('sub', 'did:key:u1')).rejects.toThrow('redis is down');
   });
 
   it('a suspended client is listed as a client', async () => {

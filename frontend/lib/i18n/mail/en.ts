@@ -71,4 +71,8 @@ export const enMail = {
     'Continue',
   'mail.verify.failed.attach':
     'Open the link in the browser where you signed in with your wallet or Telegram, while you are still signed in there. It may also have expired: sign in and ask for a new one.',
+  'mail.verify.signInFirst.title':
+    'Sign in to finish',
+  'mail.verify.signInFirst.body':
+    'This link changes the email address of an account, so it works only in a browser signed in to that account. Sign in to it and you come back here to confirm. The link stays valid.',
 } as const

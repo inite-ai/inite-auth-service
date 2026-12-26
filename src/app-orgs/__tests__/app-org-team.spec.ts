@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { parseInviteInput, parseRoleInput, parseAcceptInput } from '../app-orgs.input';
 import { AppOrgRefusal } from '../app-orgs';
 import { ADA, BOB, EDU, EVE, SHOP, join, refusal, world } from './app-orgs.fixture';
+import { keyOf, standing } from '../../organizations/membership-end.test-fixture';
 
 /**
  * App orgs (issue #350, rules 5-9 of app-orgs.ts): members by DID, custom
@@ -159,6 +160,89 @@ describe('app orgs: members by DID', () => {
     await svc.members.remove(EDU, 'edu-rto', BOB.did);
     await svc.members.remove(EDU, 'edu-rto', BOB.did);
     expect(members.map((m) => m.userId)).toEqual([ADA.id]);
+  });
+});
+
+describe('app orgs: a removed member’s API keys in the org', () => {
+  async function withKeys() {
+    const w = await team();
+    await w.svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
+    await join(w.svc, 'edu-rto', { sub: BOB.did, role: 'member' });
+    const here = w.orgs[0]!.id;
+    w.keys.push(
+      keyOf('bob-here', { userId: BOB.id, organizationId: here }),
+      keyOf('bob-elsewhere', { userId: BOB.id, organizationId: 'another-org' }),
+      keyOf('ada-here', { userId: ADA.id, organizationId: here }),
+      keyOf('the-org', { userId: null, organizationId: here }),
+    );
+    return { ...w, here };
+  }
+  const LEFT = ['bob-elsewhere', 'ada-here', 'the-org'];
+
+  it('removed by the product: revoked with the membership, by the product', async () => {
+    const w = await withKeys();
+    await w.svc.members.remove(EDU, 'edu-rto', BOB.did);
+    expect(w.members.map((m) => m.userId)).toEqual([ADA.id]);
+    expect(standing(w.keys)).toEqual(LEFT);
+    expect(w.events).toEqual([
+      expect.objectContaining({
+        event: 'api_key.revoked',
+        actorKind: 'machine',
+        actorClientId: EDU.clientId,
+        subjectUserId: BOB.id,
+        orgId: w.here,
+        targetType: 'api_key',
+        targetId: 'bob-here',
+        details: { cause: 'member_removed' },
+      }),
+    ]);
+  });
+
+  it('removed on a person’s behalf: by that person; a person the rules refuse revokes nothing', async () => {
+    const byOwner = await withKeys();
+    await byOwner.svc.members.remove({ ...EDU, actor: ADA.did }, 'edu-rto', BOB.did);
+    expect(standing(byOwner.keys)).toEqual(LEFT);
+    expect(byOwner.events).toEqual([
+      expect.objectContaining({
+        actorKind: 'person',
+        actorUserId: ADA.did,
+        actorClientId: EDU.clientId,
+        targetId: 'bob-here',
+      }),
+    ]);
+    const refused = await withKeys();
+    expect(
+      await refusal(refused.svc.members.remove({ ...EDU, actor: BOB.did }, 'edu-rto', ADA.did)),
+    ).toEqual([403, 'forbidden_actor']);
+    expect(standing(refused.keys)).toHaveLength(4);
+    expect(refused.events).toEqual([]);
+  });
+
+  it('added again, the person is a member and the old key is still revoked', async () => {
+    const w = await withKeys();
+    await w.svc.members.remove(EDU, 'edu-rto', BOB.did);
+    await join(w.svc, 'edu-rto', { sub: BOB.did, role: 'member' });
+    expect(w.members.find((m) => m.userId === BOB.id)).toMatchObject({ status: 'active' });
+    expect(standing(w.keys)).toEqual(LEFT);
+  });
+
+  it('a removal that is refused revokes nothing, and a role change touches no key', async () => {
+    const w = await withKeys();
+    w.keys.push(keyOf('ada-here-2', { userId: ADA.id, organizationId: w.here }));
+    expect(await refusal(w.svc.members.remove(EDU, 'edu-rto', ADA.did))).toEqual([409, 'last_owner']);
+    await w.svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'admin' });
+    await w.svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'member' });
+    expect(standing(w.keys)).toHaveLength(5);
+    expect(w.events).toEqual([]);
+  });
+
+  it('a direct add never takes an active member’s place away, whatever the acceptance rule', async () => {
+    const w = await team({ APP_ORG_MEMBER_NEEDS_ACCEPTANCE: 'true' });
+    await w.svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
+    await join(w.svc, 'edu-rto', { sub: BOB.did, role: 'member' });
+    await w.svc.members.put(EDU, 'edu-rto', { sub: BOB.did, role: 'admin' });
+    await w.svc.members.put(EDU, 'edu-rto', { sub: ADA.did, role: 'owner' });
+    expect(w.members.map((m) => m.status)).toEqual(['active', 'active']);
   });
 });
 

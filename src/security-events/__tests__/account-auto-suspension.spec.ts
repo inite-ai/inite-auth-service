@@ -1,3 +1,4 @@
+import { apiKeyTable } from '../../organizations/membership-end.test-fixture';
 import { Logger } from '@nestjs/common';
 import { AccountStateService } from '../../account/account-state.service';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
@@ -90,6 +91,7 @@ function fakeDb(rows: Row[]) {
       ),
     },
     magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
+    apiKey: apiKeyTable(),
     agent: {
       updateMany: jest.fn(async ({ where }: { where: { userId: string } }) => {
         const live = agents.filter((a) => a.userId === where.userId && !a.revokedAt);

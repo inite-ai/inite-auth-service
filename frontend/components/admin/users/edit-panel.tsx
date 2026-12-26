@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { UserRow } from './types'
+import { failure } from '../failure'
 
 export function UserEditPanel({
   user,
@@ -70,7 +71,7 @@ export function UserEditPanel({
       toast.success('User updated')
       onSaved()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to update user')
+      toast.error(failure('Failed to update user', err))
     } finally {
       setSaving(false)
     }

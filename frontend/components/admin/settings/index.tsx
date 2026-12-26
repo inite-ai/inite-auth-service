@@ -9,6 +9,7 @@ import SettingRow from './setting-row'
 import SecretPanel from './secret-panel'
 import DisposableListPanel from './disposable-list-panel'
 import { SettingView } from './types'
+import { failure } from '../failure'
 
 /** Preserve the registry order the API returns, but list groups in this order. */
 const GROUP_ORDER = ['Security features', 'Platform operators', 'Tokens', 'Rich Authorization Requests', 'mTLS']
@@ -33,8 +34,8 @@ export default function SettingsSection({ accessToken }: { accessToken: string }
     try {
       const res = await api.get('/admin/settings', config)
       setSettings(res.data as SettingView[])
-    } catch {
-      toast.error('Failed to load settings')
+    } catch (err) {
+      toast.error(failure('Failed to load settings', err))
     } finally {
       setLoading(false)
     }

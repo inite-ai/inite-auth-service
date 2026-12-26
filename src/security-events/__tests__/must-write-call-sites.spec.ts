@@ -1,3 +1,4 @@
+import { apiKeyTable } from '../../organizations/membership-end.test-fixture';
 import { AccountStateService } from '../../account/account-state.service';
 import { AdminService } from '../../admin/admin.service';
 import { ClientSuspensionService } from '../../admin/client-suspension.service';
@@ -40,6 +41,7 @@ function accountDb(user: Record<string, unknown>) {
     refreshToken: { updateMany: count(2) },
     magicLink: { deleteMany: count(0) },
     agent: { updateMany: count(1) },
+    apiKey: apiKeyTable(),
   });
 }
 const person = {

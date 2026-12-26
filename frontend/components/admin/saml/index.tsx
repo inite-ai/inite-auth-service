@@ -8,6 +8,7 @@ import { Badge, SkeletonRow, ConfirmDialog } from '@/components/ui'
 import { formatRelative } from '../form-controls'
 import CreateSamlPanel from './create-panel'
 import { SamlConnection } from './types'
+import { failure } from '../failure'
 
 function copy(value: string, label: string) {
   navigator.clipboard.writeText(value)
@@ -31,8 +32,8 @@ export default function SamlSection({ accessToken }: { accessToken: string }) {
     try {
       const res = await api.get('/admin/saml/connections', config)
       setRows(res.data as SamlConnection[])
-    } catch {
-      toast.error('Failed to load SAML connections')
+    } catch (err) {
+      toast.error(failure('Failed to load SAML connections', err))
     } finally {
       setLoading(false)
     }
@@ -48,8 +49,8 @@ export default function SamlSection({ accessToken }: { accessToken: string }) {
       toast.success('Connection deleted')
       setPendingDelete(null)
       load()
-    } catch {
-      toast.error('Failed to delete connection')
+    } catch (err) {
+      toast.error(failure('Failed to delete connection', err))
     } finally {
       setBusy(false)
     }

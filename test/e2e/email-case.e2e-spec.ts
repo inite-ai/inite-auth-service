@@ -36,7 +36,7 @@ const emailOf = async (id: string) => (await db().user.findUniqueOrThrow({ where
 
 /**
  * Migration 0051 adds the index a look-up in any case reads. It rewrites no
- * address: the rows stored with capitals stay as they are in this release.
+ * address: that is migration 0053, one release later.
  */
 describe('migration 0051: the index on the lower-cased address', () => {
   it('is one statement, the index, and running it again changes nothing', async () => {
@@ -55,6 +55,58 @@ describe('migration 0051: the index on the lower-cased address', () => {
       SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'users' AND indexdef ILIKE '%lower(%'`;
     expect(indexes.map((i) => i.indexname)).toEqual(['users_email_lower_idx']);
     expect(indexes[0]?.indexdef).not.toMatch(/UNIQUE/i);
+  });
+});
+
+/**
+ * Migration 0053 lower-cases the addresses stored with capitals, except
+ * where two accounts differ by case only: those rows are not touched.
+ */
+describe('migration 0053: addresses stored with capitals', () => {
+  const LOWER_CASE = readFileSync(
+    resolve(__dirname, '../../prisma/migrations/0053_email_lower_case/migration.sql'),
+    'utf8',
+  )
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  it('is one statement, an update of users', () => {
+    expect(LOWER_CASE).toHaveLength(1);
+    expect(LOWER_CASE[0]).toMatch(/^UPDATE "users"/);
+  });
+
+  it('lower-cases an address nobody else has, leaves twins and everything else alone, and matches nothing on a second run', async () => {
+    const d = `${unique()}.low.e2e.test`;
+    const capital = await stored(`Some.One@${d.toUpperCase()}`);
+    const lower = await stored(`plain@${d}`);
+    const twinA = await stored(`Pair@${d}`);
+    const twinB = await stored(`PAIR@${d}`);
+    const twinLower = await stored(`both@${d}`);
+    const twinUpper = await stored(`Both@${d}`);
+    const wildcard = await stored(`A_B%@${d}`);
+    const notATwin = await stored(`aXbc@${d}`);
+    const noAddress = await db().user.create({
+      data: { did: `did:key:z${randomBytes(16).toString('hex')}` },
+    });
+
+    const touched = await db().$executeRawUnsafe(LOWER_CASE[0] ?? '');
+    const again = await db().$executeRawUnsafe(LOWER_CASE[0] ?? '');
+
+    expect(touched).toBeGreaterThanOrEqual(3);
+    expect(again).toBe(0);
+    expect(await emailOf(capital.id)).toBe(`some.one@${d}`);
+    expect(await emailOf(lower.id)).toBe(`plain@${d}`);
+    expect(await emailOf(twinA.id)).toBe(`Pair@${d}`);
+    expect(await emailOf(twinB.id)).toBe(`PAIR@${d}`);
+    expect(await emailOf(twinLower.id)).toBe(`both@${d}`);
+    expect(await emailOf(twinUpper.id)).toBe(`Both@${d}`);
+    expect(await emailOf(wildcard.id)).toBe(`a_b%@${d}`);
+    expect(await emailOf(notATwin.id)).toBe(`axbc@${d}`);
+    expect(await emailOf(noAddress.id)).toBeNull();
   });
 });
 

@@ -204,9 +204,10 @@ export class ApiKeysService {
    * A key issued for a person is as good as that person's account, and as
    * that person's place in the tenant: the answer says `sub` = this person
    * inside this organisation, which holds only while they are an active
-   * member of it. Asked on every use, so whichever way the membership ended
-   * (removed, suspended by SCIM, the organisation's own API) the key stops
-   * with it, and works again if the person is taken back.
+   * member of it. Asked on every use, so the key stops whichever way the
+   * membership ended. The writes that end a membership also revoke the key
+   * (organizations/membership-end.ts), so it stays stopped when the person
+   * is taken back; this check is what holds for a write that did not.
    */
   private async ownerStands(key: {
     userId: string | null;

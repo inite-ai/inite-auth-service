@@ -5,6 +5,7 @@ import { createLogger } from './logger.service';
 import { requestContext } from './request-context';
 import { reportHttpRefusal } from '../security-events/http-refusal';
 import { PROBLEM_CONTENT_TYPE, errorShapeOf, problemDocument } from './problem/problem';
+import { htmlAnswerOf } from './html-answer';
 
 /**
  * The one exception filter: every error of every route leaves through here.
@@ -44,6 +45,12 @@ export class AllExceptionsFilter extends BaseExceptionFilter {
     const req = http.getRequest<Request>();
     this.record(exception, req);
     const res = http.getResponse<Response>();
+    const page = htmlAnswerOf(exception);
+    if (page !== undefined && exception instanceof HttpException && !res.headersSent) {
+      // A browser navigation the route answers with a page (html-answer.ts): same status, recorded above.
+      res.status(exception.getStatus()).type('html').setHeader('Cache-Control', 'no-store').send(page);
+      return;
+    }
     if (errorShapeOf(req.originalUrl ?? req.url) === 'protocol' || res.headersSent) {
       super.catch(exception, host);
       return;

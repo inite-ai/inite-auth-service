@@ -7,6 +7,8 @@ import { DidService } from '../did.service';
 import { EmailService } from '../../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as bcrypt from 'bcryptjs';
+import { assertPasswordAcceptable } from '../../auth/password-policy';
+import { refusalMark } from '../../common/problem/refusal';
 import { AccountStateService } from '../../account/account-state.service';
 import { EmailCodeLimitsService } from '../email-code-limits.service';
 import { SignupPolicyService } from '../../common/signup/signup-policy.service';
@@ -101,14 +103,24 @@ describe('IdentityService', () => {
       await expect(accountService.changePassword('1', '', 'short')).rejects.toThrow('at least 8 characters');
     });
 
-    it('should reject password without uppercase', async () => {
-      mockPrisma.user.findUnique.mockResolvedValue({ id: '1', passwordHash: null });
-      await expect(accountService.changePassword('1', '', 'lowercase1')).rejects.toThrow('uppercase');
+    it('asks for no composition: eight lowercase letters are a password, as at sign-up and at a reset', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: '1', email: 'a@b.test', passwordHash: null });
+      await expect(accountService.changePassword('1', '', 'lowercase')).resolves.toBeUndefined();
+      expect(mockPrisma.user.update).toHaveBeenCalled();
     });
 
-    it('should reject password without number', async () => {
+    it('refuses a short password with the code and the sentence sign-up gives', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({ id: '1', passwordHash: null });
-      await expect(accountService.changePassword('1', '', 'NoNumbers')).rejects.toThrow('number');
+      const refused = await accountService.changePassword('1', '', 'Short1A').catch((e: unknown) => e);
+      const atSignUp = (() => {
+        try {
+          assertPasswordAcceptable('Short1A');
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect((refused as Error).message).toBe((atSignUp as Error).message);
+      expect(refusalMark(refused)?.code).toBe('validation_failed');
     });
 
     it('should accept valid password', async () => {

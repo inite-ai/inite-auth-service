@@ -8,6 +8,7 @@ import { Badge, ConfirmDialog, SkeletonRow, CopyButton } from '@/components/ui'
 import { formatRelative } from '../form-controls'
 import CreateKeyPanel from './create-key-panel'
 import { NewKeyDialog } from './new-key-dialog'
+import { failure } from '../failure'
 
 interface AdminApiKey {
   id: string
@@ -50,8 +51,8 @@ export default function ApiKeysSection({ accessToken }: { accessToken: string })
     try {
       const res = await api.get('/admin/api-keys', config)
       setKeys(res.data as AdminApiKey[])
-    } catch {
-      toast.error('Failed to load API keys')
+    } catch (err) {
+      toast.error(failure('Failed to load API keys', err))
     } finally {
       setLoading(false)
     }
@@ -70,7 +71,7 @@ export default function ApiKeysSection({ accessToken }: { accessToken: string })
       setRevokeTarget(null)
       load()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to revoke API key')
+      toast.error(failure('Failed to revoke API key', err))
     } finally {
       setRevoking(false)
     }

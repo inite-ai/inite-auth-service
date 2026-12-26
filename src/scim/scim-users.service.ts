@@ -13,6 +13,7 @@ import { logAccountCreated } from '../common/signup/account-created';
 import { normaliseEmail } from '../common/email-identity';
 import { ScimUser, ScimUserBody, ScimPatchOperation, scimListResponse } from './scim.contracts';
 import { toScimUser, parseEqFilter, activeFromPatch, formatName } from './scim-support';
+import { endMembership } from '../organizations/membership-end';
 
 const DEFAULT_PAGE_SIZE = 100;
 
@@ -204,13 +205,28 @@ export class ScimUsersService {
     externalId?: string;
   }): Promise<Membership> {
     const { membership, companyId, active, externalId } = input;
-    const updated = await this.prisma.membership.update({
-      where: { id: membership.id },
-      data: {
-        status: active ? 'active' : 'inactive',
-        ...(externalId !== undefined ? { externalId } : {}),
-      },
-    });
+    const more = externalId !== undefined ? { externalId } : {};
+    // Deprovisioned: the keys issued for the person in this tenant end with it.
+    const updated = active
+      ? await this.prisma.membership.update({
+          where: { id: membership.id },
+          data: { status: 'active', ...more },
+        })
+      : await endMembership(
+          this.prisma,
+          {
+            userId: membership.userId,
+            organizationId: membership.organizationId,
+            cause: 'member_deactivated',
+            // The tenant's directory, through its SCIM credential.
+            actor: { kind: 'machine' },
+          },
+          (tx) =>
+            tx.membership.update({
+              where: { id: membership.id },
+              data: { status: 'inactive', ...more },
+            }),
+        );
     if (!active && membership.status === 'active') {
       await this.ssf.emit({
         eventType: CAEP_EVENTS.accountDisabled,

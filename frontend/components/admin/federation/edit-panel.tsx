@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { FieldLabel, TextField, ChipInput } from '../form-controls'
 import { FederationProviderSummary } from './types'
+import { failure } from '../failure'
 
 export default function EditProviderPanel({
   provider,
@@ -73,7 +74,7 @@ export default function EditProviderPanel({
       toast.success('Provider saved')
       onSaved()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to save provider')
+      toast.error(failure('Failed to save provider', err))
     } finally {
       setSaving(false)
     }

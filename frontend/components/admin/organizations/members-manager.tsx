@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { Badge } from '@/components/ui'
 import type { Membership } from './types'
 import { SectionHeader } from './details-panel'
+import { failure } from '../failure'
 
 // ===== Members =====
 
@@ -43,7 +44,7 @@ export function MembersManager({
       setUserId('')
       onChanged()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to add member')
+      toast.error(failure('Failed to add member', err))
     } finally {
       setBusy(false)
     }
@@ -54,8 +55,8 @@ export function MembersManager({
       await api.delete(`/admin/organizations/${orgId}/members/${uid}`, config)
       toast.success('Member removed')
       onChanged()
-    } catch {
-      toast.error('Failed to remove member')
+    } catch (err) {
+      toast.error(failure('Failed to remove member', err))
     }
   }
 
@@ -70,7 +71,7 @@ export function MembersManager({
       toast.success('Role updated')
       onChanged()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to update role')
+      toast.error(failure('Failed to update role', err))
     }
   }
 

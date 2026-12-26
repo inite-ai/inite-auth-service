@@ -8,7 +8,6 @@ import {
 import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import {
-  authorizeErrorMapper,
   OAuthErrorMapper,
   registerErrorMapper,
   tokenErrorMapper,
@@ -41,7 +40,5 @@ export class OAuthErrorInterceptor implements NestInterceptor {
 
 /** POST /oauth/token — RFC 6749 §5.2. */
 export const tokenErrors = new OAuthErrorInterceptor(tokenErrorMapper);
-/** GET /oauth/authorize — RFC 6749 §4.1.2.1 codes, answered directly. */
-export const authorizeErrors = new OAuthErrorInterceptor(authorizeErrorMapper);
 /** POST /oauth/register — RFC 7591 §3.2.2. */
 export const registerErrors = new OAuthErrorInterceptor(registerErrorMapper);

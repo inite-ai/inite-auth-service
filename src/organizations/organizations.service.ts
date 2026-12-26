@@ -12,6 +12,10 @@ import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpsertMembershipDto } from './dto/upsert-membership.dto';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { endMembership, isActiveMembership } from './membership-end';
+
+/** The operator's scope, and who the operator is where a change has to say. */
+export type OperatorScope = AdminScope & { operator?: string | null };
 
 /**
  * Organization / membership / role CRUD, scoped to the admin operator's tenant
@@ -55,18 +59,41 @@ export class OrganizationsService {
     return this.prisma.membership.findMany({ where: { organizationId: orgId } });
   }
 
-  async upsertMember(scope: AdminScope, orgId: string, dto: UpsertMembershipDto): Promise<Membership> {
+  /** A status other than `active` ends the membership: the person's keys here go with it. */
+  async upsertMember(scope: OperatorScope, orgId: string, dto: UpsertMembershipDto): Promise<Membership> {
     await this.get(scope, orgId);
-    return this.prisma.membership.upsert({
-      where: { userId_organizationId: { userId: dto.userId, organizationId: orgId } },
-      create: { userId: dto.userId, organizationId: orgId, role: dto.role, status: dto.status ?? 'active' },
-      update: { role: dto.role, status: dto.status ?? 'active' },
-    });
+    const status = dto.status ?? 'active';
+    const write = (db: Pick<PrismaService, 'membership'>) =>
+      db.membership.upsert({
+        where: { userId_organizationId: { userId: dto.userId, organizationId: orgId } },
+        create: { userId: dto.userId, organizationId: orgId, role: dto.role, status },
+        update: { role: dto.role, status },
+      });
+    if (isActiveMembership(status)) return write(this.prisma);
+    return endMembership(
+      this.prisma,
+      {
+        userId: dto.userId,
+        organizationId: orgId,
+        cause: 'member_deactivated',
+        actor: { kind: 'operator', userId: scope.operator ?? null },
+      },
+      write,
+    );
   }
 
-  async removeMember(scope: AdminScope, orgId: string, userId: string): Promise<void> {
+  async removeMember(scope: OperatorScope, orgId: string, userId: string): Promise<void> {
     await this.get(scope, orgId);
-    await this.prisma.membership.deleteMany({ where: { organizationId: orgId, userId } });
+    await endMembership(
+      this.prisma,
+      {
+        userId,
+        organizationId: orgId,
+        cause: 'member_removed',
+        actor: { kind: 'operator', userId: scope.operator ?? null },
+      },
+      (tx) => tx.membership.deleteMany({ where: { organizationId: orgId, userId } }),
+    );
   }
 
   /** System roles (built-in) plus any custom OrgRole rows for the org. */

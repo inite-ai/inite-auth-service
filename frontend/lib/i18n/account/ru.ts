@@ -82,8 +82,6 @@ export const ruAccount: Partial<Dict> = {
   'account.password.new': 'Новый пароль',
   'account.password.confirm': 'Повторите новый пароль',
   'account.password.rule.length': 'Не меньше 8 символов',
-  'account.password.rule.uppercase': 'Хотя бы одна заглавная буква',
-  'account.password.rule.number': 'Хотя бы одна цифра',
   'account.password.rule.match': 'Оба поля совпадают',
   'account.password.changed': 'Пароль изменён — на других устройствах выполнен выход',
   'account.password.error.mismatch': 'Пароли не совпадают',

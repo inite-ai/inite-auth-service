@@ -1,3 +1,4 @@
+import { announceSecurityEvents } from '../security-events/must-write';
 import { Injectable } from '@nestjs/common';
 import { AppOrgsCore, ORG_SELECT } from './app-orgs-core.service';
 import {
@@ -120,7 +121,7 @@ export class AppOrgMembersService {
       async () => {
         const org = await this.core.ownedOrg(caller, slug);
         const user = await this.core.userByDid(sub);
-        await this.core.inOrgLock(org.id, async (tx) => {
+        const revoked = await this.core.inOrgLock(org.id, async (tx) => {
           if (actor) {
             assertMayChange(await this.core.actorIn(org.id, actor, tx), {
               did: sub,
@@ -128,8 +129,13 @@ export class AppOrgMembersService {
               next: null,
             });
           }
-          return this.core.removeMembership(tx, org.id, user.id);
+          // The person the product acts for, or the product itself.
+          const by = actor
+            ? { kind: 'person' as const, userId: actor, clientId: caller.clientId }
+            : { kind: 'machine' as const, clientId: caller.clientId };
+          return this.core.removeMembership(tx, { orgId: org.id, userId: user.id, by });
         });
+        announceSecurityEvents(revoked);
       },
     );
   }

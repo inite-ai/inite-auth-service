@@ -51,7 +51,7 @@ export class IdentityMfaService {
       passkeysCount: user.passkeys.length,
       walletsCount: user.wallets.length,
       emailVerified: user.emailVerified,
-      // Codes are consumed one-per-use by verify2FA. Surfacing the count
+      // Codes are consumed one per use (second-factor.service.ts). Surfacing the count
       // lets the UI warn before the user runs out and locks themselves out.
       backupCodesRemaining: countBackupCodes(user.metadata),
     };
@@ -206,63 +206,10 @@ export class IdentityMfaService {
   }
 
   /**
-   * Verify 2FA code during login
-   */
-  async verify2FA(userId: string, code: string): Promise<{ verified: boolean }> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, twoFactorSecret: true, twoFactorEnabled: true, metadata: true },
-    });
-
-    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
-      throw new BadRequestException('2FA is not enabled for this user');
-    }
-
-    const verified = speakeasy.totp.verify({
-      secret: this.fieldCrypto.decrypt(user.twoFactorSecret),
-      encoding: 'base32',
-      token: code,
-      window: 2,
-    });
-
-    if (verified) {
-      await this.reencryptIfLegacy(userId, user.twoFactorSecret);
-      return { verified: true };
-    }
-
-    const meta = user.metadata as Record<string, unknown> | null;
-    const rawCodes = meta?.['backupCodes'];
-    const backupCodes: string[] = Array.isArray(rawCodes) ? rawCodes : [];
-    for (let i = 0; i < backupCodes.length; i++) {
-      const hashed = backupCodes[i];
-      if (hashed && bcrypt.compareSync(code.toUpperCase(), hashed)) {
-        backupCodes.splice(i, 1);
-        await this.storeBackupCodes(userId, backupCodes);
-        return { verified: true };
-      }
-    }
-
-    throw refusal(new BadRequestException('Invalid verification code'), 'invalid_code', 'second_factor_failed');
-  }
-
-  /**
    * Sets the one metadata key this service owns. Never the whole object: the
    * blob also carries the account's platform privilege (user-metadata.ts).
    */
   private async storeBackupCodes(userId: string, hashes: string[]): Promise<void> {
     await setAccountMetadataKey(this.prisma, userId, { key: 'backupCodes', value: hashes });
-  }
-
-  /**
-   * Lazy at-rest migration: a legacy plaintext 2FA secret gets re-written
-   * encrypted the first time the user successfully verifies. No-op once the
-   * value is already in the v1 envelope format.
-   */
-  private async reencryptIfLegacy(userId: string, stored: string): Promise<void> {
-    if (FieldCrypto.isEncrypted(stored)) return;
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { twoFactorSecret: this.fieldCrypto.encrypt(stored) },
-    });
   }
 }

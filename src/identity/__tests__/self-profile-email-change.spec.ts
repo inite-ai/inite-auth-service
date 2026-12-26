@@ -2,6 +2,8 @@ import * as crypto from 'crypto';
 import { IdentityController } from '../identity.controller';
 import { IdentityEmailService } from '../identity-email.service';
 import { IdentityMfaService } from '../identity-mfa.service';
+import { SecondFactorService } from '../second-factor.service';
+import * as bcrypt from 'bcryptjs';
 import { selfMetadata } from '../self-profile';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
@@ -299,16 +301,26 @@ describe('no account-triggered flow rewrites users.metadata', () => {
     const crypt = { decrypt: (v: string) => v, encrypt: (v: string) => v };
     const mfa = new IdentityMfaService(prisma as never, {} as never, crypt as never);
 
+    const redis = {
+      get: jest.fn(async () => null),
+      set: jest.fn(async () => undefined),
+      del: jest.fn(async () => undefined),
+      setIfAbsent: jest.fn(async () => true),
+      incrWithTtl: jest.fn(async () => 1),
+    };
+    const secondFactor = new SecondFactorService(prisma as never, redis as never, crypt as never);
+
     await mfa.enable2FA('u', code());
-    await mfa.regenerateBackupCodes('u', '');
-    await mfa.verify2FA('u', code());
+    const { backupCodes } = await mfa.regenerateBackupCodes('u', '');
+    row.metadata.backupCodes = [bcrypt.hashSync(backupCodes[0]!, 4)];
+    await expect(secondFactor.verify('u', backupCodes[0]!)).resolves.toBe('backup-code');
     await mfa.disable2FA('u', code(), '');
 
     expect(prisma.user.update.mock.calls.length).toBeGreaterThan(0);
     for (const call of prisma.user.update.mock.calls) {
       expect((call as unknown as [{ data: object }])[0].data).not.toHaveProperty('metadata');
     }
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(4);
     expect(row.metadata.isSuperadmin).toBe(true);
   });
 

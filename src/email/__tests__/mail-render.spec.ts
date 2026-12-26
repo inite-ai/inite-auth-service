@@ -67,7 +67,7 @@ describe('every mail, as it is read', () => {
       // Every link of the HTML part can be followed from the text part.
       for (const match of mail.html.matchAll(/href="(https:[^"]+)"/g)) {
         const href = match[1] ?? '';
-        expect(mail.text).toContain(href.replace(/&amp;/g, '&').replace(/&#x3D;/g, '='));
+        expect(mail.text).toContain(href.replace(/&#x3D;/g, '=').replace(/&amp;/g, '&'));
       }
     }
   });

@@ -12,7 +12,7 @@ import { ConsentService } from './consent.service';
 import { AccountChoice, accountChoiceFor } from './account-choice';
 import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
 import { type LaneOrg } from './customer-lane';
-import { authorizeErrors } from './oauth-error.interceptor';
+import { authorizeErrors } from './authorize-error.interceptor';
 import { Access } from '../access/access.decorator';
 
 @ApiTags('oauth')

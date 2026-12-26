@@ -66,10 +66,17 @@ export class FederationProviders {
       .map((c) => ({ id: c.id, displayName: c.displayName }));
   }
 
-  /** The callback URL registered at the provider for this connector. */
+  /**
+   * The callback URL registered at the provider for this connector. It is on
+   * the login page's host (FRONTEND_URL): the page starts the flow at its own
+   * `/v1/auth/oauth/<provider>/start`, the `__Host-` state cookie is set
+   * there, and only a callback on that host gets it back; the session cookie
+   * the callback sets is host-only too. FEDERATION_REDIRECT_BASE overrides.
+   */
   redirectUri(providerId: string): string {
     const base = (
       this.config.get<string>('FEDERATION_REDIRECT_BASE') ??
+      this.config.get<string>('FRONTEND_URL') ??
       this.config.get<string>('OIDC_ISSUER') ??
       'http://localhost:3002'
     ).replace(/\/$/, '');

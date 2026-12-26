@@ -11,6 +11,13 @@ import { TelegramLinkController } from '../telegram-link.controller';
 import { AuthenticatedUser } from '../../authenticated-user';
 import { makeTelegram } from './telegram-harness';
 import { BOT_A_TOKEN, NOW, initDataFields, signInitData } from './telegram-fixtures';
+import { fakeSecondStepGate } from '../../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 const CLIENT = {
   clientId: 'inite-shop',

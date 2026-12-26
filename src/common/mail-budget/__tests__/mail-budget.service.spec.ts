@@ -7,6 +7,7 @@ import {
   MailBudgetService,
   type MailDoor,
 } from '../mail-budget.service';
+import { emailLookup } from '../../email-identity.test-fixture';
 
 /** The three Redis calls the budget makes, over a Map. Windows never expire here. */
 function fakeRedis() {
@@ -25,6 +26,7 @@ function fakeRedis() {
 function build(env: Record<string, string> = {}, verified: string[] = [], suppressed: string[] = []) {
   const redis = fakeRedis();
   const prisma = {
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(async ({ where }: { where: { email: string } }) =>
         verified.includes(where.email) ? { emailVerified: true } : null,

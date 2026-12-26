@@ -7,6 +7,7 @@ import { hasWayInWithout, lastWayIn } from '../account/ways-in';
 import { ethers } from 'ethers';
 import { refusal } from '../common/problem/refusal';
 import { siteHost, siteOrigin } from '../common/site-host';
+import { addressTakenError, emailTaken, findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 const walletLinkedElsewhere = (): ConflictException =>
   refusal(new ConflictException('Wallet is already linked to another identity'), 'conflict');
@@ -30,7 +31,11 @@ export class IdentityService {
    * signing is ever needed, generate the keypair in the browser/wallet
    * and only send the public key here.
    */
-  async createIdentity(email?: string, name?: string): Promise<User> {
+  async createIdentity(rawEmail?: string, name?: string): Promise<User> {
+    // Stored in lower case, and refused as the unique index refuses a second
+    // row when an account already has the address in another case.
+    const email = rawEmail === undefined ? undefined : normaliseEmail(rawEmail);
+    if (email && (await emailTaken(this.prisma, email))) throw addressTakenError();
     const { did, publicKey } = await this.didService.generateDid();
 
     return await this.prisma.user.create({
@@ -61,7 +66,7 @@ export class IdentityService {
    * Get user identity by email
    */
   async getIdentityByEmail(email: string): Promise<User | null> {
-    return await this.prisma.user.findUnique({ where: { email } });
+    return await findUserByEmail(this.prisma, email);
   }
 
   /**

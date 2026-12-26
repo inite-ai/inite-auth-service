@@ -21,7 +21,7 @@ export function generateBackupCodes(): string[] {
 /**
  * How many unused codes remain in `users.metadata.backupCodes`.
  *
- * verify2FA splices a code out of the array as it is redeemed, so the array
+ * A redeemed code is removed from the array (user-metadata.ts), so the array
  * length is the remaining count. Returns 0 for any shape that is not the
  * expected array — an absent or corrupted blob means no usable codes.
  */

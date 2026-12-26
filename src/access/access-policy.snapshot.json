@@ -384,6 +384,11 @@
     "access": "public: sign-in start: sends the browser to the identity provider",
     "guards": "none"
   },
+  "GET /v1/auth/second-step": {
+    "handler": "SecondStepController.status",
+    "access": "public: says only whether this browser's own sign-in is waiting for a code",
+    "guards": "none"
+  },
   "GET /v1/auth/security/audit": {
     "handler": "AuthAccountController.getSecurityAudit",
     "access": "person audience=auth",
@@ -574,6 +579,11 @@
     "access": "operator platform",
     "guards": "operator platform"
   },
+  "POST /v1/admin/users/:userId/two-factor/reset": {
+    "handler": "AccountStateAdminController.resetTwoFactor",
+    "access": "operator platform",
+    "guards": "operator platform"
+  },
   "POST /v1/app-orgs/:slug/invites": {
     "handler": "AppOrgsController.invite",
     "access": "machine scope=orgs:manage",
@@ -625,7 +635,7 @@
     "guards": "person audience=auth"
   },
   "POST /v1/auth/identity/2fa/verify": {
-    "handler": "IdentityController.verify2FA",
+    "handler": "TwoFactorStepUpController.verify",
     "access": "person audience=auth",
     "guards": "person audience=auth"
   },
@@ -767,6 +777,11 @@
   "POST /v1/auth/saml/:slug/acs": {
     "handler": "SamlController.acs",
     "access": "public: sign-in: the signed SAML assertion is the proof",
+    "guards": "none"
+  },
+  "POST /v1/auth/second-step": {
+    "handler": "SecondStepController.complete",
+    "access": "public: sign-in: the pending first factor of this browser and a second-factor code are the proof",
     "guards": "none"
   },
   "POST /v1/auth/telegram/link": {

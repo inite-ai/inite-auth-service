@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { Badge, SkeletonRow } from '@/components/ui'
 import { FederationProviderSummary } from './types'
 import EditProviderPanel from './edit-panel'
+import { failure } from '../failure'
 
 interface FederationSectionProps {
   accessToken: string
@@ -40,8 +41,8 @@ export default function FederationSection({ accessToken }: FederationSectionProp
     try {
       const res = await api.get('/admin/federation', config)
       setProviders(res.data as FederationProviderSummary[])
-    } catch {
-      toast.error('Failed to load federation providers')
+    } catch (err) {
+      toast.error(failure('Failed to load federation providers', err))
     } finally {
       setLoading(false)
     }
@@ -62,7 +63,7 @@ export default function FederationSection({ accessToken }: FederationSectionProp
       toast.success(p.enabled ? 'Provider disabled' : 'Provider enabled')
       load()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to update provider')
+      toast.error(failure('Failed to update provider', err))
     } finally {
       setBusySlug(null)
     }

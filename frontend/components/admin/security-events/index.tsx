@@ -16,6 +16,7 @@ import {
   SOURCE_COLUMNS,
 } from './columns'
 import { BurstWindow, Bursts, EMPTY_BURSTS, WINDOWS } from './types'
+import { failure } from '../failure'
 
 const BASE = '/admin/security-events'
 
@@ -77,8 +78,8 @@ export default function SecurityEventsSection({ accessToken }: { accessToken: st
         suspensions: suspensions.data.rows,
       })
       setLoaded(true)
-    } catch {
-      toast.error('Failed to load security events')
+    } catch (err) {
+      toast.error(failure('Failed to load security events', err))
     } finally {
       setLoading(false)
     }

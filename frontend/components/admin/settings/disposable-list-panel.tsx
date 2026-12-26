@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import type { AxiosRequestConfig } from 'axios'
 import api from '@/lib/api'
 import { Badge } from '@/components/ui'
+import { failure } from '../failure'
 
 interface SourceStatus {
   source: string
@@ -66,8 +67,8 @@ export default function DisposableListPanel({ config }: { config: AxiosRequestCo
       if (!next.refreshed) toast('A refresh is already running')
       else if (next.sources.some((s) => s.lastError)) toast.error('A source could not be refreshed; the list held is kept')
       else toast.success('Disposable-mail list refreshed')
-    } catch {
-      toast.error('Failed to refresh the list')
+    } catch (err) {
+      toast.error(failure('Failed to refresh the list', err))
     } finally {
       setBusy(false)
     }

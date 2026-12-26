@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { FieldLabel, TextField } from '../form-controls'
 import { CreateSamlConnectionInput } from './types'
+import { failure } from '../failure'
 
 const EMPTY: CreateSamlConnectionInput = {
   companyId: '',
@@ -62,8 +63,7 @@ export default function CreateSamlPanel({
       toast.success('SAML connection created')
       onCreated()
     } catch (err) {
-      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message
-      toast.error(msg ?? 'Failed to create connection')
+      toast.error(failure('Failed to create connection', err))
     } finally {
       setSaving(false)
     }

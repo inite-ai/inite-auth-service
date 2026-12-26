@@ -15,6 +15,7 @@ import {
   buildAuthPayload,
   authValueFromClient,
 } from './auth-method-field'
+import { failure } from '../failure'
 
 interface EditForm {
   name: string
@@ -105,7 +106,7 @@ export function EditClientPanel({
       toast.success('Client updated')
       onSaved()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to update client')
+      toast.error(failure('Failed to update client', err))
     } finally {
       setSaving(false)
     }

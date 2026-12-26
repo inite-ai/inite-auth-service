@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { OAuthClient } from './types'
 import { FieldLabel } from './shared'
+import { failure } from '../failure'
 
 export function RotateSecretPanel({
   client,
@@ -56,8 +57,8 @@ export function RotateSecretPanel({
           : `Secret rotated; previous secret accepted for ${graceHours}h`,
       )
       onRotated(res.data.clientSecret)
-    } catch {
-      toast.error('Rotation failed')
+    } catch (err) {
+      toast.error(failure('Rotation failed', err))
     } finally {
       setBusy(false)
     }

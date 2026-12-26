@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { Badge } from '@/components/ui'
 import { TextField } from '../form-controls'
 import { SettingView, SettingSource } from './types'
+import { failure } from '../failure'
 
 function SourceBadge({ source }: { source: SettingSource }) {
   if (source === 'db') return <Badge variant="accent">override</Badge>
@@ -37,8 +38,7 @@ export default function SettingRow({
       toast.success(`${setting.label} updated`)
       onChanged()
     } catch (err) {
-      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message
-      toast.error(msg ?? 'Failed to update setting')
+      toast.error(failure('Failed to update setting', err))
     } finally {
       setBusy(false)
     }
@@ -50,8 +50,8 @@ export default function SettingRow({
       await api.delete(`/admin/settings/${setting.key}`, config)
       toast.success(`${setting.label} reset to env`)
       onChanged()
-    } catch {
-      toast.error('Failed to reset setting')
+    } catch (err) {
+      toast.error(failure('Failed to reset setting', err))
     } finally {
       setBusy(false)
     }

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { FieldLabel, TextField } from '@/components/admin/form-controls'
+import { failure } from '../failure'
 
 // ===== Create org panel =====
 
@@ -72,7 +73,7 @@ export function CreateOrgPanel({
       toast.success('Organization created')
       onCreated()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to create organization')
+      toast.error(failure('Failed to create organization', err))
     } finally {
       setSaving(false)
     }

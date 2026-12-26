@@ -18,6 +18,7 @@ import { Badge, ConfirmDialog, SkeletonRow, CopyButton } from '@/components/ui'
 import { formatRelative } from '../form-controls'
 import { SsfStream, EVENT_LABEL } from './events'
 import CreateStreamPanel from './create-stream-panel'
+import { failure } from '../failure'
 
 interface SsfStreamsSectionProps {
   accessToken: string
@@ -41,8 +42,8 @@ export default function SsfStreamsSection({ accessToken }: SsfStreamsSectionProp
     try {
       const res = await api.get('/ssf/streams', config)
       setStreams(res.data as SsfStream[])
-    } catch {
-      toast.error('Failed to load SSF streams')
+    } catch (err) {
+      toast.error(failure('Failed to load SSF streams', err))
     } finally {
       setLoading(false)
     }
@@ -57,8 +58,8 @@ export default function SsfStreamsSection({ accessToken }: SsfStreamsSectionProp
     try {
       await api.post(`/ssf/streams/${stream.streamId}/verification`, {}, config)
       toast.success('Verification event sent')
-    } catch {
-      toast.error('Failed to send verification event')
+    } catch (err) {
+      toast.error(failure('Failed to send verification event', err))
     } finally {
       setVerifying(null)
     }
@@ -71,8 +72,8 @@ export default function SsfStreamsSection({ accessToken }: SsfStreamsSectionProp
       await api.post(`/ssf/streams/${stream.streamId}/${action}`, {}, config)
       toast.success(action === 'enable' ? 'Stream enabled' : 'Stream disabled')
       load()
-    } catch {
-      toast.error(`Failed to ${action} stream`)
+    } catch (err) {
+      toast.error(failure(`Failed to ${action} stream`, err))
     } finally {
       setToggling(null)
     }
@@ -85,8 +86,8 @@ export default function SsfStreamsSection({ accessToken }: SsfStreamsSectionProp
       toast.success('Stream deleted')
       setDeleteTarget(null)
       load()
-    } catch {
-      toast.error('Failed to delete stream')
+    } catch (err) {
+      toast.error(failure('Failed to delete stream', err))
     }
   }
 

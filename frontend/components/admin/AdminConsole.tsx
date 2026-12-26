@@ -16,7 +16,6 @@ import {
   Loader2,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { AppHeader } from '@/components/AppHeader'
@@ -35,6 +34,8 @@ import {
 } from '@/components/admin'
 import OperatorStepUp from '@/components/admin/OperatorStepUp'
 import { problemOfError } from '@/lib/problem'
+import { reasonOf } from './failure'
+import { Button } from '@/components/ui'
 
 /** When the token should be replaced: 90 s before its `exp` (ms from now). */
 function refreshDelay(token: string): number | null {
@@ -81,9 +82,14 @@ export default function AdminConsole() {
   const [accessToken, setAccessToken] = useState('')
   // The server asked for a passkey step-up (OPERATOR_REQUIRES_PASSKEY).
   const [needsPasskey, setNeedsPasskey] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [denied, setDenied] = useState(false)
   const router = useRouter()
 
   const loadAdmin = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    setDenied(false)
     try {
       let token = authStorage.getValidToken()
 
@@ -120,14 +126,15 @@ export default function AdminConsole() {
       if (problemOfError(error).code === 'passkey_step_up_required') {
         setNeedsPasskey(true)
       } else if (error.response?.status === 403) {
-        toast.error('Access denied: admin privileges required')
-        router.push('/account')
+        // Said on the page, not in a toast on the way out: an operator whose
+        // session is not a passkey one is refused the same way, and needs to know.
+        setDenied(true)
       } else if (error.response?.status === 401) {
         authStorage.clear()
         router.push('/login')
       } else {
-        toast.error('Failed to load admin panel')
-        router.push('/account')
+        // A restart or a dropped connection is not a reason to leave the console.
+        setLoadError(reasonOf(error))
       }
     } finally {
       setLoading(false)
@@ -161,6 +168,45 @@ export default function AdminConsole() {
       <div className="min-h-screen bg-[var(--bg)]">
         <AppHeader context="Admin" />
         <OperatorStepUp onDone={loadAdmin} />
+      </div>
+    )
+  }
+
+  if (denied) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <AppHeader context="Admin" />
+        <div role="alert" className="max-w-md mx-auto px-4 py-24 text-center">
+          <h1 className="text-lg font-semibold text-[var(--text)]">This session cannot open the admin console</h1>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
+            The account has no admin role, or it is an operator account signed in without its passkey. Operators: sign
+            out and sign in again with your passkey.
+          </p>
+          <div className="mt-6 flex justify-center gap-2">
+            <Button onClick={loadAdmin}>Try again</Button>
+            <Button variant="secondary" onClick={() => router.push('/account')}>
+              Back to account
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)]">
+        <AppHeader context="Admin" />
+        <div role="alert" className="max-w-md mx-auto px-4 py-24 text-center">
+          <h1 className="text-lg font-semibold text-[var(--text)]">The admin console did not load</h1>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">Reason: {loadError}.</p>
+          <div className="mt-6 flex justify-center gap-2">
+            <Button onClick={loadAdmin}>Try again</Button>
+            <Button variant="secondary" onClick={() => router.push('/account')}>
+              Back to account
+            </Button>
+          </div>
+        </div>
       </div>
     )
   }

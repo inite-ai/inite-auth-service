@@ -162,6 +162,11 @@ Commit, CI green.**
 - `src/admin/`, `src/rbac/`, `src/organizations/` — admin API and RBAC.
   `src/scim/` — SCIM 2.0. `src/ssf/` — CAEP / Shared Signals.
   `src/audit/` — audit log + webhook. `src/email/` — SMTP + templates.
+  A mail is written in the recipient account's language (`users.locale`,
+  else the language of the request, else English:
+  `src/email/mail-language.service.ts`); its sentences live in
+  `src/email/i18n/<language>.ts`, one object of the same shape per language
+  of `src/common/locale.ts`, so a new sentence is added to all four.
 - `src/common/` is below the features: it imports itself, `src/prisma` and
   `src/types` only, and the Nest modules import each other without a cycle
   (lint, and `src/common/__tests__/dependency-direction.spec.ts` with its

@@ -9,6 +9,7 @@ import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { refusal } from '../common/problem/refusal';
 import { AccountStateService, requireAccountState } from '../account/account-state.service';
 import { assertPasswordAcceptable } from '../auth/password-policy';
+import type { Locale } from '../common/locale';
 
 @Injectable()
 export class IdentityAccountService {
@@ -26,7 +27,7 @@ export class IdentityAccountService {
    */
   async updateProfile(
     userId: string,
-    data: { name?: string; avatarUrl?: string; bio?: string; location?: string; profession?: string },
+    data: { name?: string; avatarUrl?: string; bio?: string; location?: string; profession?: string; locale?: Locale },
   ): Promise<User> {
     await this.identityService.getIdentityById(userId);
 
@@ -36,6 +37,7 @@ export class IdentityAccountService {
     if (data.bio !== undefined) updateData.bio = data.bio;
     if (data.location !== undefined) updateData.location = data.location;
     if (data.profession !== undefined) updateData.profession = data.profession;
+    if (data.locale !== undefined) updateData.locale = data.locale;
 
     return await this.prisma.user.update({
       where: { id: userId },

@@ -43,6 +43,10 @@ model User {
   pendingEmail             String?   @map("pendingEmail")
   pendingEmailTokenHash    String?   @unique @map("pendingEmailTokenHash")
   pendingEmailExpires      DateTime? @map("pendingEmailExpires")
+  /// The language of the account's mail: one of src/common/locale.ts
+  /// (a CHECK in migration 0054 holds the set). Set at sign-up from the
+  /// language the person was reading, then only by the person. Null: not known.
+  locale                   String?
   metadata                 Json?
   createdAt                DateTime  @default(now()) @map("createdAt")
   updatedAt                DateTime  @updatedAt @map("updatedAt")

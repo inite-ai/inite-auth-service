@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AttemptNote } from './attempt-note';
+import type { Locale } from './locale';
 
 /**
  * Per-request data stored in AsyncLocalStorage so any code path
@@ -17,6 +18,8 @@ export interface RequestData {
   traceId?: string;
   ip?: string;
   userAgent?: string;
+  /** The language the request is made in (locale.ts), when it names one we have. */
+  locale?: Locale;
   /** What this request is trying, for its security event (attempt-note.ts). */
   attempt?: AttemptNote;
 }
@@ -33,6 +36,10 @@ export const requestContext = {
   /** Convenience getter for the most-used field. */
   getRequestId(): string | undefined {
     return storage.getStore()?.requestId;
+  },
+  /** The language of the request in flight; null outside a request or when it names none. */
+  getLocale(): Locale | null {
+    return storage.getStore()?.locale ?? null;
   },
 };
 

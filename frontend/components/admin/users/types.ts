@@ -12,6 +12,8 @@ export interface UserRow {
   bio?: string | null
   location?: string | null
   profession?: string | null
+  /** The language the account's mail is written in; the person sets it, the console only shows it. */
+  locale?: string | null
   twoFactorEnabled?: boolean
   createdAt: string
   /** What the account is in the console (the server's reading of its metadata). */

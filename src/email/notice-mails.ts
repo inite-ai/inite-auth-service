@@ -1,9 +1,12 @@
 import { escapeHtml, plainLabel } from './mail-text';
+import type { MailTexts } from './i18n';
 
 /**
  * The security notices: subject and body, from values already made safe to
- * print (EmailService decides whether a name is printed at all). Every
- * interpolated value that is not a constant here is escaped.
+ * print (EmailService decides whether a name is printed at all). The
+ * sentences come from `t`, the texts of the recipient's language (./i18n);
+ * the markup and every link target are written here, and every value that
+ * is not a constant is escaped here before a sentence takes it.
  */
 export interface Mail {
   subject: string;
@@ -17,25 +20,32 @@ const BUTTON =
  * The way out for somebody who did not ask for the mail. A link to a page
  * with one button; nothing happens until the button is pressed.
  */
-export function notMeBlock(notMeUrl: string | undefined): string {
+export function notMeBlock(t: MailTexts, notMeUrl: string | undefined): string {
   if (!notMeUrl) return '';
   const href = escapeHtml(notMeUrl);
   return `
-        <p style="font-size:13px;color:#64748b">Not you? <a href="${href}">This wasn't me</a>: we remove what was started with this address and do not write to it again.</p>`;
+        <p style="font-size:13px;color:#64748b">${t.notMe.lead} <a href="${href}">${t.notMe.link}</a>${t.notMe.tail}</p>`;
 }
 
-const hi = (name: string | null): string => `<p>Hi${name ? ` ${escapeHtml(name)}` : ''},</p>`;
+const hi = (t: MailTexts, name: string | null): string => `<p>${t.hi(name ? escapeHtml(name) : null)}</p>`;
 
-export function passkeyChangedMail(name: string | null, change: 'added' | 'removed', frontend: string): Mail {
-  const account = escapeHtml(`${frontend}/account`);
+/** A link that shows its own target. */
+const shown = (href: string): string => `<a href="${href}">${href}</a>`;
+
+export function passkeyChangedMail(
+  t: MailTexts,
+  p: { name: string | null; change: 'added' | 'removed'; frontend: string },
+): Mail {
+  const account = escapeHtml(`${p.frontend}/account`);
+  const added = p.change === 'added';
   return {
-    subject: `[INITE] A passkey was ${change}`,
+    subject: t.passkeyChanged.subject(added),
     html: `
-        <h1>Passkey ${change === 'added' ? 'Added' : 'Removed'}</h1>
-        ${hi(name)}
-        <p>A passkey was just ${change === 'added' ? 'added to' : 'removed from'} your INITE account.</p>
-        <p>If this was you — no action needed.</p>
-        <p><strong>If this wasn't you</strong>, review the passkeys and sessions of your account at <a href="${account}">${account}</a> and change your password.</p>
+        <h1>${t.passkeyChanged.title(added)}</h1>
+        ${hi(t, p.name)}
+        <p>${t.passkeyChanged.body(added)}</p>
+        <p>${t.ifYou}</p>
+        <p>${t.passkeyChanged.ifNot(shown(account))}</p>
       `,
   };
 }
@@ -45,53 +55,57 @@ export function passkeyChangedMail(name: string | null, change: 'added' | 'remov
  * surface: without it, somebody who guessed a password holds the account
  * silently.
  */
-export function passwordChangedMail(name: string | null, frontend: string): Mail {
-  const resetUrl = escapeHtml(`${frontend}/forgot-password`);
+export function passwordChangedMail(t: MailTexts, p: { name: string | null; frontend: string }): Mail {
+  const resetUrl = escapeHtml(`${p.frontend}/forgot-password`);
   return {
-    subject: '[INITE] Your password was changed',
+    subject: t.passwordChanged.subject,
     html: `
-        <h1>Password Changed</h1>
-        ${hi(name)}
-        <p>Your INITE account password was just changed.</p>
-        <p>If this was you — no action needed.</p>
-        <p><strong>If this wasn't you</strong>, your account may be compromised. Reset your password immediately:</p>
-        <p><a href="${resetUrl}" style="${BUTTON}">Reset password</a></p>
-        <p>Or open <a href="${resetUrl}">${resetUrl}</a>.</p>
+        <h1>${t.passwordChanged.title}</h1>
+        ${hi(t, p.name)}
+        <p>${t.passwordChanged.body}</p>
+        <p>${t.ifYou}</p>
+        <p>${t.passwordChanged.ifNot}</p>
+        <p><a href="${resetUrl}" style="${BUTTON}">${t.passwordChanged.button}</a></p>
+        <p>${t.passwordChanged.orOpen(shown(resetUrl))}</p>
       `,
   };
 }
 
-export function failedLoginThresholdMail(name: string | null, attemptCount: number, frontend: string): Mail {
-  const base = escapeHtml(frontend);
+export function failedLoginThresholdMail(
+  t: MailTexts,
+  p: { name: string | null; attemptCount: number; frontend: string },
+): Mail {
+  const base = escapeHtml(p.frontend);
   return {
-    subject: '[INITE] Multiple failed sign-in attempts',
+    subject: t.failedLogins.subject,
     html: `
-        <h1>Failed Sign-In Attempts Detected</h1>
-        ${hi(name)}
-        <p>We detected <strong>${Number(attemptCount)} failed sign-in attempts</strong> to your INITE account in the last few minutes.</p>
-        <p>If this was you — try the <a href="${base}/forgot-password">password reset</a> flow.</p>
-        <p><strong>If this wasn't you</strong>, someone is trying to access your account. Consider:</p>
+        <h1>${t.failedLogins.title}</h1>
+        ${hi(t, p.name)}
+        <p>${t.failedLogins.body(Number(p.attemptCount))}</p>
+        <p>${t.failedLogins.ifYou(`${base}/forgot-password`)}</p>
+        <p>${t.failedLogins.ifNot}</p>
         <ul>
-          <li>Changing your password to something unique</li>
-          <li>Enabling 2FA in your account security settings</li>
-          <li>Adding a passkey for phishing-resistant sign-in</li>
+          ${t.failedLogins.tips.map((tip) => `<li>${tip}</li>`).join('\n          ')}
         </ul>
-        <p><a href="${base}/account">Review your account security</a></p>
+        <p><a href="${base}/account">${t.failedLogins.review}</a></p>
       `,
   };
 }
 
-export function accountLockedMail(name: string | null, lockedUntil: Date, frontend: string): Mail {
-  const resetUrl = escapeHtml(`${frontend}/forgot-password`);
+export function accountLockedMail(
+  t: MailTexts,
+  p: { name: string | null; lockedUntil: Date; frontend: string },
+): Mail {
+  const resetUrl = escapeHtml(`${p.frontend}/forgot-password`);
   return {
-    subject: '[INITE] Your account has been temporarily locked',
+    subject: t.accountLocked.subject,
     html: `
-        <h1>Account Locked</h1>
-        ${hi(name)}
-        <p>Your INITE account has been temporarily locked because of too many failed sign-in attempts. The lock will lift automatically at <strong>${escapeHtml(lockedUntil.toUTCString())}</strong>.</p>
-        <p>If you forgot your password, reset it now and you'll be back in:</p>
-        <p><a href="${resetUrl}" style="${BUTTON}">Reset password</a></p>
-        <p><strong>If you didn't try to sign in</strong>, someone else is attempting to access your account. Reset your password as a precaution.</p>
+        <h1>${t.accountLocked.title}</h1>
+        ${hi(t, p.name)}
+        <p>${t.accountLocked.body(escapeHtml(t.dateTime(p.lockedUntil)))}</p>
+        <p>${t.accountLocked.forgot}</p>
+        <p><a href="${resetUrl}" style="${BUTTON}">${t.accountLocked.button}</a></p>
+        <p>${t.accountLocked.ifNot}</p>
       `,
   };
 }
@@ -102,62 +116,55 @@ export function accountLockedMail(name: string | null, lockedUntil: Date, fronte
  * neutral word, and both are escaped.
  */
 export function consentGrantedMail(
-  name: string | null,
-  grant: { clientName: string; scopes: string[] },
-  frontend: string,
+  t: MailTexts,
+  p: { name: string | null; clientName: string; scopes: string[]; frontend: string },
 ): Mail {
-  const client = plainLabel(grant.clientName, 'an application');
-  const scopeList = grant.scopes.length
-    ? `<ul>${grant.scopes.map((s) => `<li><code>${escapeHtml(s)}</code></li>`).join('')}</ul>`
-    : '<p><em>(no scopes requested)</em></p>';
+  const client = plainLabel(p.clientName, t.consent.anApplication);
+  const scopeList = p.scopes.length
+    ? `<ul>${p.scopes.map((s) => `<li><code>${escapeHtml(s)}</code></li>`).join('')}</ul>`
+    : `<p><em>${t.consent.noScopes}</em></p>`;
   return {
-    subject: `[INITE] You authorized ${client}`,
+    subject: t.consent.subject(client),
     html: `
-        <h1>App Authorization Granted</h1>
-        ${hi(name)}
-        <p>You just authorized <strong>${escapeHtml(client)}</strong> to access your INITE account with these permissions:</p>
+        <h1>${t.consent.title}</h1>
+        ${hi(t, p.name)}
+        <p>${t.consent.body(escapeHtml(client))}</p>
         ${scopeList}
-        <p>You can revoke this access at any time from your <a href="${escapeHtml(frontend)}/account">account security settings</a>.</p>
-        <p>If you didn't authorize this app, sign in and revoke the grant immediately, then change your password.</p>
+        <p>${t.consent.revoke(`${escapeHtml(p.frontend)}/account`)}</p>
+        <p>${t.consent.ifNot}</p>
       `,
   };
 }
 
 /** To the address being replaced: the only mailbox the owner is sure to read when the change was not theirs. */
-export function emailChangeNoticeMail(newEmail: string, stage: 'requested' | 'completed', frontend: string): Mail {
-  const done = stage === 'completed';
-  const to = escapeHtml(newEmail);
-  const account = escapeHtml(`${frontend}/account`);
+export function emailChangeNoticeMail(
+  t: MailTexts,
+  p: { newEmail: string; stage: 'requested' | 'completed'; frontend: string },
+): Mail {
+  const done = p.stage === 'completed';
+  const account = escapeHtml(`${p.frontend}/account`);
   return {
-    subject: done ? '[INITE] Your email address was changed' : '[INITE] An email change was requested',
+    subject: t.emailChangeNotice.subject(done),
     html: `
-        <h1>${done ? 'Email Address Changed' : 'Email Change Requested'}</h1>
-        <p>${
-          done
-            ? `The email address of your INITE account is now <strong>${to}</strong>. You were signed out everywhere.`
-            : `A change of your INITE account's email address to <strong>${to}</strong> was requested. It takes effect once the new address confirms it.`
-        }</p>
-        <p>If this was you — no action needed.</p>
-        <p><strong>If this wasn't you</strong>, ${
-          done
-            ? 'contact support now'
-            : `sign in at <a href="${account}">${account}</a>, cancel the change and change your password`
-        }.</p>
+        <h1>${t.emailChangeNotice.title(done)}</h1>
+        <p>${t.emailChangeNotice.body(done, escapeHtml(p.newEmail))}</p>
+        <p>${t.ifYou}</p>
+        <p>${t.emailChangeNotice.ifNot(done, shown(account))}</p>
       `,
   };
 }
 
-export function verificationMail(link: string, notMeUrl?: string): Mail {
+export function verificationMail(t: MailTexts, link: string, notMeUrl?: string): Mail {
   const href = escapeHtml(link);
   return {
-    subject: '[INITE] Verify your email',
+    subject: t.verification.subject,
     html: `
-        <h1>Verify Your Email</h1>
-        <p>Somebody entered this address to create an INITE account. If that was you, confirm it:</p>
-        <p><a href="${href}" style="${BUTTON}">Verify Email</a></p>
-        <p>Or copy this link: <a href="${href}">${href}</a></p>
-        <p>This link will expire in 24 hours.</p>
-        <p>If you didn't request this, you can safely ignore this email: without the link the address is not confirmed.</p>${notMeBlock(notMeUrl)}
+        <h1>${t.verification.title}</h1>
+        <p>${t.verification.lead}</p>
+        <p><a href="${href}" style="${BUTTON}">${t.verification.button}</a></p>
+        <p>${t.verification.copy} ${shown(href)}</p>
+        <p>${t.verification.expiry}</p>
+        <p>${t.verification.ignore}</p>${notMeBlock(t, notMeUrl)}
       `,
   };
 }
@@ -167,46 +174,50 @@ export function verificationMail(link: string, notMeUrl?: string): Mail {
  * sign up with their address again. The sign-up page answers the same for a
  * new and a taken address, so this mail is how the owner learns which it was.
  */
-export function alreadyRegisteredMail(frontend: string): Mail {
+export function alreadyRegisteredMail(t: MailTexts, frontend: string): Mail {
   const base = escapeHtml(frontend);
   return {
-    subject: '[INITE] You already have an account',
+    subject: t.alreadyRegistered.subject,
     html: `
-        <h1>You Already Have an Account</h1>
-        <p>Somebody tried to create an INITE account with this address. It already has one, so nothing was created and nothing changed.</p>
-        <p>If that was you: <a href="${base}/login">sign in</a>, or <a href="${base}/reset-password">reset your password</a> if you forgot it.</p>
-        <p>If it wasn't you, no action is needed.</p>
+        <h1>${t.alreadyRegistered.title}</h1>
+        <p>${t.alreadyRegistered.lead}</p>
+        <p>${t.alreadyRegistered.ifYou(`${base}/login`, `${base}/reset-password`)}</p>
+        <p>${t.alreadyRegistered.ifNot}</p>
       `,
   };
 }
 
 /** Says neither who asked nor the account's current address: the recipient is not proven to be that person. */
-export function emailChangeVerificationMail(link: string, notMeUrl?: string): Mail {
+export function emailChangeVerificationMail(t: MailTexts, link: string, notMeUrl?: string): Mail {
   const href = escapeHtml(link);
+  const text = t.emailChangeVerification;
   return {
-    subject: '[INITE] Confirm your new email',
+    subject: text.subject,
     html: `
-        <h1>Confirm Email Change</h1>
-        <p>A change of an INITE account's email address to this address was requested.</p>
-        <p>If that was you, confirm the change:</p>
-        <p><a href="${href}" style="${BUTTON}">Confirm Email Change</a></p>
-        <p>Or copy this link: <a href="${href}">${href}</a></p>
-        <p>The link completes the change only in a browser that is signed in to that account. Opened anywhere else, it asks you to sign in to the account first.</p>
-        <p>This link will expire in 24 hours.</p>
-        <p>If you didn't request this change, you can safely ignore this email: nothing changes unless the link is confirmed from that account.</p>${notMeBlock(notMeUrl)}
+        <h1>${text.title}</h1>
+        <p>${text.lead}</p>
+        <p>${text.confirm}</p>
+        <p><a href="${href}" style="${BUTTON}">${text.button}</a></p>
+        <p>${text.copy} ${shown(href)}</p>
+        <p>${text.where}</p>
+        <p>${text.expiry}</p>
+        <p>${text.ignore}</p>${notMeBlock(t, notMeUrl)}
       `,
   };
 }
 
-export function otpMail(code: string, ttlMinutes: number, to: { name: string | null; notMeUrl?: string }): Mail {
+export function otpMail(
+  t: MailTexts,
+  p: { code: string; ttlMinutes: number; name: string | null; notMeUrl?: string },
+): Mail {
   return {
-    subject: `[INITE] Your verification code: ${code}`,
+    subject: t.otp.subject(p.code),
     html: `
       <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#0f172a">
-        <p style="font-size:14px;color:#334155">${to.name ? `Hi ${escapeHtml(to.name)},` : 'Hi,'}</p>
-        <p style="font-size:14px;color:#334155">Use this code to continue signing in to INITE:</p>
-        <div style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;margin:16px 0;background:#f1f5f9;border-radius:8px">${escapeHtml(code)}</div>
-        <p style="font-size:13px;color:#64748b">This code expires in ${Number(ttlMinutes)} minutes. If you didn't request it, you can safely ignore this email — someone may have mistyped their address.</p>${notMeBlock(to.notMeUrl)}
+        <p style="font-size:14px;color:#334155">${t.hi(p.name ? escapeHtml(p.name) : null)}</p>
+        <p style="font-size:14px;color:#334155">${t.otp.lead}</p>
+        <div style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;margin:16px 0;background:#f1f5f9;border-radius:8px">${escapeHtml(p.code)}</div>
+        <p style="font-size:13px;color:#64748b">${t.otp.expiry(Number(p.ttlMinutes))}</p>${notMeBlock(t, p.notMeUrl)}
       </div>`,
   };
 }

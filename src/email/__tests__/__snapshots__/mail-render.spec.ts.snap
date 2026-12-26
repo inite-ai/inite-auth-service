@@ -1,0 +1,1681 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`every mail, as it is read (en) reads as it did when it was last reviewed 1`] = `
+[
+  "[INITE] Welcome — your account has been created
+
+🎉
+Welcome to INITE
+
+Hello Ada!
+
+Welcome to INITE! Your decentralized identity is now ready.
+
+With INITE, you can:
+
+🔐
+
+Secure Identity
+
+Your identity is protected with decentralized technology
+
+🌐
+
+Ecosystem Access
+
+Access all INITE services with single sign-on
+
+🔑
+
+Passwordless Auth
+
+Set up passkeys for secure, passwordless login
+
+Get Started [ https://login.example ]
+Start exploring the INITE ecosystem
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] Your sign-in link
+
+🔗
+Sign in to INITE
+
+Hello Ada,
+
+Click the button below to sign in to your INITE account:
+
+Sign In [ https://login.example/verify?token=t ]
+
+This link will expire in 15 minutes.
+
+If you did not request this, please ignore this email or contact support if you have concerns.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] Your verification code: 123456
+
+Hi Ada,
+
+Use this code to continue signing in to INITE:
+
+123456
+
+This code expires in 10 minutes. If you didn't request it, you can safely ignore this email — someone may have mistyped their address.",
+  "[INITE] Reset your password
+
+🔒
+Reset Your Password
+
+Hello Ada,
+
+You requested to reset your password. Click the button below to create a new password:
+
+Reset Password [ https://login.example/reset-password?token=t ]
+
+This link will expire in 1 hour.
+
+If you did not request this, please ignore this email or contact support if you have concerns.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] Verify your email
+
+Verify Your Email
+
+Somebody entered this address to create an INITE account. If that was you, confirm it:
+
+Verify Email [ https://login.example/verify-email?token=t ]
+
+Or copy this link: https://login.example/verify-email?token=t
+
+This link will expire in 24 hours.
+
+If you didn't request this, you can safely ignore this email: without the link the address is not confirmed.",
+  "[INITE] Confirm your new email
+
+Confirm Email Change
+
+A change of an INITE account's email address to this address was requested.
+
+If that was you, confirm the change:
+
+Confirm Email Change [ https://login.example/verify-email?token=t&type=change ]
+
+Or copy this link: https://login.example/verify-email?token=t&type=change
+
+The link completes the change only in a browser that is signed in to that account. Opened anywhere else, it asks you to sign in to the account first.
+
+This link will expire in 24 hours.
+
+If you didn't request this change, you can safely ignore this email: nothing changes unless the link is confirmed from that account.",
+  "[INITE] You already have an account
+
+You Already Have an Account
+
+Somebody tried to create an INITE account with this address. It already has one, so nothing was created and nothing changed.
+
+If that was you: sign in [ https://login.example/login ], or reset your password [ https://login.example/reset-password ] if you forgot it.
+
+If it wasn't you, no action is needed.",
+  "[INITE] Sign-in from new device
+
+📱
+Sign-in from new device
+
+Hello, Ada!
+
+We detected a sign-in to your INITE account from a device or browser you haven't used before.
+
+Device: Browser
+
+If this wasn't you, we recommend changing your password in security settings.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] An email change was requested
+
+Email Change Requested
+
+A change of your INITE account's email address to new@mailbox.example was requested. It takes effect once the new address confirms it.
+
+If this was you — no action needed.
+
+If this wasn't you, sign in at https://login.example/account, cancel the change and change your password.",
+  "[INITE] A passkey was added
+
+Passkey Added
+
+Hi Ada,
+
+A passkey was just added to your INITE account.
+
+If this was you — no action needed.
+
+If this wasn't you, review the passkeys and sessions of your account at https://login.example/account and change your password.",
+  "[INITE] Your password was changed
+
+Password Changed
+
+Hi Ada,
+
+Your INITE account password was just changed.
+
+If this was you — no action needed.
+
+If this wasn't you, your account may be compromised. Reset your password immediately:
+
+Reset password [ https://login.example/forgot-password ]
+
+Or open https://login.example/forgot-password.",
+  "[INITE] Multiple failed sign-in attempts
+
+Failed Sign-In Attempts Detected
+
+Hi Ada,
+
+We detected 5 failed sign-in attempts to your INITE account in the last few minutes.
+
+If this was you — try the password reset [ https://login.example/forgot-password ] flow.
+
+If this wasn't you, someone is trying to access your account. Consider:
+
+Changing your password to something unique
+
+Enabling 2FA in your account security settings
+
+Adding a passkey for phishing-resistant sign-in
+
+Review your account security [ https://login.example/account ]",
+  "[INITE] Your account has been temporarily locked
+
+Account Locked
+
+Hi Ada,
+
+Your INITE account has been temporarily locked because of too many failed sign-in attempts. The lock will lift automatically at Tue, 04 Mar 2031 10:30:00 GMT.
+
+If you forgot your password, reset it now and you'll be back in:
+
+Reset password [ https://login.example/forgot-password ]
+
+If you didn't try to sign in, someone else is attempting to access your account. Reset your password as a precaution.",
+  "[INITE] You authorized Notes
+
+App Authorization Granted
+
+Hi Ada,
+
+You just authorized Notes to access your INITE account with these permissions:
+
+profile
+
+You can revoke this access at any time from your account security settings [ https://login.example/account ].
+
+If you didn't authorize this app, sign in and revoke the grant immediately, then change your password.",
+  "[INITE] Your sign-in link
+
+🔗
+Sign in to INITE
+
+Hello,
+
+Click the button below to sign in to your INITE account:
+
+Sign In [ https://login.example/verify?token=t ]
+
+This link will expire in 15 minutes.
+
+If you did not request this, please ignore this email or contact support if you have concerns.
+
+Not you? This wasn't me [ https://login.example/not-me?token=not-me-token ]: we remove what was started with this address and do not write to it again.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] Your verification code: 123456
+
+Hi,
+
+Use this code to continue signing in to INITE:
+
+123456
+
+This code expires in 10 minutes. If you didn't request it, you can safely ignore this email — someone may have mistyped their address.
+
+Not you? This wasn't me [ https://login.example/not-me?token=not-me-token ]: we remove what was started with this address and do not write to it again.",
+  "[INITE] Reset your password
+
+🔒
+Reset Your Password
+
+Hello,
+
+You requested to reset your password. Click the button below to create a new password:
+
+Reset Password [ https://login.example/reset-password?token=t ]
+
+This link will expire in 1 hour.
+
+If you did not request this, please ignore this email or contact support if you have concerns.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] Verify your email
+
+Verify Your Email
+
+Somebody entered this address to create an INITE account. If that was you, confirm it:
+
+Verify Email [ https://login.example/verify-email?token=t ]
+
+Or copy this link: https://login.example/verify-email?token=t
+
+This link will expire in 24 hours.
+
+If you didn't request this, you can safely ignore this email: without the link the address is not confirmed.
+
+Not you? This wasn't me [ https://login.example/not-me?token=not-me-token ]: we remove what was started with this address and do not write to it again.",
+  "[INITE] Confirm your new email
+
+Confirm Email Change
+
+A change of an INITE account's email address to this address was requested.
+
+If that was you, confirm the change:
+
+Confirm Email Change [ https://login.example/verify-email?token=t&type=change ]
+
+Or copy this link: https://login.example/verify-email?token=t&type=change
+
+The link completes the change only in a browser that is signed in to that account. Opened anywhere else, it asks you to sign in to the account first.
+
+This link will expire in 24 hours.
+
+If you didn't request this change, you can safely ignore this email: nothing changes unless the link is confirmed from that account.
+
+Not you? This wasn't me [ https://login.example/not-me?token=not-me-token ]: we remove what was started with this address and do not write to it again.",
+  "[INITE] Sign-in from new device
+
+📱
+Sign-in from new device
+
+Hello!
+
+We detected a sign-in to your INITE account from a device or browser you haven't used before.
+
+Device: Browser
+
+If this wasn't you, we recommend changing your password in security settings.
+
+© 2031 INITE. All rights reserved.
+
+Questions? Contact us at
+support@example.com
+
+This is an automated message, please do not reply.",
+  "[INITE] An email change was requested
+
+Email Change Requested
+
+A change of your INITE account's email address to new@mailbox.example was requested. It takes effect once the new address confirms it.
+
+If this was you — no action needed.
+
+If this wasn't you, sign in at https://login.example/account, cancel the change and change your password.",
+  "[INITE] A passkey was added
+
+Passkey Added
+
+Hi,
+
+A passkey was just added to your INITE account.
+
+If this was you — no action needed.
+
+If this wasn't you, review the passkeys and sessions of your account at https://login.example/account and change your password.",
+  "[INITE] Your password was changed
+
+Password Changed
+
+Hi,
+
+Your INITE account password was just changed.
+
+If this was you — no action needed.
+
+If this wasn't you, your account may be compromised. Reset your password immediately:
+
+Reset password [ https://login.example/forgot-password ]
+
+Or open https://login.example/forgot-password.",
+  "[INITE] Multiple failed sign-in attempts
+
+Failed Sign-In Attempts Detected
+
+Hi,
+
+We detected 5 failed sign-in attempts to your INITE account in the last few minutes.
+
+If this was you — try the password reset [ https://login.example/forgot-password ] flow.
+
+If this wasn't you, someone is trying to access your account. Consider:
+
+Changing your password to something unique
+
+Enabling 2FA in your account security settings
+
+Adding a passkey for phishing-resistant sign-in
+
+Review your account security [ https://login.example/account ]",
+  "[INITE] Your account has been temporarily locked
+
+Account Locked
+
+Hi,
+
+Your INITE account has been temporarily locked because of too many failed sign-in attempts. The lock will lift automatically at Tue, 04 Mar 2031 10:30:00 GMT.
+
+If you forgot your password, reset it now and you'll be back in:
+
+Reset password [ https://login.example/forgot-password ]
+
+If you didn't try to sign in, someone else is attempting to access your account. Reset your password as a precaution.",
+  "[INITE] You authorized Notes
+
+App Authorization Granted
+
+Hi,
+
+You just authorized Notes to access your INITE account with these permissions:
+
+profile
+
+You can revoke this access at any time from your account security settings [ https://login.example/account ].
+
+If you didn't authorize this app, sign in and revoke the grant immediately, then change your password.",
+]
+`;
+
+exports[`every mail, as it is read (es) reads as it did when it was last reviewed 1`] = `
+[
+  "[INITE] Te damos la bienvenida: tu cuenta está creada
+
+🎉
+Te damos la bienvenida a INITE
+
+¡Hola, Ada!
+
+¡Te damos la bienvenida a INITE! Tu identidad descentralizada ya está lista.
+
+Con INITE puedes:
+
+🔐
+
+Identidad segura
+
+Tu identidad está protegida con tecnología descentralizada
+
+🌐
+
+Acceso al ecosistema
+
+Entra a todos los servicios de INITE con un solo inicio de sesión
+
+🔑
+
+Acceso sin contraseña
+
+Configura llaves de acceso para entrar de forma segura y sin contraseña
+
+Comenzar [ https://login.example ]
+Empieza a explorar el ecosistema de INITE
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Tu enlace para iniciar sesión
+
+🔗
+Inicia sesión en INITE
+
+Hola, Ada:
+
+Haz clic en el botón para iniciar sesión en tu cuenta de INITE:
+
+Iniciar sesión [ https://login.example/verify?token=t ]
+
+Este enlace vence en 15 minutos.
+
+Si no lo pediste, ignora este correo o escribe a soporte si algo te preocupa.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Tu código de verificación: 123456
+
+Hola, Ada:
+
+Usa este código para seguir iniciando sesión en INITE:
+
+123456
+
+Este código vence en 10 minutos. Si no lo pediste, puedes ignorar este correo: es posible que alguien haya escrito mal su dirección.",
+  "[INITE] Restablece tu contraseña
+
+🔒
+Restablece tu contraseña
+
+Hola, Ada:
+
+Pediste restablecer tu contraseña. Haz clic en el botón para crear una nueva:
+
+Restablecer contraseña [ https://login.example/reset-password?token=t ]
+
+Este enlace vence en 1 hora.
+
+Si no lo pediste, ignora este correo o escribe a soporte si algo te preocupa.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Verifica tu correo electrónico
+
+Verifica tu correo electrónico
+
+Alguien ingresó esta dirección para crear una cuenta de INITE. Si fuiste tú, confírmala:
+
+Verificar correo [ https://login.example/verify-email?token=t ]
+
+O copia este enlace: https://login.example/verify-email?token=t
+
+Este enlace vence en 24 horas.
+
+Si no lo pediste, puedes ignorar este correo: sin el enlace, la dirección no queda confirmada.",
+  "[INITE] Confirma tu nuevo correo electrónico
+
+Confirma el cambio de correo
+
+Se pidió cambiar el correo electrónico de una cuenta de INITE a esta dirección.
+
+Si fuiste tú, confirma el cambio:
+
+Confirmar cambio de correo [ https://login.example/verify-email?token=t&type=change ]
+
+O copia este enlace: https://login.example/verify-email?token=t&type=change
+
+El enlace completa el cambio solo en un navegador con la sesión de esa cuenta iniciada. Si lo abres en otro lugar, primero te pedirá iniciar sesión en la cuenta.
+
+Este enlace vence en 24 horas.
+
+Si no pediste este cambio, puedes ignorar este correo: nada cambia hasta que el enlace se confirme desde esa cuenta.",
+  "[INITE] Ya tienes una cuenta
+
+Ya tienes una cuenta
+
+Alguien intentó crear una cuenta de INITE con esta dirección. Ya tiene una, así que no se creó nada y nada cambió.
+
+Si fuiste tú, inicia sesión [ https://login.example/login ] o restablece tu contraseña [ https://login.example/reset-password ] si la olvidaste.
+
+Si no fuiste tú, no tienes que hacer nada.",
+  "[INITE] Inicio de sesión desde un dispositivo nuevo
+
+📱
+Inicio de sesión desde un dispositivo nuevo
+
+¡Hola, Ada!
+
+Detectamos un inicio de sesión en tu cuenta de INITE desde un dispositivo o navegador que no habías usado antes.
+
+Dispositivo: Browser
+
+Si no fuiste tú, te recomendamos cambiar tu contraseña en la configuración de seguridad.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Se pidió un cambio de correo electrónico
+
+Cambio de correo solicitado
+
+Se pidió cambiar el correo electrónico de tu cuenta de INITE a new@mailbox.example. El cambio se aplica cuando se confirme desde la nueva dirección.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, inicia sesión en https://login.example/account, cancela el cambio y cambia tu contraseña.",
+  "[INITE] Se agregó una llave de acceso
+
+Llave de acceso agregada
+
+Hola, Ada:
+
+Se acaba de agregar una llave de acceso a tu cuenta de INITE.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, revisa las llaves de acceso y las sesiones de tu cuenta en https://login.example/account y cambia tu contraseña.",
+  "[INITE] Tu contraseña cambió
+
+Contraseña cambiada
+
+Hola, Ada:
+
+La contraseña de tu cuenta de INITE se acaba de cambiar.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, tu cuenta puede estar en riesgo. Restablece tu contraseña de inmediato:
+
+Restablecer contraseña [ https://login.example/forgot-password ]
+
+O abre https://login.example/forgot-password.",
+  "[INITE] Varios intentos fallidos de inicio de sesión
+
+Intentos fallidos de inicio de sesión
+
+Hola, Ada:
+
+Detectamos 5 intentos fallidos de inicio de sesión en tu cuenta de INITE en los últimos minutos.
+
+Si fuiste tú, prueba restablecer tu contraseña [ https://login.example/forgot-password ].
+
+Si no fuiste tú, alguien está intentando entrar a tu cuenta. Te recomendamos:
+
+Cambiar tu contraseña por una que no uses en otro sitio
+
+Activar la verificación en dos pasos en la configuración de seguridad de tu cuenta
+
+Agregar una llave de acceso: ese inicio de sesión resiste el phishing
+
+Revisar la seguridad de tu cuenta [ https://login.example/account ]",
+  "[INITE] Tu cuenta se bloqueó temporalmente
+
+Cuenta bloqueada
+
+Hola, Ada:
+
+Tu cuenta de INITE se bloqueó temporalmente por demasiados intentos fallidos de inicio de sesión. El bloqueo se levanta solo el 4 de marzo de 2031 a las 10:30 UTC.
+
+Si olvidaste tu contraseña, restablécela ahora y podrás volver a entrar:
+
+Restablecer contraseña [ https://login.example/forgot-password ]
+
+Si no intentaste iniciar sesión, otra persona está intentando entrar a tu cuenta. Restablece tu contraseña por precaución.",
+  "[INITE] Autorizaste a Notes
+
+Autorizaste una aplicación
+
+Hola, Ada:
+
+Acabas de autorizar a Notes a acceder a tu cuenta de INITE con estos permisos:
+
+profile
+
+Puedes revocar este acceso cuando quieras desde la configuración de seguridad de tu cuenta [ https://login.example/account ].
+
+Si no autorizaste esta aplicación, inicia sesión y revoca el acceso de inmediato; después cambia tu contraseña.",
+  "[INITE] Tu enlace para iniciar sesión
+
+🔗
+Inicia sesión en INITE
+
+Hola:
+
+Haz clic en el botón para iniciar sesión en tu cuenta de INITE:
+
+Iniciar sesión [ https://login.example/verify?token=t ]
+
+Este enlace vence en 15 minutos.
+
+Si no lo pediste, ignora este correo o escribe a soporte si algo te preocupa.
+
+¿No fuiste tú? No fui yo [ https://login.example/not-me?token=not-me-token ]: eliminamos lo que se haya iniciado con esta dirección y no volvemos a escribirle.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Tu código de verificación: 123456
+
+Hola:
+
+Usa este código para seguir iniciando sesión en INITE:
+
+123456
+
+Este código vence en 10 minutos. Si no lo pediste, puedes ignorar este correo: es posible que alguien haya escrito mal su dirección.
+
+¿No fuiste tú? No fui yo [ https://login.example/not-me?token=not-me-token ]: eliminamos lo que se haya iniciado con esta dirección y no volvemos a escribirle.",
+  "[INITE] Restablece tu contraseña
+
+🔒
+Restablece tu contraseña
+
+Hola:
+
+Pediste restablecer tu contraseña. Haz clic en el botón para crear una nueva:
+
+Restablecer contraseña [ https://login.example/reset-password?token=t ]
+
+Este enlace vence en 1 hora.
+
+Si no lo pediste, ignora este correo o escribe a soporte si algo te preocupa.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Verifica tu correo electrónico
+
+Verifica tu correo electrónico
+
+Alguien ingresó esta dirección para crear una cuenta de INITE. Si fuiste tú, confírmala:
+
+Verificar correo [ https://login.example/verify-email?token=t ]
+
+O copia este enlace: https://login.example/verify-email?token=t
+
+Este enlace vence en 24 horas.
+
+Si no lo pediste, puedes ignorar este correo: sin el enlace, la dirección no queda confirmada.
+
+¿No fuiste tú? No fui yo [ https://login.example/not-me?token=not-me-token ]: eliminamos lo que se haya iniciado con esta dirección y no volvemos a escribirle.",
+  "[INITE] Confirma tu nuevo correo electrónico
+
+Confirma el cambio de correo
+
+Se pidió cambiar el correo electrónico de una cuenta de INITE a esta dirección.
+
+Si fuiste tú, confirma el cambio:
+
+Confirmar cambio de correo [ https://login.example/verify-email?token=t&type=change ]
+
+O copia este enlace: https://login.example/verify-email?token=t&type=change
+
+El enlace completa el cambio solo en un navegador con la sesión de esa cuenta iniciada. Si lo abres en otro lugar, primero te pedirá iniciar sesión en la cuenta.
+
+Este enlace vence en 24 horas.
+
+Si no pediste este cambio, puedes ignorar este correo: nada cambia hasta que el enlace se confirme desde esa cuenta.
+
+¿No fuiste tú? No fui yo [ https://login.example/not-me?token=not-me-token ]: eliminamos lo que se haya iniciado con esta dirección y no volvemos a escribirle.",
+  "[INITE] Inicio de sesión desde un dispositivo nuevo
+
+📱
+Inicio de sesión desde un dispositivo nuevo
+
+¡Hola!
+
+Detectamos un inicio de sesión en tu cuenta de INITE desde un dispositivo o navegador que no habías usado antes.
+
+Dispositivo: Browser
+
+Si no fuiste tú, te recomendamos cambiar tu contraseña en la configuración de seguridad.
+
+© 2031 INITE. Todos los derechos reservados.
+
+¿Tienes preguntas? Escríbenos a
+support@example.com
+
+Este es un mensaje automático; no respondas a este correo.",
+  "[INITE] Se pidió un cambio de correo electrónico
+
+Cambio de correo solicitado
+
+Se pidió cambiar el correo electrónico de tu cuenta de INITE a new@mailbox.example. El cambio se aplica cuando se confirme desde la nueva dirección.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, inicia sesión en https://login.example/account, cancela el cambio y cambia tu contraseña.",
+  "[INITE] Se agregó una llave de acceso
+
+Llave de acceso agregada
+
+Hola:
+
+Se acaba de agregar una llave de acceso a tu cuenta de INITE.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, revisa las llaves de acceso y las sesiones de tu cuenta en https://login.example/account y cambia tu contraseña.",
+  "[INITE] Tu contraseña cambió
+
+Contraseña cambiada
+
+Hola:
+
+La contraseña de tu cuenta de INITE se acaba de cambiar.
+
+Si fuiste tú, no tienes que hacer nada.
+
+Si no fuiste tú, tu cuenta puede estar en riesgo. Restablece tu contraseña de inmediato:
+
+Restablecer contraseña [ https://login.example/forgot-password ]
+
+O abre https://login.example/forgot-password.",
+  "[INITE] Varios intentos fallidos de inicio de sesión
+
+Intentos fallidos de inicio de sesión
+
+Hola:
+
+Detectamos 5 intentos fallidos de inicio de sesión en tu cuenta de INITE en los últimos minutos.
+
+Si fuiste tú, prueba restablecer tu contraseña [ https://login.example/forgot-password ].
+
+Si no fuiste tú, alguien está intentando entrar a tu cuenta. Te recomendamos:
+
+Cambiar tu contraseña por una que no uses en otro sitio
+
+Activar la verificación en dos pasos en la configuración de seguridad de tu cuenta
+
+Agregar una llave de acceso: ese inicio de sesión resiste el phishing
+
+Revisar la seguridad de tu cuenta [ https://login.example/account ]",
+  "[INITE] Tu cuenta se bloqueó temporalmente
+
+Cuenta bloqueada
+
+Hola:
+
+Tu cuenta de INITE se bloqueó temporalmente por demasiados intentos fallidos de inicio de sesión. El bloqueo se levanta solo el 4 de marzo de 2031 a las 10:30 UTC.
+
+Si olvidaste tu contraseña, restablécela ahora y podrás volver a entrar:
+
+Restablecer contraseña [ https://login.example/forgot-password ]
+
+Si no intentaste iniciar sesión, otra persona está intentando entrar a tu cuenta. Restablece tu contraseña por precaución.",
+  "[INITE] Autorizaste a Notes
+
+Autorizaste una aplicación
+
+Hola:
+
+Acabas de autorizar a Notes a acceder a tu cuenta de INITE con estos permisos:
+
+profile
+
+Puedes revocar este acceso cuando quieras desde la configuración de seguridad de tu cuenta [ https://login.example/account ].
+
+Si no autorizaste esta aplicación, inicia sesión y revoca el acceso de inmediato; después cambia tu contraseña.",
+]
+`;
+
+exports[`every mail, as it is read (pt) reads as it did when it was last reviewed 1`] = `
+[
+  "[INITE] Boas-vindas: sua conta foi criada
+
+🎉
+Boas-vindas à INITE
+
+Olá, Ada!
+
+Boas-vindas à INITE! Sua identidade descentralizada está pronta.
+
+Com a INITE, você pode:
+
+🔐
+
+Identidade segura
+
+Sua identidade é protegida por tecnologia descentralizada
+
+🌐
+
+Acesso ao ecossistema
+
+Acesse todos os serviços da INITE com um único login
+
+🔑
+
+Acesso sem senha
+
+Configure chaves de acesso para entrar com segurança e sem senha
+
+Começar [ https://login.example ]
+Comece a explorar o ecossistema da INITE
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Seu link de acesso
+
+🔗
+Entrar na INITE
+
+Olá, Ada!
+
+Clique no botão abaixo para entrar na sua conta INITE:
+
+Entrar [ https://login.example/verify?token=t ]
+
+Este link expira em 15 minutos.
+
+Se você não pediu isso, ignore este e-mail ou fale com o suporte se tiver alguma dúvida.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Seu código de verificação: 123456
+
+Olá, Ada!
+
+Use este código para continuar entrando na INITE:
+
+123456
+
+Este código expira em 10 minutos. Se você não o pediu, pode ignorar este e-mail: talvez alguém tenha digitado o endereço errado.",
+  "[INITE] Redefina sua senha
+
+🔒
+Redefina sua senha
+
+Olá, Ada!
+
+Você pediu para redefinir sua senha. Clique no botão abaixo para criar uma nova:
+
+Redefinir senha [ https://login.example/reset-password?token=t ]
+
+Este link expira em 1 hora.
+
+Se você não pediu isso, ignore este e-mail ou fale com o suporte se tiver alguma dúvida.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Verifique seu e-mail
+
+Verifique seu e-mail
+
+Alguém informou este endereço para criar uma conta INITE. Se foi você, confirme:
+
+Verificar e-mail [ https://login.example/verify-email?token=t ]
+
+Ou copie este link: https://login.example/verify-email?token=t
+
+Este link expira em 24 horas.
+
+Se você não pediu isso, pode ignorar este e-mail: sem o link, o endereço não é confirmado.",
+  "[INITE] Confirme seu novo e-mail
+
+Confirme a alteração de e-mail
+
+Foi pedida a alteração do e-mail de uma conta INITE para este endereço.
+
+Se foi você, confirme a alteração:
+
+Confirmar alteração de e-mail [ https://login.example/verify-email?token=t&type=change ]
+
+Ou copie este link: https://login.example/verify-email?token=t&type=change
+
+O link só conclui a alteração em um navegador conectado a essa conta. Aberto em outro lugar, ele pede primeiro que você entre na conta.
+
+Este link expira em 24 horas.
+
+Se você não pediu essa alteração, pode ignorar este e-mail: nada muda enquanto o link não for confirmado a partir dessa conta.",
+  "[INITE] Você já tem uma conta
+
+Você já tem uma conta
+
+Alguém tentou criar uma conta INITE com este endereço. Ele já tem uma, então nada foi criado e nada mudou.
+
+Se foi você, entre [ https://login.example/login ] ou redefina sua senha [ https://login.example/reset-password ], caso tenha esquecido.
+
+Se não foi você, não precisa fazer nada.",
+  "[INITE] Acesso de um novo dispositivo
+
+📱
+Acesso de um novo dispositivo
+
+Olá, Ada!
+
+Detectamos um acesso à sua conta INITE de um dispositivo ou navegador que você ainda não tinha usado.
+
+Dispositivo: Browser
+
+Se não foi você, recomendamos alterar sua senha nas configurações de segurança.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Foi pedida uma alteração de e-mail
+
+Alteração de e-mail solicitada
+
+Foi pedida a alteração do e-mail da sua conta INITE para new@mailbox.example. Ela passa a valer quando for confirmada pelo novo endereço.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, entre em https://login.example/account, cancele a alteração e altere sua senha.",
+  "[INITE] Uma chave de acesso foi adicionada
+
+Chave de acesso adicionada
+
+Olá, Ada!
+
+Uma chave de acesso acabou de ser adicionada à sua conta INITE.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, revise as chaves de acesso e as sessões da sua conta em https://login.example/account e altere sua senha.",
+  "[INITE] Sua senha foi alterada
+
+Senha alterada
+
+Olá, Ada!
+
+A senha da sua conta INITE acabou de ser alterada.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, sua conta pode estar comprometida. Redefina sua senha imediatamente:
+
+Redefinir senha [ https://login.example/forgot-password ]
+
+Ou abra https://login.example/forgot-password.",
+  "[INITE] Várias tentativas de login sem sucesso
+
+Tentativas de login sem sucesso
+
+Olá, Ada!
+
+Detectamos 5 tentativas de login sem sucesso na sua conta INITE nos últimos minutos.
+
+Se foi você, tente redefinir a senha [ https://login.example/forgot-password ].
+
+Se não foi você, alguém está tentando acessar sua conta. Recomendamos:
+
+Trocar sua senha por uma que você não use em outro lugar
+
+Ativar a verificação em duas etapas nas configurações de segurança da conta
+
+Adicionar uma chave de acesso: esse login resiste a phishing
+
+Revisar a segurança da sua conta [ https://login.example/account ]",
+  "[INITE] Sua conta foi bloqueada temporariamente
+
+Conta bloqueada
+
+Olá, Ada!
+
+Sua conta INITE foi bloqueada temporariamente por excesso de tentativas de login sem sucesso. O bloqueio termina sozinho em 4 de março de 2031 às 10:30 UTC.
+
+Se você esqueceu a senha, redefina agora para voltar a entrar:
+
+Redefinir senha [ https://login.example/forgot-password ]
+
+Se você não tentou entrar, outra pessoa está tentando acessar sua conta. Redefina sua senha por precaução.",
+  "[INITE] Você autorizou Notes
+
+Aplicativo autorizado
+
+Olá, Ada!
+
+Você acabou de autorizar Notes a acessar sua conta INITE com estas permissões:
+
+profile
+
+Você pode revogar esse acesso quando quiser nas configurações de segurança da conta [ https://login.example/account ].
+
+Se você não autorizou este aplicativo, entre na conta e revogue o acesso imediatamente; depois altere sua senha.",
+  "[INITE] Seu link de acesso
+
+🔗
+Entrar na INITE
+
+Olá!
+
+Clique no botão abaixo para entrar na sua conta INITE:
+
+Entrar [ https://login.example/verify?token=t ]
+
+Este link expira em 15 minutos.
+
+Se você não pediu isso, ignore este e-mail ou fale com o suporte se tiver alguma dúvida.
+
+Não foi você? Não fui eu [ https://login.example/not-me?token=not-me-token ]: removemos o que foi iniciado com este endereço e não escrevemos mais para ele.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Seu código de verificação: 123456
+
+Olá!
+
+Use este código para continuar entrando na INITE:
+
+123456
+
+Este código expira em 10 minutos. Se você não o pediu, pode ignorar este e-mail: talvez alguém tenha digitado o endereço errado.
+
+Não foi você? Não fui eu [ https://login.example/not-me?token=not-me-token ]: removemos o que foi iniciado com este endereço e não escrevemos mais para ele.",
+  "[INITE] Redefina sua senha
+
+🔒
+Redefina sua senha
+
+Olá!
+
+Você pediu para redefinir sua senha. Clique no botão abaixo para criar uma nova:
+
+Redefinir senha [ https://login.example/reset-password?token=t ]
+
+Este link expira em 1 hora.
+
+Se você não pediu isso, ignore este e-mail ou fale com o suporte se tiver alguma dúvida.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Verifique seu e-mail
+
+Verifique seu e-mail
+
+Alguém informou este endereço para criar uma conta INITE. Se foi você, confirme:
+
+Verificar e-mail [ https://login.example/verify-email?token=t ]
+
+Ou copie este link: https://login.example/verify-email?token=t
+
+Este link expira em 24 horas.
+
+Se você não pediu isso, pode ignorar este e-mail: sem o link, o endereço não é confirmado.
+
+Não foi você? Não fui eu [ https://login.example/not-me?token=not-me-token ]: removemos o que foi iniciado com este endereço e não escrevemos mais para ele.",
+  "[INITE] Confirme seu novo e-mail
+
+Confirme a alteração de e-mail
+
+Foi pedida a alteração do e-mail de uma conta INITE para este endereço.
+
+Se foi você, confirme a alteração:
+
+Confirmar alteração de e-mail [ https://login.example/verify-email?token=t&type=change ]
+
+Ou copie este link: https://login.example/verify-email?token=t&type=change
+
+O link só conclui a alteração em um navegador conectado a essa conta. Aberto em outro lugar, ele pede primeiro que você entre na conta.
+
+Este link expira em 24 horas.
+
+Se você não pediu essa alteração, pode ignorar este e-mail: nada muda enquanto o link não for confirmado a partir dessa conta.
+
+Não foi você? Não fui eu [ https://login.example/not-me?token=not-me-token ]: removemos o que foi iniciado com este endereço e não escrevemos mais para ele.",
+  "[INITE] Acesso de um novo dispositivo
+
+📱
+Acesso de um novo dispositivo
+
+Olá!
+
+Detectamos um acesso à sua conta INITE de um dispositivo ou navegador que você ainda não tinha usado.
+
+Dispositivo: Browser
+
+Se não foi você, recomendamos alterar sua senha nas configurações de segurança.
+
+© 2031 INITE. Todos os direitos reservados.
+
+Dúvidas? Fale com a gente:
+support@example.com
+
+Esta é uma mensagem automática; não responda a este e-mail.",
+  "[INITE] Foi pedida uma alteração de e-mail
+
+Alteração de e-mail solicitada
+
+Foi pedida a alteração do e-mail da sua conta INITE para new@mailbox.example. Ela passa a valer quando for confirmada pelo novo endereço.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, entre em https://login.example/account, cancele a alteração e altere sua senha.",
+  "[INITE] Uma chave de acesso foi adicionada
+
+Chave de acesso adicionada
+
+Olá!
+
+Uma chave de acesso acabou de ser adicionada à sua conta INITE.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, revise as chaves de acesso e as sessões da sua conta em https://login.example/account e altere sua senha.",
+  "[INITE] Sua senha foi alterada
+
+Senha alterada
+
+Olá!
+
+A senha da sua conta INITE acabou de ser alterada.
+
+Se foi você, não precisa fazer nada.
+
+Se não foi você, sua conta pode estar comprometida. Redefina sua senha imediatamente:
+
+Redefinir senha [ https://login.example/forgot-password ]
+
+Ou abra https://login.example/forgot-password.",
+  "[INITE] Várias tentativas de login sem sucesso
+
+Tentativas de login sem sucesso
+
+Olá!
+
+Detectamos 5 tentativas de login sem sucesso na sua conta INITE nos últimos minutos.
+
+Se foi você, tente redefinir a senha [ https://login.example/forgot-password ].
+
+Se não foi você, alguém está tentando acessar sua conta. Recomendamos:
+
+Trocar sua senha por uma que você não use em outro lugar
+
+Ativar a verificação em duas etapas nas configurações de segurança da conta
+
+Adicionar uma chave de acesso: esse login resiste a phishing
+
+Revisar a segurança da sua conta [ https://login.example/account ]",
+  "[INITE] Sua conta foi bloqueada temporariamente
+
+Conta bloqueada
+
+Olá!
+
+Sua conta INITE foi bloqueada temporariamente por excesso de tentativas de login sem sucesso. O bloqueio termina sozinho em 4 de março de 2031 às 10:30 UTC.
+
+Se você esqueceu a senha, redefina agora para voltar a entrar:
+
+Redefinir senha [ https://login.example/forgot-password ]
+
+Se você não tentou entrar, outra pessoa está tentando acessar sua conta. Redefina sua senha por precaução.",
+  "[INITE] Você autorizou Notes
+
+Aplicativo autorizado
+
+Olá!
+
+Você acabou de autorizar Notes a acessar sua conta INITE com estas permissões:
+
+profile
+
+Você pode revogar esse acesso quando quiser nas configurações de segurança da conta [ https://login.example/account ].
+
+Se você não autorizou este aplicativo, entre na conta e revogue o acesso imediatamente; depois altere sua senha.",
+]
+`;
+
+exports[`every mail, as it is read (ru) reads as it did when it was last reviewed 1`] = `
+[
+  "[INITE] Добро пожаловать — аккаунт создан
+
+🎉
+Добро пожаловать в INITE
+
+Здравствуйте, Ada!
+
+Добро пожаловать в INITE! Ваша децентрализованная идентичность готова.
+
+Что даёт INITE:
+
+🔐
+
+Защищённая идентичность
+
+Вашу идентичность защищают децентрализованные технологии
+
+🌐
+
+Доступ к экосистеме
+
+Один вход для всех сервисов INITE
+
+🔑
+
+Вход без пароля
+
+Добавьте passkey, чтобы входить безопасно и без пароля
+
+Начать [ https://login.example ]
+Посмотрите, что есть в экосистеме INITE
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Ссылка для входа
+
+🔗
+Вход в INITE
+
+Здравствуйте, Ada!
+
+Нажмите кнопку ниже, чтобы войти в аккаунт INITE:
+
+Войти [ https://login.example/verify?token=t ]
+
+Ссылка действует 15 минут.
+
+Если вы этого не запрашивали, не обращайте внимания на письмо или напишите в поддержку, если что-то беспокоит.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Ваш код подтверждения: 123456
+
+Здравствуйте, Ada!
+
+Введите этот код, чтобы продолжить вход в INITE:
+
+123456
+
+Код действует 10 минут. Если вы его не запрашивали, просто не обращайте внимания на письмо: возможно, кто-то ошибся адресом.",
+  "[INITE] Сброс пароля
+
+🔒
+Сброс пароля
+
+Здравствуйте, Ada!
+
+Вы запросили сброс пароля. Нажмите кнопку ниже, чтобы задать новый:
+
+Сбросить пароль [ https://login.example/reset-password?token=t ]
+
+Ссылка действует 1 час.
+
+Если вы этого не запрашивали, не обращайте внимания на письмо или напишите в поддержку, если что-то беспокоит.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Подтвердите адрес почты
+
+Подтвердите адрес почты
+
+Кто-то указал этот адрес, чтобы создать аккаунт INITE. Если это были вы, подтвердите его:
+
+Подтвердить адрес [ https://login.example/verify-email?token=t ]
+
+Или скопируйте ссылку: https://login.example/verify-email?token=t
+
+Ссылка действует 24 часа.
+
+Если вы этого не запрашивали, просто не обращайте внимания на письмо: без перехода по ссылке адрес не будет подтверждён.",
+  "[INITE] Подтвердите новый адрес почты
+
+Подтвердите смену адреса
+
+Кто-то запросил смену адреса почты аккаунта INITE на этот адрес.
+
+Если это были вы, подтвердите смену:
+
+Подтвердить смену адреса [ https://login.example/verify-email?token=t&type=change ]
+
+Или скопируйте ссылку: https://login.example/verify-email?token=t&type=change
+
+Ссылка завершает смену только в браузере, где выполнен вход в этот аккаунт. В любом другом месте она сначала попросит в него войти.
+
+Ссылка действует 24 часа.
+
+Если вы не запрашивали смену, просто не обращайте внимания на письмо: ничего не изменится, пока ссылку не подтвердят из этого аккаунта.",
+  "[INITE] У вас уже есть аккаунт
+
+У вас уже есть аккаунт
+
+Кто-то попытался создать аккаунт INITE с этим адресом. Аккаунт с ним уже есть, поэтому ничего не создано и ничего не изменилось.
+
+Если это были вы, войдите [ https://login.example/login ] или сбросьте пароль [ https://login.example/reset-password ], если забыли его.
+
+Если это были не вы, ничего делать не нужно.",
+  "[INITE] Вход с нового устройства
+
+📱
+Вход с нового устройства
+
+Здравствуйте, Ada!
+
+В ваш аккаунт INITE вошли с устройства или из браузера, которыми вы раньше не пользовались.
+
+Устройство: Browser
+
+Если это были не вы, советуем сменить пароль в настройках безопасности.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Запрошена смена адреса почты
+
+Запрошена смена адреса почты
+
+Запрошена смена адреса почты вашего аккаунта INITE на new@mailbox.example. Она вступит в силу, когда её подтвердят с нового адреса.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, войдите на странице https://login.example/account, отмените смену и смените пароль.",
+  "[INITE] Добавлен passkey
+
+Passkey добавлен
+
+Здравствуйте, Ada!
+
+В ваш аккаунт INITE только что добавили passkey.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, проверьте passkey и сеансы аккаунта на странице https://login.example/account и смените пароль.",
+  "[INITE] Пароль изменён
+
+Пароль изменён
+
+Здравствуйте, Ada!
+
+Пароль вашего аккаунта INITE только что изменили.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, доступ к аккаунту мог получить кто-то другой. Сразу сбросьте пароль:
+
+Сбросить пароль [ https://login.example/forgot-password ]
+
+Или откройте https://login.example/forgot-password.",
+  "[INITE] Несколько неудачных попыток входа
+
+Неудачные попытки входа
+
+Здравствуйте, Ada!
+
+За последние несколько минут мы заметили 5 неудачных попыток входа в ваш аккаунт INITE.
+
+Если это были вы, попробуйте сбросить пароль [ https://login.example/forgot-password ].
+
+Если это были не вы, кто-то пытается войти в ваш аккаунт. Что стоит сделать:
+
+Сменить пароль на уникальный
+
+Включить двухфакторную аутентификацию в настройках безопасности аккаунта
+
+Добавить passkey: такой вход защищён от фишинга
+
+Проверить безопасность аккаунта [ https://login.example/account ]",
+  "[INITE] Аккаунт временно заблокирован
+
+Аккаунт заблокирован
+
+Здравствуйте, Ada!
+
+Ваш аккаунт INITE временно заблокирован: было слишком много неудачных попыток входа. Блокировка снимется сама 4 марта 2031 г. в 10:30 UTC.
+
+Если вы забыли пароль, сбросьте его сейчас и сразу вернётесь в аккаунт:
+
+Сбросить пароль [ https://login.example/forgot-password ]
+
+Если вы не пытались войти, в ваш аккаунт пытается попасть кто-то другой. На всякий случай сбросьте пароль.",
+  "[INITE] Вы дали доступ: Notes
+
+Приложению выдан доступ
+
+Здравствуйте, Ada!
+
+Вы только что разрешили приложению Notes доступ к вашему аккаунту INITE с такими правами:
+
+profile
+
+Отозвать доступ можно в любой момент в настройках безопасности аккаунта [ https://login.example/account ].
+
+Если вы не давали этому приложению доступ, войдите в аккаунт и сразу отзовите его, а затем смените пароль.",
+  "[INITE] Ссылка для входа
+
+🔗
+Вход в INITE
+
+Здравствуйте!
+
+Нажмите кнопку ниже, чтобы войти в аккаунт INITE:
+
+Войти [ https://login.example/verify?token=t ]
+
+Ссылка действует 15 минут.
+
+Если вы этого не запрашивали, не обращайте внимания на письмо или напишите в поддержку, если что-то беспокоит.
+
+Это были не вы? Это был не я [ https://login.example/not-me?token=not-me-token ]: мы удалим всё, что начато с этим адресом, и больше не будем на него писать.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Ваш код подтверждения: 123456
+
+Здравствуйте!
+
+Введите этот код, чтобы продолжить вход в INITE:
+
+123456
+
+Код действует 10 минут. Если вы его не запрашивали, просто не обращайте внимания на письмо: возможно, кто-то ошибся адресом.
+
+Это были не вы? Это был не я [ https://login.example/not-me?token=not-me-token ]: мы удалим всё, что начато с этим адресом, и больше не будем на него писать.",
+  "[INITE] Сброс пароля
+
+🔒
+Сброс пароля
+
+Здравствуйте!
+
+Вы запросили сброс пароля. Нажмите кнопку ниже, чтобы задать новый:
+
+Сбросить пароль [ https://login.example/reset-password?token=t ]
+
+Ссылка действует 1 час.
+
+Если вы этого не запрашивали, не обращайте внимания на письмо или напишите в поддержку, если что-то беспокоит.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Подтвердите адрес почты
+
+Подтвердите адрес почты
+
+Кто-то указал этот адрес, чтобы создать аккаунт INITE. Если это были вы, подтвердите его:
+
+Подтвердить адрес [ https://login.example/verify-email?token=t ]
+
+Или скопируйте ссылку: https://login.example/verify-email?token=t
+
+Ссылка действует 24 часа.
+
+Если вы этого не запрашивали, просто не обращайте внимания на письмо: без перехода по ссылке адрес не будет подтверждён.
+
+Это были не вы? Это был не я [ https://login.example/not-me?token=not-me-token ]: мы удалим всё, что начато с этим адресом, и больше не будем на него писать.",
+  "[INITE] Подтвердите новый адрес почты
+
+Подтвердите смену адреса
+
+Кто-то запросил смену адреса почты аккаунта INITE на этот адрес.
+
+Если это были вы, подтвердите смену:
+
+Подтвердить смену адреса [ https://login.example/verify-email?token=t&type=change ]
+
+Или скопируйте ссылку: https://login.example/verify-email?token=t&type=change
+
+Ссылка завершает смену только в браузере, где выполнен вход в этот аккаунт. В любом другом месте она сначала попросит в него войти.
+
+Ссылка действует 24 часа.
+
+Если вы не запрашивали смену, просто не обращайте внимания на письмо: ничего не изменится, пока ссылку не подтвердят из этого аккаунта.
+
+Это были не вы? Это был не я [ https://login.example/not-me?token=not-me-token ]: мы удалим всё, что начато с этим адресом, и больше не будем на него писать.",
+  "[INITE] Вход с нового устройства
+
+📱
+Вход с нового устройства
+
+Здравствуйте!
+
+В ваш аккаунт INITE вошли с устройства или из браузера, которыми вы раньше не пользовались.
+
+Устройство: Browser
+
+Если это были не вы, советуем сменить пароль в настройках безопасности.
+
+© 2031 INITE. Все права защищены.
+
+Есть вопросы? Напишите нам:
+support@example.com
+
+Это автоматическое письмо, отвечать на него не нужно.",
+  "[INITE] Запрошена смена адреса почты
+
+Запрошена смена адреса почты
+
+Запрошена смена адреса почты вашего аккаунта INITE на new@mailbox.example. Она вступит в силу, когда её подтвердят с нового адреса.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, войдите на странице https://login.example/account, отмените смену и смените пароль.",
+  "[INITE] Добавлен passkey
+
+Passkey добавлен
+
+Здравствуйте!
+
+В ваш аккаунт INITE только что добавили passkey.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, проверьте passkey и сеансы аккаунта на странице https://login.example/account и смените пароль.",
+  "[INITE] Пароль изменён
+
+Пароль изменён
+
+Здравствуйте!
+
+Пароль вашего аккаунта INITE только что изменили.
+
+Если это были вы, ничего делать не нужно.
+
+Если это были не вы, доступ к аккаунту мог получить кто-то другой. Сразу сбросьте пароль:
+
+Сбросить пароль [ https://login.example/forgot-password ]
+
+Или откройте https://login.example/forgot-password.",
+  "[INITE] Несколько неудачных попыток входа
+
+Неудачные попытки входа
+
+Здравствуйте!
+
+За последние несколько минут мы заметили 5 неудачных попыток входа в ваш аккаунт INITE.
+
+Если это были вы, попробуйте сбросить пароль [ https://login.example/forgot-password ].
+
+Если это были не вы, кто-то пытается войти в ваш аккаунт. Что стоит сделать:
+
+Сменить пароль на уникальный
+
+Включить двухфакторную аутентификацию в настройках безопасности аккаунта
+
+Добавить passkey: такой вход защищён от фишинга
+
+Проверить безопасность аккаунта [ https://login.example/account ]",
+  "[INITE] Аккаунт временно заблокирован
+
+Аккаунт заблокирован
+
+Здравствуйте!
+
+Ваш аккаунт INITE временно заблокирован: было слишком много неудачных попыток входа. Блокировка снимется сама 4 марта 2031 г. в 10:30 UTC.
+
+Если вы забыли пароль, сбросьте его сейчас и сразу вернётесь в аккаунт:
+
+Сбросить пароль [ https://login.example/forgot-password ]
+
+Если вы не пытались войти, в ваш аккаунт пытается попасть кто-то другой. На всякий случай сбросьте пароль.",
+  "[INITE] Вы дали доступ: Notes
+
+Приложению выдан доступ
+
+Здравствуйте!
+
+Вы только что разрешили приложению Notes доступ к вашему аккаунту INITE с такими правами:
+
+profile
+
+Отозвать доступ можно в любой момент в настройках безопасности аккаунта [ https://login.example/account ].
+
+Если вы не давали этому приложению доступ, войдите в аккаунт и сразу отзовите его, а затем смените пароль.",
+]
+`;

@@ -149,6 +149,12 @@ export function UserDetailsPanel({
           </Section>
         </div>
 
+        <Section title="Mail language">
+          <p className="text-xs text-[var(--text)]">
+            {user.locale || 'Not set (the language of the request, else English)'}
+          </p>
+        </Section>
+
         {user.did && (
           <Section title="DID">
             <div className="flex items-start gap-1.5">

@@ -7,6 +7,7 @@ import { hasWayInWithout, lastWayIn } from '../account/ways-in';
 import { ethers } from 'ethers';
 import { refusal } from '../common/problem/refusal';
 import { siteHost, siteOrigin } from '../common/site-host';
+import { requestContext } from '../common/request-context';
 import { addressTakenError, emailTaken, findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 const walletLinkedElsewhere = (): ConflictException =>
@@ -44,6 +45,10 @@ export class IdentityService {
         email,
         name,
         emailVerified: false,
+        // Every door opens an account here, so here is where its language is
+        // taken: the one the person was reading when they signed up. Null
+        // when the request names none (a SCIM directory, a script).
+        locale: requestContext.getLocale(),
         metadata: {
           didPublicKey: publicKey,
         },

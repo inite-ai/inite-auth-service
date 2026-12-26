@@ -2,6 +2,7 @@ import { Injectable, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { requestContext, traceIdOf } from './request-context';
+import { localeOfRequest } from './locale';
 
 /**
  * Stamp every request with a correlation ID stored in
@@ -31,6 +32,11 @@ export class RequestContextMiddleware implements NestMiddleware {
 
     const traceId = traceIdOf(req.headers.traceparent);
 
-    requestContext.run({ requestId, ip, userAgent, ...(traceId ? { traceId } : {}) }, () => next());
+    const locale = localeOfRequest(req.headers);
+
+    requestContext.run(
+      { requestId, ip, userAgent, ...(traceId ? { traceId } : {}), ...(locale ? { locale } : {}) },
+      () => next(),
+    );
   }
 }

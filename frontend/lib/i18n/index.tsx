@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from 'react'
 import { en, type Dict, type TKey } from './dictionary'
 import { DICTS, setCurrentLocale, translateIn, type LocaleCode } from './current'
+import { saveAccountLocale } from './account-locale'
 
 /**
  * Self-contained i18n provider. No external dependency — small enough
@@ -139,6 +140,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setCurrentLocale(code)
     setLocaleState(code)
     writeCookie(code)
+    // Signed in, the choice is the account's: its mail is written in it.
+    void saveAccountLocale(code)
   }, [])
 
   const t = useCallback(

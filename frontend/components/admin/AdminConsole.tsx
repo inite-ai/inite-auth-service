@@ -126,8 +126,7 @@ export default function AdminConsole() {
       if (problemOfError(error).code === 'passkey_step_up_required') {
         setNeedsPasskey(true)
       } else if (error.response?.status === 403) {
-        // Said on the page, not in a toast on the way out: an operator whose
-        // session is not a passkey one is refused the same way, and needs to know.
+        // Said on the page, not in a toast shown while leaving it.
         setDenied(true)
       } else if (error.response?.status === 401) {
         authStorage.clear()
@@ -177,10 +176,10 @@ export default function AdminConsole() {
       <div className="min-h-screen bg-[var(--bg)]">
         <AppHeader context="Admin" />
         <div role="alert" className="max-w-md mx-auto px-4 py-24 text-center">
-          <h1 className="text-lg font-semibold text-[var(--text)]">This session cannot open the admin console</h1>
+          <h1 className="text-lg font-semibold text-[var(--text)]">This account cannot open the admin console</h1>
           <p className="mt-2 text-sm text-[var(--text-muted)]">
-            The account has no admin role, or it is an operator account signed in without its passkey. Operators: sign
-            out and sign in again with your passkey.
+            The account you are signed in with has no admin role. If it should have one, a superadmin grants it; sign
+            in with another account otherwise.
           </p>
           <div className="mt-6 flex justify-center gap-2">
             <Button onClick={loadAdmin}>Try again</Button>
@@ -199,7 +198,7 @@ export default function AdminConsole() {
         <AppHeader context="Admin" />
         <div role="alert" className="max-w-md mx-auto px-4 py-24 text-center">
           <h1 className="text-lg font-semibold text-[var(--text)]">The admin console did not load</h1>
-          <p className="mt-2 text-sm text-[var(--text-muted)]">Reason: {loadError}.</p>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">Reason: {loadError.replace(/\.$/, '')}.</p>
           <div className="mt-6 flex justify-center gap-2">
             <Button onClick={loadAdmin}>Try again</Button>
             <Button variant="secondary" onClick={() => router.push('/account')}>

@@ -81,6 +81,19 @@ export function memoryPrisma() {
           return {};
         },
       ),
+      count: jest.fn(
+        async ({
+          where,
+        }: {
+          where: { userId: string; provider: string; providerSubject?: string };
+        }) =>
+          identities.filter(
+            (i) =>
+              i.userId === where.userId &&
+              i.provider === where.provider &&
+              (!where.providerSubject || i.providerSubject === where.providerSubject),
+          ).length,
+      ),
       deleteMany: jest.fn(
         async ({
           where,
@@ -114,7 +127,10 @@ export function memoryPrisma() {
         const found = [...users.values()].find(
           (u) => (where.id && u.id === where.id) || (where.did && u.did === where.did),
         );
-        return found ?? null;
+        if (!found) return null;
+        // What account/ways-in.ts counts: the identities kept here are the only credentials.
+        const oauthIdentities = identities.filter((i) => i.userId === found.id).length;
+        return { passwordHash: null, ...found, _count: { passkeys: 0, wallets: 0, oauthIdentities } };
       }),
       update: jest.fn(async ({ where }: { where: { id: string } }) => users.get(where.id)),
     },

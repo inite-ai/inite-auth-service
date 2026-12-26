@@ -31,6 +31,11 @@ import {
 } from './refresh-grace';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 import { RefreshBindingRefused, refreshKey, type RefreshProof } from './refresh-dpop';
+import { aboutAccount, refusalRecorded, tokenRefusal } from '../security-events/token-refusal';
+
+/** Rotated by another request, and no kept pair to answer with: refused, nothing revoked. */
+const alreadyRotated = () =>
+  tokenRefusal(deadRefreshToken('Refresh token already rotated'), { reason: 'refresh_rotated' });
 
 /** A stored refresh token with its user, as the refresh grant reads it. */
 type StoredRefreshToken = Prisma.RefreshTokenGetPayload<{ include: { user: true } }>;
@@ -95,7 +100,7 @@ export class RefreshGrant {
    * - With the client row, held to the authorization_code rule (refresh-bounds.ts).
    */
   async refresh(refreshTokenValue: string, request: RefreshRequest): Promise<IssuedTokens> {
-    const { clientId, client } = request;
+    const { clientId } = request;
     const tokenLookup = hashRefreshToken(refreshTokenValue, this.deps.secret());
 
     const matchedToken = await this.deps.prisma.refreshToken.findUnique({
@@ -104,10 +109,22 @@ export class RefreshGrant {
     });
 
     // Another client's token is refused before any grace or theft logic.
-    if (!matchedToken || matchedToken.clientId !== clientId) {
-      throw deadRefreshToken('Invalid refresh token');
+    if (!matchedToken) throw deadRefreshToken('Invalid refresh token');
+    if (matchedToken.clientId !== clientId) {
+      throw tokenRefusal(deadRefreshToken('Invalid refresh token'), {
+        reason: 'client_mismatch',
+        userId: matchedToken.userId,
+      });
     }
+    return this.refreshFound(matchedToken, request).catch(aboutAccount(matchedToken.userId));
+  }
 
+  /** The token is this client's: the account checks, the binding, then rotation or replay. */
+  private async refreshFound(
+    matchedToken: StoredRefreshToken,
+    request: RefreshRequest,
+  ): Promise<IssuedTokens> {
+    const { client } = request;
     // Before the replay path, which answers a kept pair without the issuer:
     // a demo persona's refresh token is dead, whenever it was stored.
     if (isDemoPersonaUser(matchedToken.user)) throw demoNoGrant();
@@ -122,7 +139,7 @@ export class RefreshGrant {
     if (matchedToken.revoked) return this.replayed(matchedToken, client);
 
     if (matchedToken.expiresAt < new Date()) {
-      throw deadRefreshToken('Refresh token expired');
+      throw tokenRefusal(deadRefreshToken('Refresh token expired'), { reason: 'token_expired' });
     }
     // The sign-in behind this family is older than the ceiling: it ends
     // here, however recently it was refreshed (refresh-lifetime.ts).
@@ -131,7 +148,7 @@ export class RefreshGrant {
         where: { id: matchedToken.id, revoked: false },
         data: { revoked: true, revokedAt: new Date() },
       });
-      throw deadRefreshToken('Refresh token expired');
+      throw tokenRefusal(deadRefreshToken('Refresh token expired'), { reason: 'token_expired' });
     }
 
     const bounds = refreshBounds(client, matchedToken);
@@ -156,7 +173,7 @@ export class RefreshGrant {
     });
     const outcome = rotated ? await this.graceReuse(rotated, client) : { kind: 'none' as const };
     if (outcome.kind === 'pair') return outcome.tokens;
-    throw deadRefreshToken('Refresh token already rotated');
+    throw alreadyRotated();
   }
 
   /** The DPoP key this refresh carries on; a refused binding is audited (refresh-dpop.ts). */
@@ -174,7 +191,7 @@ export class RefreshGrant {
         errorMessage: `dpop:${e.reason}`,
         metadata: { reason: e.reason },
       });
-      throw e.response;
+      throw refusalRecorded(e.response);
     }
   }
 
@@ -213,7 +230,7 @@ export class RefreshGrant {
       this.logger.warn(
         `Refresh token replayed within grace after its child was rotated — refused, nothing revoked, for user=${token.userId} client=${token.clientId}`,
       );
-      throw deadRefreshToken('Refresh token already rotated');
+      throw alreadyRotated();
     }
 
     this.logger.warn(
@@ -235,7 +252,8 @@ export class RefreshGrant {
       errorMessage: 'Refresh token revoked',
     });
     await this.deps.signalRevoked(token.user?.did, token.companyId);
-    throw deadRefreshToken('Refresh token revoked');
+    // `token.refresh.reuse_detected`, from the audit above, is its event.
+    throw refusalRecorded(deadRefreshToken('Refresh token revoked'));
   }
 
   /**

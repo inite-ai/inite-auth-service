@@ -1,4 +1,5 @@
 import { enReauth } from './reauth'
+import { enSecondStep } from './second-step'
 import { enAccount } from './account/en'
 import { enWallet } from './wallet/en'
 import { enMail } from './mail/en'
@@ -257,6 +258,7 @@ export const en = {
   ...enAccount,
   ...enWallet,
   ...enReauth,
+  ...enSecondStep,
   ...enMail,
 } as const
 

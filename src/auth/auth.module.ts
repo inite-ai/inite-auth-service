@@ -19,6 +19,8 @@ import { LoginSubnetGuard } from './guards/login-subnet.guard';
 import { IdentityModule } from '../identity/identity.module';
 import { EmailModule } from '../email/email.module';
 import { PasskeyNoticeService } from './passkey-notice.service';
+import { SecondStepController } from './second-step/second-step.controller';
+import { SecondStepService } from './second-step/second-step.service';
 
 @Module({
   imports: [
@@ -38,8 +40,9 @@ import { PasskeyNoticeService } from './passkey-notice.service';
     JwtAuthGuard,
     IpFloodGuard,
     LoginSubnetGuard,
+    SecondStepService,
   ],
-  controllers: [AuthController, ChallengeController, MailPreferenceController, PasskeyController, PasskeyStepUpController, AuthAccountController],
+  controllers: [AuthController, ChallengeController, MailPreferenceController, PasskeyController, PasskeyStepUpController, AuthAccountController, SecondStepController],
   exports: [AuthService, JwtAuthGuard],
 })
 export class AuthModule {}

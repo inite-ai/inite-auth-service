@@ -23,26 +23,39 @@ type Claims = Record<string, unknown>;
  *    a delegation cannot renew itself.
  */
 export function assertExchangeableSubject(subject: Claims, clientId: string): void {
-  if (subject.token_use === EXCHANGE_TOKEN_USE || subject.token_use === SESSION_TOKEN_USE) {
-    throw invalidGrant('subject_token is not an exchangeable access token');
+  assertExchangeable(subject, clientId, 'subject_token');
+}
+
+function assertExchangeable(
+  token: Claims,
+  clientId: string,
+  name: 'subject_token' | 'actor_token',
+): void {
+  if (token.token_use === EXCHANGE_TOKEN_USE || token.token_use === SESSION_TOKEN_USE) {
+    throw invalidGrant(`${name} is not an exchangeable access token`);
   }
-  const person = typeof subject.userId === 'string';
+  const person = typeof token.userId === 'string';
   if (!person) {
     // No person: only this client's own client_credentials token (an
     // exchanged token has dropped its userId and carries `act`).
-    const own = subject.token_use === CLIENT_TOKEN_USE && subject.client_id === clientId;
-    if (!own || subject.act !== undefined) {
-      throw invalidGrant('subject_token is not an exchangeable access token');
+    const own = token.token_use === CLIENT_TOKEN_USE && token.client_id === clientId;
+    if (!own || token.act !== undefined) {
+      throw invalidGrant(`${name} is not an exchangeable access token`);
     }
     return;
   }
-  if (subject.client_id !== clientId && !audienceIncludes(subject.aud, clientId)) {
-    throw invalidGrant('subject_token was not issued to this client');
+  if (token.client_id !== clientId && !audienceIncludes(token.aud, clientId)) {
+    throw invalidGrant(`${name} was not issued to this client`);
   }
 }
 
-/** An actor token names the caller itself, never a third party's subject. */
+/**
+ * An actor token is held to the subject's rules (an access token, never an
+ * exchanged one or Auth's own session token) and to one more: it names the
+ * caller itself, never a third party's subject.
+ */
 export function assertOwnActor(actor: Claims, clientId: string): void {
+  assertExchangeable(actor, clientId, 'actor_token');
   if (actor.client_id !== clientId) {
     throw invalidGrant('actor_token was not issued to this client');
   }

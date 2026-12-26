@@ -196,6 +196,11 @@ Two ways in, both ending in an ordinary INITE session and token:
   hour ends, and people who have an account sign in as before). Raise it in
   Admin → Settings → Sign-up protection for a product that expects more
   new people an hour (SECURITY.md).
+  An account with two-step sign-in on (an authenticator app) is not issued
+  a code here: the answer is 403 `second_factor_required`, because there
+  is no page of this server inside a Mini App to ask for the code on. The
+  product sends that person through its ordinary `/authorize` sign-in,
+  where the second step is shown.
 - **Login Widget on auth.inite.ai/login**: shown when the `/authorize` in
   flight is for a client with a bound bot (`GET /v1/auth/telegram/bots`). The
   page and the widget's callback are both on auth.inite.ai, so in BotFather:

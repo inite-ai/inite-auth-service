@@ -376,27 +376,21 @@ export class IdentityEmailService {
   }
 
   /**
-   * The link adds an address to an account that has none (email-attach.service.ts).
-   * Anybody can ask for such a link to an address that is not theirs and
-   * wait for the person at the mailbox to follow it. So it completes only in
-   * a browser signed in to that account: the one who reads the mail and the
-   * one who holds the account are then the same person, and nothing else
-   * about the account has to change. From any other browser nothing happens
-   * and the link keeps working. It is the first proof of a new account's
-   * address, so the domain's and the mail host's share is asked first (429,
-   * and the link works again later).
+   * A link that changes an account's address, or adds one to an account
+   * that has none (email-attach.service.ts), completes only in a browser
+   * signed in to that account. Anybody can ask for such a link to an address
+   * that is not theirs and wait for the person at the mailbox to follow it:
+   * the one who reads the mail and the one who holds the account must be the
+   * same person. From any other browser nothing happens and the link keeps
+   * working; a real link in the wrong browser is nobody's wrong code.
    */
-  private async admitFirstAddress(
-    change: { id: string; pendingEmail: string },
-    sessionUserId: string | undefined,
-  ): Promise<void> {
-    if (sessionUserId !== change.id) {
-      throw refusal(
-        new BadRequestException('Open this link in the browser where you are signed in to the account'),
-        'invalid_code',
-      );
-    }
-    await this.signupPolicy.admitProof({ email: change.pendingEmail, door: 'email-change', userId: change.id });
+  private requireOwnSession(change: { id: string }, sessionUserId: string | undefined): void {
+    if (sessionUserId === change.id) return;
+    throw refusal(
+      new UnauthorizedException('Open this link in the browser where you are signed in to the account'),
+      'unauthenticated',
+      'session_required',
+    );
   }
 
   private async completeEmailChange(
@@ -406,7 +400,13 @@ export class IdentityEmailService {
     if (!user.pendingEmailExpires || user.pendingEmailExpires < new Date()) {
       throw refusal(new BadRequestException('Verification link has expired'), 'invalid_code', 'token_expired');
     }
-    if (user.email === null) await this.admitFirstAddress(user, user.sessionUserId);
+    this.requireOwnSession(user, user.sessionUserId);
+    // A first address is the first proof of a new account's address: the
+    // domain's and the mail host's share is asked before the link is used
+    // (429, and the link works again later).
+    if (user.email === null) {
+      await this.signupPolicy.admitProof({ email: user.pendingEmail, door: 'email-change', userId: user.id });
+    }
     // Asked again here: a change requested before the address was on the
     // list (or before the rule covered this path) does not complete.
     this.signupPolicy.assertEmailAllowed(user.pendingEmail, 'email-change');

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { noteAttempt } from '../../security-events/attempt';
 import * as crypto from 'crypto';
 import { RedisService } from '../../common/redis.service';
 import { SettingsService } from '../../common/settings/settings.service';
@@ -180,10 +181,13 @@ export class TelegramAuthService {
     if (how.createUser === false) {
       const linked = await this.federation.findLinkedUser(TELEGRAM_PROVIDER, tgUser.id);
       if (!linked) throw new TelegramNotLinkedError(tgUser, bot);
+      noteAttempt({ userId: linked.id });
       this.logger.auth('Telegram sign-in', { bot: bot.name, userId: linked.id, isNewUser: false });
       return { user: linked, isNewUser: false };
     }
     const result = await this.federation.resolveUser(toProfile(tgUser, bot), how.creation);
+    // The Mini App door binds no browser session: the event names the account from here.
+    noteAttempt({ userId: result.user.id });
     this.logger.auth('Telegram sign-in', {
       bot: bot.name,
       userId: result.user.id,

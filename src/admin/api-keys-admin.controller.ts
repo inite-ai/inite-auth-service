@@ -64,6 +64,7 @@ export class ApiKeysAdminController {
       scopes: dto.scopes,
       policyNames: dto.policyNames,
       userId: dto.userId,
+      issuedByUserId: issuingUserId(req),
       expiresAt,
     });
 
@@ -127,6 +128,12 @@ function operatorSub(req: Request): string | null {
   const user = (req as Request & { user?: AuthenticatedUser }).user;
   const principal = user as { did?: string; userId?: string; sub?: string } | undefined;
   return principal?.did ?? principal?.userId ?? principal?.sub ?? null;
+}
+
+/** The person behind the request, when a person issues the key (a machine operator has no account). */
+function issuingUserId(req: Request): string | undefined {
+  const user = (req as Request & { user?: AuthenticatedUser }).user;
+  return user?.kind === 'user' ? user.userId : undefined;
 }
 
 function requestIp(req: Request): string {

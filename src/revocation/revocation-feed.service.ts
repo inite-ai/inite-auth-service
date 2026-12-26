@@ -74,6 +74,27 @@ export class RevocationFeedService {
     });
   }
 
+  /**
+   * Every token the account holds so far is refused, the ones signed this
+   * second included; the sign-in that follows is not. For a grant that was
+   * presented twice (a replayed authorization code): an entry names a subject
+   * or a client and nothing narrower, so the account's tokens so far are the
+   * smallest set the feed can name that holds the ones issued from that grant.
+   */
+  tokensEnded(did: string | null | undefined, nowMs = Date.now()): Promise<boolean> {
+    return this.mark('sub', did, { nbf: nbfClosing(nowMs), reason: 'sessions_ended', at: nowMs });
+  }
+
+  /**
+   * The `nbf` the list holds for a subject or a client, or null: for this
+   * server's own reading of a token it signed (the reader's rule, `iat < nbf`).
+   * Throws when the list cannot be read, so that the caller decides.
+   */
+  async notBefore(kind: RevocationKind, id: string): Promise<number | null> {
+    const entry = entryOf(memberOf(kind, id), await this.redis.changeValue(KEYS, memberOf(kind, id)));
+    return entry ? entry.nbf : null;
+  }
+
   /** Every token issued to the client, or acted on by it, is refused from now on. */
   clientSuspended(clientId: string, nowMs = Date.now()): Promise<boolean> {
     return this.mark('client', clientId, {

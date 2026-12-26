@@ -11,7 +11,8 @@ import { EmailService } from '../email/email.service';
 import { CreateAuthorizationCodeInput } from './dto/create-authorization-code.input';
 import { OAuthTokenIssuerService } from './oauth-token-issuer.service';
 import { eraseExpiredReplays } from './refresh-grace';
-import { refuseUnclaimedCode } from './code-claim-failure';
+import { refuseReplayedRedemption, refuseUnclaimedCode } from './code-claim-failure';
+import { RevocationFeedService } from '../revocation/revocation-feed.service';
 import { aboutAccount, tokenRefusal } from '../security-events/token-refusal';
 import { AuthorizationDetailsService } from './authorization-details.service';
 import { AuthorizationDetail } from './contracts/authorization-detail';
@@ -55,6 +56,8 @@ export class OAuthService {
     @Optional() private readonly customerLane?: CustomerLaneService,
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly clients?: OAuthClientRegistryService,
+    // Optional: without it a replayed code revokes refresh tokens only.
+    @Optional() private readonly revocations?: RevocationFeedService,
   ) {}
 
   /**
@@ -203,7 +206,8 @@ export class OAuthService {
    *
    * Code-replay defense: if the claim fails because the code was already
    * used, treat it as theft and revoke the entire refresh-token family
-   * issued from that code's user+client (RFC 6819 §4.4.1.1,
+   * issued from that code's user+client, and end the account's access
+   * tokens so far through the revocation feed (RFC 6819 §4.4.1.1,
    * code-claim-failure.ts).
    */
   async exchangeAuthorizationCode(
@@ -222,7 +226,7 @@ export class OAuthService {
     });
 
     if (claim.count !== 1) {
-      await refuseUnclaimedCode(this.prisma, { code, clientId, redirectUri });
+      await refuseUnclaimedCode(this.prisma, { code, clientId, redirectUri }, this.revocations);
     }
 
     const authCode = await this.prisma.authorizationCode.findUnique({
@@ -283,6 +287,9 @@ export class OAuthService {
       // RFC 9449: the key proven on this token request, if any.
       dpopJkt: input.dpopJkt,
     });
+
+    // The code may have been presented again while these were issued.
+    await refuseReplayedRedemption(this.prisma, code, this.revocations);
 
     // Best-effort: if this is the first successful token exchange
     // between this user and this client, notify the user so they

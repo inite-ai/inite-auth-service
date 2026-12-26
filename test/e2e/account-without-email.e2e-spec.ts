@@ -302,7 +302,7 @@ describe('an account created by wallet, until it adds an address', () => {
     const elsewhere = await new Visitor().post('/v1/auth/identity/email/verify', {
       json: { token },
     });
-    expect(elsewhere.status).toBe(400);
+    expect(elsewhere.status).toBe(401);
     expect(await account(person.userId)).toMatchObject({ email: null, emailVerified: false });
     expect((await tokensFor(person)).body).toMatchObject(DENIED);
 

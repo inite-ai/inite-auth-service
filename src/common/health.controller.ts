@@ -246,6 +246,8 @@ export class HealthController {
         'nonce',
         'amr',
         'acr',
+        // ID token only: when the session behind the grant was authenticated.
+        'auth_time',
         // First-party clients with the `telegram` scope only (telegram-claim.ts).
         'telegram_id',
       ],

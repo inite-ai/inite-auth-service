@@ -22,6 +22,27 @@ Both actions are made in one transaction with their security event
 a change that cannot be recorded is not made. Each is also written to the
 audit log (`admin.user.disabled`, `admin.user.enabled`).
 
+## Resetting two-factor for a person
+
+An account with two-factor on passes a second step at sign-in (SECURITY.md,
+"Two-step sign-in"). A person who lost the authenticator app and the backup
+codes cannot pass it, and a password reset does not remove it. A platform
+operator removes it for them:
+
+```
+POST /v1/admin/users/:userId/two-factor/reset   { "reason": "…" }   (platform operator)
+```
+
+It removes the authenticator secret and the backup codes, ends the
+account's browser sessions and refresh tokens, and clears the wrong-code
+count. The person then signs in with their first factor alone and sets
+two-factor up again from the account page. The change is made in one
+transaction with its security event (`credential.changed`, kind `totp`,
+`details.action: reset_by_operator`, the operator as actor, the account as
+subject) and is written to the audit log (`admin.user.two_factor_reset`).
+Confirm who is asking before using it: after the reset the first factor
+alone opens the account.
+
 ## The only supported ways
 
 The admin API above, or the same service from inside the container for an
@@ -98,8 +119,33 @@ authorization only in the browser that asked for it.
 
 ## SAML connections
 
-A connection belongs to one tenant. It signs in and links only active
-members of that tenant's organisation, never an account with an admin scope,
-and an address it names for the first time opens an account that is a member
-of the organisation with its e-mail not marked verified. Creating and
-deleting a connection is for platform operators.
+A connection belongs to one tenant. It signs in only active members of that
+tenant's organisation, never an account with an admin scope, and among the
+members only:
+
+- an account already bound to the connection (it signed in through it
+  before); and
+- an account the organisation opened itself: through this connection, or
+  through its SCIM directory (`memberships.provisionedAt`). Such an account
+  is bound on its first sign-in.
+
+An account the assertion names only by its e-mail address is neither signed
+in nor bound, member or not: an organisation can add anybody's account as a
+member, and that is not the account owner's consent to be signed in by the
+organisation's identity provider. The person lands on the login page with
+`federation_error=saml_not_connected`; the security event's reason is
+`identity_not_linked`. A membership written before the column existed counts
+as not provisioned.
+
+An address the connection names for the first time opens an account that is
+a member of the organisation with its e-mail not marked verified.
+
+Only SP-initiated sign-in is accepted. The id of every AuthnRequest is kept
+in Redis for ten minutes, per connection, so any instance can receive the
+answer; a response without `InResponseTo`, or naming a request this
+connection did not send, is refused, and so is an assertion id seen before
+(remembered until the assertion's `NotOnOrAfter`). The answer is honoured
+only in the browser that started the request (a `__Host-` cookie set at
+`/start`).
+
+Creating and deleting a connection is for platform operators.

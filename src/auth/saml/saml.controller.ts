@@ -9,6 +9,7 @@ import {
   Req,
   Res,
   BadRequestException,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
@@ -18,11 +19,23 @@ import type { Request, Response } from 'express';
 import { SamlEnabledGuard } from './saml-enabled.guard';
 import { SamlConnectionStore } from './saml-connection.store';
 import { SamlService } from './saml.service';
-import { SamlAccountService } from './saml-account.service';
+import { SamlAccountService, SAML_NOT_CONNECTED } from './saml-account.service';
 import { LoggerService } from '../../common/logger.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
+import { reasonOfRefusal } from '../../security-events/reasons';
+import { refusal, refusalMark } from '../../common/problem/refusal';
+import { sameState } from '../federation/federation-state-cookie';
+import { SAML_REQUEST_TTL_SECONDS } from './saml-request-store';
+
+/**
+ * The id of the AuthnRequest this browser was sent away with. The response
+ * comes back as a cross-site POST from the identity provider, which a `Lax`
+ * cookie does not accompany: hence `SameSite=None`. `__Host-`: Secure,
+ * Path=/, no Domain.
+ */
+const REQUEST_COOKIE = '__Host-inite.saml';
 
 /**
  * Public SAML 2.0 SP endpoints, gated by SAML_ENABLED.
@@ -33,8 +46,10 @@ import { emitSecurityEvent } from '../../security-events/emit';
  *                                       first-party session, 302 to the SPA
  *
  * The ACS is an unauthenticated cross-site POST from the IdP; its trust comes
- * entirely from the XMLDSig signature on the assertion (validated against the
- * connection's registered IdP cert), not from a session or CSRF token.
+ * from the XMLDSig signature on the assertion (validated against the
+ * connection's registered IdP cert). The response must answer a request this
+ * server sent, and it is honoured only in the browser that request was
+ * started in, so a response obtained elsewhere signs nobody in here.
  */
 @ApiTags('auth')
 @UseGuards(SamlEnabledGuard)
@@ -72,7 +87,14 @@ export class SamlController {
     @Res() res: Response,
   ): Promise<void> {
     const connection = await this.store.findEnabledBySlug(slug);
-    const url = await this.saml.authorizeUrl(connection, this.safeReturnTo(returnTo));
+    const { url, requestId } = await this.saml.authorizeUrl(connection, this.safeReturnTo(returnTo));
+    res.cookie(REQUEST_COOKIE, requestId, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      maxAge: SAML_REQUEST_TTL_SECONDS * 1000,
+      path: '/',
+    });
     res.redirect(url);
   }
 
@@ -90,9 +112,15 @@ export class SamlController {
     const connection = await this.store.findEnabledBySlug(slug);
     if (!body.SAMLResponse) throw new BadRequestException('SAMLResponse is required');
 
+    const started = (req.cookies as Record<string, string> | undefined)?.[REQUEST_COOKIE];
+    res.clearCookie(REQUEST_COOKIE, { path: '/', secure: true, sameSite: 'none' });
+
     let userId: string;
     try {
-      const profile = await this.saml.validate(connection, body.SAMLResponse);
+      const { profile, requestId } = await this.saml.validate(connection, body.SAMLResponse);
+      if (!sameState(started, requestId)) {
+        throw refusal(new UnauthorizedException('SAML response is not bound to this browser'), 'unauthenticated', 'state_mismatch');
+      }
       const normalized = this.saml.toNormalizedProfile(connection, profile);
       // Tenant-scoped: members of the connection's organisation only, never
       // a platform operator (saml-account.service.ts).
@@ -103,20 +131,25 @@ export class SamlController {
         (err as Error)?.message ?? 'unknown',
         { slug },
       );
-      emitSecurityEvent({ event: 'signin.refused', door: 'saml', reason: 'saml_failed', details: { provider: slug } });
-      res.redirect(this.loginUrl('saml_failed'));
+      // The event records why; the page is told only what the person can act on.
+      const reason = refusalMark(err) ? reasonOfRefusal(err) : 'saml_failed';
+      emitSecurityEvent({ event: 'signin.refused', door: 'saml', reason, details: { provider: slug } });
+      res.redirect(this.loginUrl(reason === SAML_NOT_CONNECTED ? 'saml_not_connected' : 'saml_failed'));
       return;
     }
 
     // Fresh session id (no fixation), the user bound, the signed first-party
     // cookie set: the same as the social-federation callback.
-    await establishSession(req, res, {
+    const returnTo = this.safeReturnTo(body.RelayState);
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId,
       amr: ['federated', 'saml'],
+      door: 'saml',
+      returnTo,
     });
     this.logger.auth('SAML login complete', { slug, userId });
-    res.redirect(this.safeReturnTo(body.RelayState));
+    res.redirect(step.pending ? step.redirectTo : returnTo);
   }
 
   /**

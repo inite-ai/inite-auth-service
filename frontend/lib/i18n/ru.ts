@@ -1,4 +1,5 @@
 import { ruReauth } from './reauth'
+import { ruSecondStep } from './second-step'
 import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
 import { ruWallet } from './wallet/ru'
@@ -88,10 +89,15 @@ export const ru: Partial<Dict> = {
   'auth.otp.error.invalid': 'Код неверный или устарел. Проверьте его или отправьте новый.',
 
   'auth.social.or': 'или войдите через',
+  'auth.social.error.samlNotConnected':
+    'Аккаунт с этой почтой уже есть, и он не подключён ко входу вашей организации. Войдите привычным способом, а затем подключите вход организации в своём аккаунте.',
   'auth.social.error.emailConflict':
     'Аккаунт с этой почтой уже есть. Войдите привычным способом, а затем привяжите этот сервис в настройках аккаунта.',
   'auth.social.error.failed': 'Не удалось войти через соцсеть. Попробуйте ещё раз.',
   'auth.social.error.telegram': 'Не удалось войти через Telegram. Попробуйте ещё раз.',
+  'auth.social.error.signupDisabled':
+    'Сейчас новый аккаунт этим способом открыть нельзя. Если аккаунт у вас уже есть, войдите привычным способом.',
+  'auth.social.error.signupLimited': 'Сейчас это сделать не получится. Попробуйте позже.',
 
   'consent.header': 'Доступ для приложения',
   'consent.title': 'Подтвердите вход',
@@ -244,6 +250,7 @@ export const ru: Partial<Dict> = {
   ...ruAccount,
   ...ruWallet,
   ...ruReauth,
+  ...ruSecondStep,
   ...ruMail,
   ...ruProblem,
 }

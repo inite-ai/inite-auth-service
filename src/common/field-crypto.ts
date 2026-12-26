@@ -7,7 +7,7 @@ import * as crypto from 'crypto';
  * AES-256-GCM with a random 96-bit IV per value. The GCM auth tag makes
  * tampering detectable (decrypt throws). Legacy plaintext values are left
  * untouched by decrypt() so 2FA keeps working while rows are lazily
- * re-encrypted on next verify (see IdentityMfaService).
+ * re-encrypted on next verify (see SecondFactorService).
  *
  * This is a deliberately small, dependency-free primitive so it can be
  * reused later for other at-rest secrets (Vault/KMS roadmap item) and from

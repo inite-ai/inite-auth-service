@@ -17,6 +17,7 @@ import { RequestObjectService } from '../request-object.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import { AuthorizeQuery } from '../dto/oauth-requests';
+import { freshnessInMemory } from './auth-freshness.fixture';
 
 /**
  * RFC 8707: a self-registered client must say which resource it wants a
@@ -93,6 +94,7 @@ describe('/authorize refuses a dcr or metadata-document client that names no res
       ),
       { isSatisfied: jest.fn().mockReturnValue(true) } as unknown as StepUpService,
       { isRequired: jest.fn().mockResolvedValue(true) } as unknown as ConsentService,
+      freshnessInMemory().freshness,
     );
     const query: AuthorizeQuery = {
       response_type: 'code',

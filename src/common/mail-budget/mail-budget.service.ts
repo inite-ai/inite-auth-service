@@ -5,6 +5,7 @@ import { SettingsService } from '../settings/settings.service';
 import { settingDef } from '../settings/settings.registry';
 import { addressHash, recipientDomain } from './mail-address';
 import { MailSuppressionService } from './mail-suppression.service';
+import { findUserByEmail } from '../email-identity';
 
 /** Every place a mail can be asked for. */
 export type MailDoor =
@@ -116,12 +117,9 @@ export class MailBudgetService {
     }
   }
 
-  /** Whether a verified account has exactly this address. */
+  /** Whether a verified account has this address, in whatever case. */
   async isProven(address: string): Promise<boolean> {
-    const owner = await this.prisma.user.findUnique({
-      where: { email: address },
-      select: { emailVerified: true },
-    });
+    const owner = await findUserByEmail(this.prisma, address, { select: { emailVerified: true } });
     return owner?.emailVerified === true;
   }
 

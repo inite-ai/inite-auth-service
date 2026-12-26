@@ -1,5 +1,12 @@
 import type { Request, Response } from 'express';
 import { AuthController } from '../auth.controller';
+import { fakeSecondStepGate } from '../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 /**
  * A password reset signs the person in. Like every other sign-in it binds a

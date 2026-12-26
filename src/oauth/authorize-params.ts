@@ -2,6 +2,7 @@ import { AuthorizeQuery, ResolvedAuthorizeParams } from './dto/oauth-requests';
 import { ParPayload } from './par.service';
 import { normalizeLoginHint } from './login-hint';
 import { normalizeCustomerMarker, normalizeOrganizationHint } from './customer-lane';
+import { maxAgeParam } from './max-age';
 
 /** The pure half of /authorize param resolution (oauth.controller.ts holds the I/O half). */
 
@@ -30,6 +31,8 @@ export function queryToParams(q: AuthorizeQuery): ResolvedAuthorizeParams {
     organization: normalizeOrganizationHint(q.organization),
     // The customer-lane marker: '1' or nothing.
     customer: normalizeCustomerMarker(q.customer),
+    // OIDC max_age — validated with the rest of the request (authorization-request.ts).
+    maxAge: maxAgeParam(q.max_age),
   };
 }
 

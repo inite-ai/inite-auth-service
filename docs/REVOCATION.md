@@ -35,7 +35,15 @@ the `nbf` listed for its `sub`, its `client_id` (or `azp`), or the client in
 |---|---|---|---|
 | An account is disabled (`reason: account_disabled`) | `AccountStateService.disable`, `signalDisabled` | `sub` | the second after now: every token of the account is behind it |
 | An account's sessions are ended and it goes on: password reset or change, e-mail change, an operator's revoke-sessions (`sessions_ended`) | `AccountStateService.endSessions` | `sub` | this second: the sign-in that follows is not behind it |
+| An authorization code is presented a second time (`sessions_ended`): the refresh tokens of the grant are revoked, and the access tokens its first redemption issued are ended here. The feed names an account or a client, never one grant, so the mark is the account's; its other applications get a new access token from their own refresh tokens, which stand | `refuseUnclaimedCode` (`oauth/code-claim-failure.ts`) | `sub` | the second after now: the token issued in the second of the replay is behind it |
 | A client is suspended (`client_suspended`) | `ClientSuspensionService.suspend` | `client` | the second after now |
+
+Auth reads its own list where it takes a token it signed as input: a
+`subject_token` or `actor_token` of a token exchange (RFC 8693) that a
+resource server would refuse by this rule is refused there too, as is one
+signed before the account's sessions were last ended
+(`oauth/exchange-party.service.ts`). While the store cannot be read, the
+exchange is refused.
 
 An entry stays after the account is enabled or the client resumed: tokens
 signed before the mark stay refused, tokens signed after it are good. Entries

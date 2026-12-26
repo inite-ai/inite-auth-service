@@ -115,7 +115,17 @@ export class IniteAuth {
     const data = await this.postJson<{
       access_token: string
       user: IniteAuthUser
+      mfa_required?: boolean
     }>('/v1/auth/password/login', input)
+    // An account with two-step sign-in is not signed in by its password
+    // alone: the server answers `mfa_required` with no token, and the code is
+    // asked for on the hosted sign-in page. Send that person there instead
+    // of keeping a session that is not one.
+    if (data.mfa_required || !data.access_token) {
+      throw new Error(
+        'IniteAuth: this account signs in with a second step; send the person to the hosted sign-in page',
+      )
+    }
     const session: IniteAuthSession = {
       user: data.user,
       accessToken: data.access_token,

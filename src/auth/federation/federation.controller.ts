@@ -6,6 +6,7 @@ import {
   Query,
   Req,
   Res,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -15,10 +16,13 @@ import { FederationService } from './federation.service';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { LoggerService } from '../../common/logger.service';
 import { extractOAuthParams } from './contracts/oauth-passthrough';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { sameState, STATE_COOKIE } from './federation-state-cookie';
 import { Access } from '../../access/access.decorator';
 import { emitSecurityEvent } from '../../security-events/emit';
+import { currentAttempt } from '../../security-events/attempt';
+import { refusal } from '../../common/problem/refusal';
+import { carriedOAuthParams, eventReason, pageCode } from './failed-sign-in';
 
 /**
  * Social login / external IdP federation endpoints.
@@ -95,31 +99,43 @@ export class FederationController {
     try {
       const started = (req.cookies as Record<string, string> | undefined)?.[STATE_COOKIE];
       res.clearCookie(STATE_COOKIE, { path: '/', secure: true });
-      if (!sameState(started, query.state)) throw new Error('state is not bound to this browser');
+      if (!sameState(started, query.state)) {
+        throw refusal(new UnauthorizedException('state is not bound to this browser'), 'unauthenticated', 'state_mismatch');
+      }
       result = await this.federation.handleCallback(provider, query);
     } catch (err) {
-      const code =
-        err instanceof FederationEmailConflictError
-          ? 'email_conflict'
-          : 'federation_failed';
+      const conflict = err instanceof FederationEmailConflictError;
+      const code = conflict ? 'email_conflict' : pageCode(err, 'federation_failed');
+      // The event records why; the page is told only what the person can act on.
+      const reason = conflict ? 'email_conflict' : eventReason(err, 'federation_failed');
       this.logger.error(
         'Federation callback failed',
         (err as Error)?.message ?? 'unknown',
         { provider },
       );
-      emitSecurityEvent({ event: 'signin.refused', door: 'federation', reason: code, details: { provider } });
-      res.redirect(this.loginUrl({}, code));
+      // A more specific refusal of this request (a sign-up limit) is already written.
+      if (!currentAttempt()?.refusalRecorded) {
+        emitSecurityEvent({ event: 'signin.refused', door: 'federation', reason, details: { provider } });
+      }
+      // With the request it was for, so the page still offers the ways in.
+      res.redirect(this.loginUrl(carriedOAuthParams(err), code));
       return;
     }
 
     // Fresh session id (no fixation), the user bound, the signed first-party
     // cookie set. RFC 8176 has no dedicated "federated" value; the assertion
     // came from an external IdP.
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: result.user.id,
       amr: ['federated'],
+      door: 'federation',
+      returnTo: result.returnTo,
     });
+    if (step.pending) {
+      res.redirect(step.redirectTo);
+      return;
+    }
 
     this.logger.auth('Federated login complete', {
       provider,

@@ -8,6 +8,8 @@ export interface SamlConnection {
   idpEntityId: string
   idpSsoUrl: string
   createdAt: string
+  /** What to register at the identity provider, as the sign-in itself builds it. */
+  sp?: { entityId: string; metadataUrl: string; acsUrl: string }
 }
 
 export interface CreateSamlConnectionInput {

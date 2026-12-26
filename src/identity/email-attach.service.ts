@@ -19,6 +19,7 @@ import { emitSecurityEvent } from '../security-events/emit';
 import { EmailCodeLimitsService } from './email-code-limits.service';
 import { mailedTokenHash } from './pending-email-change';
 import { refusal } from '../common/problem/refusal';
+import { findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 const LINK_HOURS = 24;
 
@@ -97,8 +98,7 @@ export class EmailAttachService {
     await this.signupPolicy.assertMayRegister(email, 'email-change');
     await this.limits.countChangeRequest(userId);
 
-    const taken = await this.prisma.user.findUnique({
-      where: { email },
+    const taken = await findUserByEmail(this.prisma, email, {
       select: { emailVerified: true, ...ACCOUNT_STATE_SELECT },
     });
     if (taken) {
@@ -115,7 +115,7 @@ export class EmailAttachService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        pendingEmail: email,
+        pendingEmail: normaliseEmail(email),
         pendingEmailTokenHash: mailedTokenHash(token),
         pendingEmailExpires: new Date(Date.now() + LINK_HOURS * 60 * 60 * 1000),
       },

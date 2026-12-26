@@ -20,6 +20,7 @@ import { OAuthTokenIssuerService } from '../../oauth/oauth-token-issuer.service'
 import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OAuthAuditService } from '../../audit/oauth-audit.service';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * The partner role door (rules in partner-role.ts): a product backend puts
@@ -50,13 +51,9 @@ function db(seed: Partial<User>[] = []) {
   const writes: string[] = [];
   const user = {
     findMany: jest.fn(
-      async ({ where }: { where: { email: { equals: string }; emailVerified: boolean } }) =>
+      async ({ where }: { where: { id: { in: string[] }; emailVerified: boolean } }) =>
         users
-          .filter(
-            (u) =>
-              u.email.toLowerCase() === where.email.equals.toLowerCase() &&
-              u.emailVerified === where.emailVerified,
-          )
+          .filter((u) => where.id.in.includes(u.id) && u.emailVerified === where.emailVerified)
           .slice(0, 2)
           .map((u) => ({ ...u })),
     ),
@@ -81,7 +78,13 @@ function db(seed: Partial<User>[] = []) {
       },
     },
   );
-  const prisma = withChangeTransaction({ user, membership: forbidden, orgRole: forbidden, organization: forbidden });
+  const prisma = withChangeTransaction({
+    $queryRaw: emailLookup(() => users),
+    user,
+    membership: forbidden,
+    orgRole: forbidden,
+    organization: forbidden,
+  });
   return { prisma: prisma as unknown as PrismaService, users, writes, user };
 }
 
@@ -153,6 +156,14 @@ describe('partner role door: grant', () => {
     const { svc, users } = service([{ email: 'Ana@Example.COM', metadata: { roles: ['user'] } }]);
     await svc.apply(INITE, { ...grant, email: 'ana@example.com' });
     expect(roles(users[0]!)).toContain('partner:ana');
+  });
+
+  it('`_` and `%` in the address are those characters, not wildcards: no other account is given the role', async () => {
+    const { svc, writes } = service([{ email: 'anna@example.com' }, { email: 'an_a@example.org' }]);
+    for (const email of ['an_a@example.com', 'a%@example.com', '%']) {
+      await expect(svc.apply(INITE, { ...grant, email })).rejects.toMatchObject({ status: 404, code: 'no-account' });
+    }
+    expect(writes).toEqual([]);
   });
 
   it('an unknown or unverified email is 404 no-account, and no user is created', async () => {

@@ -18,7 +18,7 @@ export const ptProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.insufficient_scope': 'Este login não tem permissão para isso. Entre de novo e tente outra vez.',
   'problem.account_disabled': 'Esta conta está desativada. Escreva para {support} para recuperar o acesso.',
   'problem.challenge_failed': 'A verificação de que você é uma pessoa não foi concluída. Conclua e tente de novo.',
-  'problem.passkey_step_up_required': 'Confirme com sua passkey para continuar.',
+  'problem.passkey_step_up_required': 'Confirme com sua chave de acesso para continuar.',
   'problem.signup_disabled':
     'Não é possível criar contas novas desta forma. Entre em uma conta existente ou escolha outra forma de cadastro.',
   'problem.not_found': 'Não encontrado: talvez já tenha sido removido. Atualize a página.',
@@ -44,21 +44,21 @@ export const ptProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.detail.passwordRules': 'A senha precisa de pelo menos 8 caracteres, uma letra maiúscula e um dígito.',
   'problem.detail.emailTaken': 'Esse endereço já pertence a outra conta. Use outro.',
   'problem.detail.lastWayIn':
-    'Esta é a única forma de entrar na conta. Adicione primeiro um e-mail, uma senha ou uma passkey e depois remova.',
+    'Esta é a única forma de entrar na conta. Adicione primeiro um e-mail, uma senha ou uma chave de acesso e depois remova.',
   'problem.detail.totp': 'O código não está correto. Abra o app autenticador e digite o código atual.',
   'problem.detail.walletTaken': 'Esta carteira já está vinculada a outra conta.',
-  'problem.detail.passkeyTaken': 'Esta passkey já está registrada.',
+  'problem.detail.passkeyTaken': 'Esta chave de acesso já está registrada.',
   'problem.detail.passkeyOnlyWay':
-    'Esta passkey é a única forma de entrar na conta. Adicione antes um e-mail, uma senha ou outra passkey.',
-  'problem.detail.passkeyExpired': 'O pedido de passkey expirou ou já foi usado. Tente de novo.',
-  'problem.detail.passkeyUnverified': 'Não foi possível verificar a passkey. Tente de novo ou entre de outra forma.',
-  'problem.detail.passkeyNotSaved': 'Não foi possível salvar a passkey. Tente de novo.',
+    'Esta chave de acesso é a única forma de entrar na conta. Adicione antes um e-mail, uma senha ou outra chave de acesso.',
+  'problem.detail.passkeyExpired': 'O pedido de chave de acesso expirou ou já foi usado. Tente de novo.',
+  'problem.detail.passkeyUnverified': 'Não foi possível verificar a chave de acesso. Tente de novo ou entre de outra forma.',
+  'problem.detail.passkeyNotSaved': 'Não foi possível salvar a chave de acesso. Tente de novo.',
   'problem.detail.sameBrowser': 'Abra este link no navegador em que você está conectado à conta.',
   'problem.detail.deviceCode': 'O código não foi encontrado ou expirou. Confira o código ou comece de novo no dispositivo.',
   'problem.detail.passkeyUnknown':
-    'Esta passkey não está registrada para entrar aqui. Entre com um código por e-mail e depois adicione uma passkey nas configurações da conta.',
+    'Esta chave de acesso não está registrada para entrar aqui. Entre com um código por e-mail e depois adicione uma chave de acesso nas configurações da conta.',
   'problem.detail.passkeyCounter':
-    'Esta passkey foi recusada: o contador de usos voltou atrás, o que acontece quando uma cópia do autenticador está em uso. Entre de outra forma e remova-a.',
+    'Esta chave de acesso foi recusada: o contador de usos voltou atrás, o que acontece quando uma cópia do autenticador está em uso. Entre de outra forma e remova-a.',
 
   'problem.field.email': 'endereço de e-mail',
   'problem.field.password': 'senha',
@@ -66,17 +66,17 @@ export const ptProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.field.code': 'código',
 
   'passkey.closed.signin':
-    'Nenhuma passkey foi usada: a janela foi fechada ou expirou, ou este dispositivo não tem passkey para este site. Tente de novo ou entre com um código por e-mail.',
-  'passkey.closed.create': 'A passkey não foi criada: a janela foi fechada ou expirou. Tente de novo.',
+    'Nenhuma chave de acesso foi usada: a janela foi fechada ou expirou, ou este dispositivo não tem chave de acesso para este site. Tente de novo ou entre com um código por e-mail.',
+  'passkey.closed.create': 'A chave de acesso não foi criada: a janela foi fechada ou expirou. Tente de novo.',
   'passkey.closed.confirm': 'Não confirmado: a janela foi fechada ou expirou. Tente de novo.',
-  'passkey.failed.signin': 'Não foi possível entrar com a passkey. Tente de novo ou entre de outra forma.',
-  'passkey.failed.create': 'A passkey não foi criada. Tente de novo.',
-  'passkey.failed.confirm': 'Não foi possível confirmar com a passkey. Tente de novo.',
-  'passkey.exists': 'Este dispositivo já tem uma passkey para esta conta.',
-  'passkey.insecureAddress': 'Passkeys não podem ser usadas neste endereço.',
+  'passkey.failed.signin': 'Não foi possível entrar com a chave de acesso. Tente de novo ou entre de outra forma.',
+  'passkey.failed.create': 'A chave de acesso não foi criada. Tente de novo.',
+  'passkey.failed.confirm': 'Não foi possível confirmar com a chave de acesso. Tente de novo.',
+  'passkey.exists': 'Este dispositivo já tem uma chave de acesso para esta conta.',
+  'passkey.insecureAddress': 'Chaves de acesso não podem ser usadas neste endereço.',
   'passkey.deviceUnsupported':
-    'Este dispositivo não consegue criar o tipo de passkey que este site exige (protegida por bloqueio de tela, PIN ou biometria).',
-  'passkey.browserUnsupported': 'Este navegador não é compatível com passkeys.',
+    'Este dispositivo não consegue criar o tipo de chave de acesso que este site exige (protegida por bloqueio de tela, PIN ou biometria).',
+  'passkey.browserUnsupported': 'Este navegador não é compatível com chaves de acesso.',
 
   'consent.error.generic': 'Não foi possível concluir o login neste aplicativo.',
   'consent.error.nothingGranted':

@@ -18,7 +18,7 @@ export const esProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.insufficient_scope': 'Este inicio de sesión no tiene permiso para eso. Inicia sesión de nuevo e inténtalo otra vez.',
   'problem.account_disabled': 'Esta cuenta está desactivada. Escribe a {support} para recuperar el acceso.',
   'problem.challenge_failed': 'No se completó la comprobación de que eres una persona. Complétala e inténtalo de nuevo.',
-  'problem.passkey_step_up_required': 'Confirma con tu passkey para continuar.',
+  'problem.passkey_step_up_required': 'Confirma con tu llave de acceso para continuar.',
   'problem.signup_disabled':
     'No se pueden crear cuentas nuevas de esta forma. Inicia sesión en una cuenta existente o elige otra forma de registrarte.',
   'problem.not_found': 'No encontrado: puede que ya se haya eliminado. Actualiza la página.',
@@ -44,21 +44,21 @@ export const esProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.detail.passwordRules': 'La contraseña necesita al menos 8 caracteres, una mayúscula y un dígito.',
   'problem.detail.emailTaken': 'Esa dirección ya pertenece a otra cuenta. Usa otra.',
   'problem.detail.lastWayIn':
-    'Es la única forma de entrar en la cuenta. Añade primero un correo, una contraseña o una passkey y después quítala.',
+    'Es la única forma de entrar en la cuenta. Añade primero un correo, una contraseña o una llave de acceso y después quítala.',
   'problem.detail.totp': 'El código no es correcto. Abre la app de autenticación e introduce el código actual.',
   'problem.detail.walletTaken': 'Esta billetera ya está vinculada a otra cuenta.',
-  'problem.detail.passkeyTaken': 'Esta passkey ya está registrada.',
+  'problem.detail.passkeyTaken': 'Esta llave de acceso ya está registrada.',
   'problem.detail.passkeyOnlyWay':
-    'Esta passkey es la única forma de entrar en la cuenta. Añade antes un correo, una contraseña u otra passkey.',
-  'problem.detail.passkeyExpired': 'La solicitud de passkey caducó o ya se usó. Inténtalo de nuevo.',
-  'problem.detail.passkeyUnverified': 'No se pudo verificar la passkey. Inténtalo de nuevo o inicia sesión de otra forma.',
-  'problem.detail.passkeyNotSaved': 'No se pudo guardar la passkey. Inténtalo de nuevo.',
+    'Esta llave de acceso es la única forma de entrar en la cuenta. Añade antes un correo, una contraseña u otra llave de acceso.',
+  'problem.detail.passkeyExpired': 'La solicitud de llave de acceso caducó o ya se usó. Inténtalo de nuevo.',
+  'problem.detail.passkeyUnverified': 'No se pudo verificar la llave de acceso. Inténtalo de nuevo o inicia sesión de otra forma.',
+  'problem.detail.passkeyNotSaved': 'No se pudo guardar la llave de acceso. Inténtalo de nuevo.',
   'problem.detail.sameBrowser': 'Abre este enlace en el navegador donde tienes iniciada la sesión de la cuenta.',
   'problem.detail.deviceCode': 'No se encontró el código o ya caducó. Revísalo o empieza de nuevo en el dispositivo.',
   'problem.detail.passkeyUnknown':
-    'Esta passkey no está registrada para iniciar sesión aquí. Inicia sesión con un código por correo y luego añade una passkey en los ajustes de la cuenta.',
+    'Esta llave de acceso no está registrada para iniciar sesión aquí. Inicia sesión con un código por correo y luego añade una llave de acceso en los ajustes de la cuenta.',
   'problem.detail.passkeyCounter':
-    'Esta passkey fue rechazada: su contador de usos retrocedió, lo que ocurre cuando se usa una copia del autenticador. Inicia sesión de otra forma y elimínala.',
+    'Esta llave de acceso fue rechazada: su contador de usos retrocedió, lo que ocurre cuando se usa una copia del autenticador. Inicia sesión de otra forma y elimínala.',
 
   'problem.field.email': 'correo electrónico',
   'problem.field.password': 'contraseña',
@@ -66,18 +66,18 @@ export const esProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.field.code': 'código',
 
   'passkey.closed.signin':
-    'No se usó ninguna passkey: la ventana se cerró o caducó, o este dispositivo no tiene una passkey para este sitio. Inténtalo de nuevo o inicia sesión con un código por correo.',
-  'passkey.closed.create': 'La passkey no se creó: la ventana se cerró o caducó. Inténtalo de nuevo.',
+    'No se usó ninguna llave de acceso: la ventana se cerró o caducó, o este dispositivo no tiene una llave de acceso para este sitio. Inténtalo de nuevo o inicia sesión con un código por correo.',
+  'passkey.closed.create': 'La llave de acceso no se creó: la ventana se cerró o caducó. Inténtalo de nuevo.',
   'passkey.closed.confirm': 'Sin confirmar: la ventana se cerró o caducó. Inténtalo de nuevo.',
   'passkey.failed.signin':
-    'No se pudo iniciar sesión con la passkey. Inténtalo de nuevo o inicia sesión de otra forma.',
-  'passkey.failed.create': 'La passkey no se creó. Inténtalo de nuevo.',
-  'passkey.failed.confirm': 'No se pudo confirmar con la passkey. Inténtalo de nuevo.',
-  'passkey.exists': 'Este dispositivo ya tiene una passkey para esta cuenta.',
-  'passkey.insecureAddress': 'Las passkeys no se pueden usar en esta dirección.',
+    'No se pudo iniciar sesión con la llave de acceso. Inténtalo de nuevo o inicia sesión de otra forma.',
+  'passkey.failed.create': 'La llave de acceso no se creó. Inténtalo de nuevo.',
+  'passkey.failed.confirm': 'No se pudo confirmar con la llave de acceso. Inténtalo de nuevo.',
+  'passkey.exists': 'Este dispositivo ya tiene una llave de acceso para esta cuenta.',
+  'passkey.insecureAddress': 'Las llaves de acceso no se pueden usar en esta dirección.',
   'passkey.deviceUnsupported':
-    'Este dispositivo no puede crear el tipo de passkey que este sitio necesita (protegida con bloqueo de pantalla, PIN o biometría).',
-  'passkey.browserUnsupported': 'Este navegador no admite passkeys.',
+    'Este dispositivo no puede crear el tipo de llave de acceso que este sitio necesita (protegida con bloqueo de pantalla, PIN o biometría).',
+  'passkey.browserUnsupported': 'Este navegador no admite llaves de acceso.',
 
   'consent.error.generic': 'No se pudo completar el inicio de sesión en esta aplicación.',
   'consent.error.nothingGranted':

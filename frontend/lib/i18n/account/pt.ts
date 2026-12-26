@@ -87,8 +87,6 @@ export const ptAccount: Partial<Dict> = {
   'account.password.new': 'Nova senha',
   'account.password.confirm': 'Confirme a nova senha',
   'account.password.rule.length': 'Pelo menos 8 caracteres',
-  'account.password.rule.uppercase': 'Uma letra maiúscula',
-  'account.password.rule.number': 'Um número',
   'account.password.rule.match': 'As duas senhas são iguais',
   'account.password.changed': 'Senha alterada — você saiu dos outros dispositivos',
   'account.password.error.mismatch': 'As senhas não coincidem',

@@ -44,6 +44,7 @@ import { refuseTokenWithoutEmail } from '../auth/email-required';
 import { accountDisabledNoGrant, isAccountDisabled } from '../account/account-state';
 import { emitSecurityEvent } from '../security-events/emit';
 import { TokenMintService } from '../tokens/token-mint.service';
+import { aboutAccount } from '../security-events/token-refusal';
 
 export interface GenerateTokensInput {
   user: User;
@@ -54,9 +55,11 @@ export interface GenerateTokensInput {
   /**
    * How the grant was authenticated. `passkeyAt` is when its last passkey
    * ceremony completed: the operator rule reads it (operator-grant.ts) and
-   * the refresh token carries it across rotation.
+   * the refresh token carries it across rotation. `authTime` is when the
+   * session behind the grant was authenticated: the ID token's `auth_time`
+   * (OIDC Core §2), the same after every rotation, absent when unknown.
    */
-  authnContext?: { amr?: string[]; acr?: string; passkeyAt?: Date | null };
+  authnContext?: { amr?: string[]; acr?: string; passkeyAt?: Date | null; authTime?: Date | null };
   /**
    * RFC 8707 resource-bound audience for the ACCESS token. When set, the
    * access token's `aud` becomes this value instead of the clientId. The
@@ -152,6 +155,11 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
    * the reuse grace (refresh-grace.ts).
    */
   async generateTokens(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
+    // A refusal from here on is about this account (security-events/token-refusal.ts).
+    return this.issue(asked, gate).catch(aboutAccount(asked.user.id));
+  }
+
+  private async issue(asked: GenerateTokensInput, gate?: RefreshTokenGate): Promise<IssuedTokens> {
     // Every user grant passes here (code, refresh, device): a demo persona
     // gets its tokens from the demo grant alone (demo-boundary.ts).
     if (isDemoPersonaUser(asked.user)) throw demoNoGrant();
@@ -307,6 +315,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       nonce: nonce ?? null,
       amr: authnContext.amr ?? [],
       passkeyAuthAt: authnContext.passkeyAt ?? null,
+      authTime: authnContext.authTime ?? null,
       ...currentDeviceMetadata(), // ip, userAgent
       lastUsedAt: new Date(),
       // RFC 8707: persist the bound resource so rotation keeps the audience.

@@ -16,6 +16,7 @@ import { DeviceFlowService } from '../device-flow.service';
 import { OAuthTokenIssuerService } from '../oauth-token-issuer.service';
 import { OAuthService } from '../oauth.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * A password sign-up proves nothing about the address typed. Until it is
@@ -33,6 +34,7 @@ const OFF = fakeSettings({ [REQUIRE_VERIFIED_EMAIL]: 'false' });
 
 function prismaWith(user: Record<string, unknown> | null) {
   return {
+    $queryRaw: emailLookup(),
     user: { findUnique: jest.fn(async () => user) },
     oAuthConsent: { findUnique: jest.fn(async () => null), upsert: jest.fn(), create: jest.fn() },
     oAuthClient: { findUnique: jest.fn(async () => null) },
@@ -189,6 +191,7 @@ describe('the way to a verified address stays open', () => {
   const user = { id: 'u1', did: 'did:x', email: 'a@example.com', emailVerified: false, name: null };
   function build() {
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findUnique: jest.fn(async () => null),
         findFirst: jest.fn(async () => ({ ...user, passwordResetExpires: new Date(Date.now() + 60_000) })),

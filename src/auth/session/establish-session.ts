@@ -3,12 +3,29 @@ import { Request, Response } from 'express';
 import * as signature from 'cookie-signature';
 import { stampSession } from './session-cutoff';
 
+/** The signed `inite.sid` cookie of a session this server just saved. */
+export function setSessionCookie(res: Response, sessionId: string, secret: string): void {
+  res.cookie(SESSION_COOKIE, 's:' + signature.sign(sessionId, secret), {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: '/',
+  });
+}
+
 /**
  * Regenerate the session, bind the user + amr, and set the signed `inite.sid`
  * cookie. Shared by every login controller that establishes a first-party
  * session (OTP, SIWE wallet, passkey, federation, SAML) so the cookie/session
  * contract lives in one place (avoids duplicate-function drift between
  * controllers).
+ *
+ * A door does not call this itself: it calls `completeFirstFactor`
+ * (first-factor.ts), which binds the session here unless the account still
+ * owes its second step. Called directly only where the second factor is not
+ * a question: the completed second step, and a step-up of a session that is
+ * already signed in.
  *
  * `regenerate` replaces `req.session` with a new object under a new id; the
  * one held before the call is the session that was just destroyed. Everything
@@ -42,14 +59,7 @@ export async function establishSession(
       }
       session.save((saveErr: unknown) => {
         if (saveErr) return reject(saveErr);
-        const signed = 's:' + signature.sign(session.id, bind.sessionSecret);
-        res.cookie(SESSION_COOKIE, signed, {
-          httpOnly: true,
-          secure: true,
-          sameSite: 'lax',
-          maxAge: 7 * 24 * 60 * 60 * 1000,
-          path: '/',
-        });
+        setSessionCookie(res, session.id, bind.sessionSecret);
         resolve();
       });
     });

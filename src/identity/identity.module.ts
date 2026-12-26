@@ -11,12 +11,15 @@ import { EmailModule } from '../email/email.module';
 import { EmailCodeLimitsService } from './email-code-limits.service';
 import { EmailAttachService } from './email-attach.service';
 import { EmailAttachController } from './email-attach.controller';
+import { SecondFactorService } from './second-factor.service';
+import { TwoFactorStepUpController } from './two-factor-step-up.controller';
 
 @Module({
   imports: [EmailModule],
   providers: [
     IdentityService,
     IdentityMfaService,
+    SecondFactorService,
     IdentityAccountService,
     IdentityEmailService,
     EmailCodeLimitsService,
@@ -25,7 +28,7 @@ import { EmailAttachController } from './email-attach.controller';
     EvmWalletLinkService,
     DidService,
   ],
-  controllers: [IdentityController, EmailAttachController],
-  exports: [IdentityService, DidService, IdentityEmailService],
+  controllers: [IdentityController, EmailAttachController, TwoFactorStepUpController],
+  exports: [IdentityService, DidService, IdentityEmailService, SecondFactorService],
 })
 export class IdentityModule {}

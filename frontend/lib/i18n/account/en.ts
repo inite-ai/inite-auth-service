@@ -44,16 +44,16 @@ export const enAccount = {
   'account.email.resent': 'Verification email sent',
   'account.email.pending.title': 'Email change waiting for confirmation',
   'account.email.pending.body':
-    'We sent a confirmation link to {email}. Your address changes once you open it.',
+    'If {email} can be used, a confirmation link is on its way to it. Your address changes once you open the link in a browser signed in to this account.',
   'account.email.pending.cancel': 'Cancel change',
   'account.email.pending.cancelled': 'Email change cancelled',
   'account.email.sheet.title': 'Change email address',
   'account.email.sheet.subtitle':
-    'We email a confirmation link to the new address. Nothing changes until you open it.',
+    'If the new address can be used, we email a confirmation link to it. Nothing changes until you open it.',
   'account.email.sheet.new': 'New email address',
   'account.email.sheet.password': 'Confirm with your password',
   'account.email.sheet.submit': 'Send confirmation link',
-  'account.email.sheet.sent': 'Confirmation link sent to your new address',
+  'account.email.sheet.sent': 'If the address can be used, we sent a confirmation link to it',
   'account.email.error.same': 'That is already your email address',
 
   // Security overview

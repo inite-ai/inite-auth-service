@@ -6,6 +6,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { IdentityService } from '../../../identity/identity.service';
 import { fakeSignupPolicy } from '../../../common/signup/signup-policy.test-fixture';
+import { emailLookup } from '../../../common/email-identity.test-fixture';
 
 /**
  * Unit coverage for the account-linking / JIT-create logic — the security-
@@ -42,7 +43,7 @@ function makeService(settings?: Record<string, string | undefined>) {
     findUnique: jest.fn(),
     update: jest.fn(),
   };
-  const prisma = { oAuthIdentity, user };
+  const prisma = { oAuthIdentity, user, $queryRaw: emailLookup() };
   const identityService = { createIdentity: jest.fn() };
   const redis = {};
   // resolveUser doesn't touch the provider client

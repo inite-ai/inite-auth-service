@@ -1,0 +1,14 @@
+-- 0051_email_lower_index — one index, no data, column or constraint change.
+--
+-- An e-mail address names one account in whatever case it is typed
+-- (src/common/email-identity.ts). This is what a look-up by address in any
+-- case reads. Not unique: accounts made before this rule may differ by case
+-- only, and they are still there (`node dist/cli/scripts/email-twins.js`
+-- lists them). Not CONCURRENTLY: a migration runs inside a transaction
+-- (prisma migrate deploy), and the table is small enough that the build
+-- holds its lock for a moment only.
+--
+-- The addresses stored with capitals before this release are not rewritten
+-- here: the previous release reads an address by exact match, so they are
+-- lower-cased by a later migration, once every instance runs this release.
+CREATE INDEX IF NOT EXISTS "users_email_lower_idx" ON "users" (lower("email"));

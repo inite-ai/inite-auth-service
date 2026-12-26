@@ -11,6 +11,7 @@ import { validateEmail } from '@/lib/validation'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
 import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 
 interface OtpAuthProps {
   oauthParams: OAuthParams
@@ -66,6 +67,7 @@ export default function OtpAuth({ oauthParams }: OtpAuthProps) {
     setLoading(true)
     try {
       const { data } = await api.post('/auth/otp/verify', { email, code })
+      if (owesSecondStep(data)) return goToSecondStep()
       toast.success(t('auth.otp.success'))
       authStorage.save({
         accessToken: data.access_token,

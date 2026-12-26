@@ -10,7 +10,10 @@ import { IdentityService } from '../identity/identity.service';
 import { EmailService } from '../email/email.service';
 import { CreateAuthorizationCodeInput } from './dto/create-authorization-code.input';
 import { OAuthTokenIssuerService } from './oauth-token-issuer.service';
-import { ERASED_REPLAY, eraseExpiredReplays, keptPairsIn } from './refresh-grace';
+import { eraseExpiredReplays } from './refresh-grace';
+import { refuseReplayedRedemption, refuseUnclaimedCode } from './code-claim-failure';
+import { RevocationFeedService } from '../revocation/revocation-feed.service';
+import { aboutAccount, tokenRefusal } from '../security-events/token-refusal';
 import { AuthorizationDetailsService } from './authorization-details.service';
 import { AuthorizationDetail } from './contracts/authorization-detail';
 import { grantableScope, type ScopeBoundClient } from './oauth-scopes.registry';
@@ -24,6 +27,8 @@ import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 import type { IssuedTokens } from './token-support';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
+import { AuthFreshnessService } from './auth-freshness.service';
+import { authTimeOf, codeAuthnContext } from './code-authn';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -53,6 +58,9 @@ export class OAuthService {
     @Optional() private readonly customerLane?: CustomerLaneService,
     @Optional() private readonly settings?: SettingsService,
     @Optional() private readonly clients?: OAuthClientRegistryService,
+    // Optional: without it a replayed code revokes refresh tokens only.
+    @Optional() private readonly revocations?: RevocationFeedService,
+    @Optional() private readonly freshness?: AuthFreshnessService,
   ) {}
 
   /**
@@ -116,10 +124,13 @@ export class OAuthService {
     // Telegram) hands a code to a demo persona, a disabled account or a
     // password account with an unverified address (grant-valves.ts).
     await refuseGrantFor(this.prisma, this.settings, input.userId);
+    // OIDC prompt=login / max_age, the single valve again: a session older
+    // than the request for this PKCE challenge allows gets no code, whichever
+    // endpoint asks and whatever the page sent (auth-freshness.service.ts).
+    await this.freshness?.assertFresh(input, input.authAt);
     const code = crypto.randomBytes(32).toString('base64url');
 
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 10);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     // Resolve companyId from the client row so the auth-code row
     // carries the tenant scope. A separate query keeps this cheap
@@ -165,11 +176,10 @@ export class OAuthService {
         nonce: input.nonce ?? null,
         acrValues: input.acrValues ?? null,
         resource: input.resource ?? null,
-        authorizationDetails: details
-          ? (details as unknown as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
+        authorizationDetails: details ? (details as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
         amr: input.amr ?? [],
         passkeyAuthAt: input.passkeyAt ?? null,
+        authTime: authTimeOf(input.authAt),
         expiresAt,
         used: false,
       },
@@ -201,7 +211,9 @@ export class OAuthService {
    *
    * Code-replay defense: if the claim fails because the code was already
    * used, treat it as theft and revoke the entire refresh-token family
-   * issued from that code's user+client (RFC 6819 §4.4.1.1).
+   * issued from that code's user+client, and end the account's access
+   * tokens so far through the revocation feed (RFC 6819 §4.4.1.1,
+   * code-claim-failure.ts).
    */
   async exchangeAuthorizationCode(
     input: ExchangeAuthorizationCodeInput,
@@ -219,7 +231,7 @@ export class OAuthService {
     });
 
     if (claim.count !== 1) {
-      await this.handleCodeClaimFailure(code);
+      await refuseUnclaimedCode(this.prisma, { code, clientId, redirectUri }, this.revocations);
     }
 
     const authCode = await this.prisma.authorizationCode.findUnique({
@@ -231,9 +243,15 @@ export class OAuthService {
       throw new BadRequestException('Authorization code not found after claim');
     }
 
+    // From here the grant is known to be this account's.
+    const refused = (description: string) =>
+      tokenRefusal(new BadRequestException(description), {
+        reason: 'pkce_mismatch',
+        userId: authCode.userId,
+      });
     if (authCode.codeChallenge) {
       if (!codeVerifier) {
-        throw new BadRequestException('Code verifier required');
+        throw refused('Code verifier required');
       }
 
       const isValid = this.pkceService.verifyCodeChallenge(
@@ -243,14 +261,16 @@ export class OAuthService {
       );
 
       if (!isValid) {
-        throw new BadRequestException('Invalid code verifier');
+        throw refused('Invalid code verifier');
       }
     }
 
     // RFC 8707: if the code carries a requested resource, bind the issued
     // access token's audience to it (validated against the client's
     // allowedAudiences). Undefined result → audience stays the clientId.
-    const audience = await this.resolveCodeAudience(clientId, authCode.resource);
+    const audience = await this.resolveCodeAudience(clientId, authCode.resource).catch(
+      aboutAccount(authCode.userId),
+    );
 
     const scope = authCode.scope ?? '';
     const tokens = await this.tokenIssuer.generateTokens({
@@ -261,17 +281,16 @@ export class OAuthService {
       tenant: authCode.companyId,
       nonce: authCode.nonce ?? undefined,
       audience,
-      authnContext: {
-        amr: authCode.amr ?? [],
-        acr: authCode.acrValues ?? undefined,
-        passkeyAt: authCode.passkeyAuthAt,
-      },
+      authnContext: codeAuthnContext(authCode),
       // RFC 9396: forward the grant captured on the code into the token.
       authorizationDetails:
         (authCode.authorizationDetails as AuthorizationDetail[] | null) ?? undefined,
       // RFC 9449: the key proven on this token request, if any.
       dpopJkt: input.dpopJkt,
     });
+
+    // The code may have been presented again while these were issued.
+    await refuseReplayedRedemption(this.prisma, code, this.revocations);
 
     // Best-effort: if this is the first successful token exchange
     // between this user and this client, notify the user so they
@@ -288,30 +307,6 @@ export class OAuthService {
     );
 
     return tokens;
-  }
-
-  /**
-   * Code-claim failed (already used / expired / unknown). If the code exists
-   * and was already used, treat it as replay and revoke the refresh-token
-   * family issued from that code's user+client (RFC 6819 §4.4.1.1). Always
-   * throws — the caller's claim did not win the atomic UPDATE.
-   */
-  private async handleCodeClaimFailure(code: string): Promise<never> {
-    const replay = await this.prisma.authorizationCode.findUnique({
-      where: { code },
-    });
-    if (replay && replay.used) {
-      this.oauthLogger.warn(
-        `Authorization code replay detected — revoking refresh-token family for user=${replay.userId} client=${replay.clientId}`,
-      );
-      const family = { userId: replay.userId, clientId: replay.clientId };
-      await this.prisma.refreshToken.updateMany({
-        where: { ...family, revoked: false },
-        data: { revoked: true, revokedAt: new Date() },
-      });
-      await this.prisma.refreshToken.updateMany({ where: keptPairsIn(family), data: ERASED_REPLAY });
-    }
-    throw new BadRequestException('Invalid or expired authorization code');
   }
 
   /**

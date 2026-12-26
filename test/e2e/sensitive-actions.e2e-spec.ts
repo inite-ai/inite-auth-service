@@ -285,3 +285,39 @@ describe('a mailed e-mail verification code', () => {
     expect(JSON.stringify(rows.map((r) => [r.reason, r.details, r.targetId]))).not.toContain(newEmail);
   });
 });
+
+describe('asking to change to an address', () => {
+  it('answers the same for an address another account has as for a free one, and mails it no link', async () => {
+    const owner = await signedInPerson(new Visitor());
+    const visitor = new Visitor();
+    const who = await signedInPerson(visitor);
+    const ask = (newEmail: string) =>
+      visitor.post('/v1/auth/identity/email/change', {
+        bearer: who.accessToken,
+        json: { newEmail, password: who.password },
+      });
+
+    const free = await ask(`free-${unique()}@e2e.test`);
+    const taken = await ask(owner.email);
+    expect(free.status).toBeLessThan(300);
+    expect([taken.status, taken.body]).toEqual([free.status, free.body]);
+
+    // The account reads its request as pending; no link exists for it.
+    const me = await visitor.get('/v1/auth/identity/me', { bearer: who.accessToken });
+    expect(me.body.pendingEmailChange).toMatchObject({ newEmail: owner.email });
+    const row = await db().user.findUniqueOrThrow({ where: { id: who.userId } });
+    expect(row).toMatchObject({ email: who.email, pendingEmail: owner.email, pendingEmailTokenHash: null });
+    expect((await db().user.findUniqueOrThrow({ where: { email: owner.email } })).id).toBe(owner.userId);
+
+    const refusals = async () =>
+      db().securityEvent.findMany({
+        where: { subjectUserId: who.userId, event: 'credential.change_refused' },
+      });
+    let refused = await refusals();
+    for (let i = 0; i < 50 && refused.length < 1; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      refused = await refusals();
+    }
+    expect(refused.map((r) => r.reason)).toEqual(['address_taken']);
+  });
+});

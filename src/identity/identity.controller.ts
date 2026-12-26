@@ -160,8 +160,9 @@ export class IdentityController {
     @CurrentUserId() userId: string,
     @Body() body: ChangeEmailDto,
   ) {
+    // One answer, whether a link was mailed or not (IdentityEmailService.requestEmailChange).
     await this.emailService.requestEmailChange(userId, body.newEmail, body.password);
-    return { success: true, message: 'Verification email sent to new address' };
+    return { success: true, message: 'If the address can be used, a verification link was sent to it' };
   }
 
   @Post('email/resend-verification')

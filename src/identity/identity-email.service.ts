@@ -6,7 +6,8 @@ import { IdentityService } from './identity.service';
 import { AccountStateService } from '../account/account-state.service';
 import { UnverifiedAccountsService } from '../account/unverified-accounts.service';
 import { mailedTokenHash } from './pending-email-change';
-import { MailBudgetService, type MailDoor } from '../common/mail-budget/mail-budget.service';
+import { MailBudgetService, type MailAdmission, type MailDoor } from '../common/mail-budget/mail-budget.service';
+import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../account/account-state';
 import { SignupPolicyService } from '../common/signup/signup-policy.service';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -71,69 +72,116 @@ export class IdentityEmailService {
    * address no new account could be created on. An account asks a limited
    * number of times a day, and a new request replaces the one before it:
    * the earlier link stops working.
+   *
+   * The answer never says whether another account has the address: the
+   * request is counted, the address is shown as pending and the current
+   * address is told, exactly as for a free one. No link is made; a verified
+   * owner is told by mail that somebody typed their address, and the reason
+   * is noted for the security event.
    */
   async requestEmailChange(userId: string, newEmail: string, password: string): Promise<void> {
+    const user = await this.changeRequester(userId, password);
+
+    await this.signupPolicy.assertMayRegister(newEmail, 'email-change');
+    // Counted before the address is looked up: the daily number bounds how
+    // many addresses one account can ask about.
+    await this.limits.countChangeRequest(userId);
+
+    const taken = await this.prisma.user.findUnique({
+      where: { email: newEmail },
+      select: { emailVerified: true, ...ACCOUNT_STATE_SELECT },
+    });
+    if (taken) noteAttempt({ reason: 'address_taken' });
+    if (!user.email) {
+      // An account with no address yet is answered as at its own step
+      // (email-attach.service.ts): not told whose the address is.
+      if (taken) return;
+      await this.unverified?.displaceForAttach(userId, newEmail);
+    }
+
+    // The new address is nobody's proven one yet: its mail is counted with
+    // the rest of the mail to unproven addresses. No link is made for an
+    // address another account has, or over the budget.
+    const admission = taken ? null : await this.mailBudget.admit({ to: newEmail, door: 'email-change' });
+    if (!admission && !user.email) return;
+
+    const token = await this.parkChange(userId, newEmail, !!admission);
+    const link = admission && token ? { admission, token } : null;
+    const tellOwner = !!taken?.emailVerified && !isAccountDisabled(taken);
+    // Not waited for: how long the mail server takes, and which mail it is
+    // sent, must not tell a free address from a taken one.
+    void this.mailChangeRequest({ oldEmail: user.email, newEmail, link, tellOwner });
+  }
+
+  /** The account asking for a change, once its password (when it has one) is confirmed. */
+  private async changeRequester(userId: string, password: string): Promise<{ id: string; email: string | null }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, passwordHash: true },
     });
-
     if (!user) {
       throw new NotFoundException('User not found');
     }
-
     if (user.passwordHash) {
       const isValid = await bcrypt.compare(password, user.passwordHash);
       if (!isValid) {
         throw refusal(new UnauthorizedException('Invalid password'), 'bad_credentials');
       }
     }
+    return user;
+  }
 
-    await this.signupPolicy.assertMayRegister(newEmail, 'email-change');
-
-    const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
-    if (existingUser) {
-      // An account with no address yet is answered as at its own step
-      // (email-attach.service.ts): not told whose the address is.
-      if (!user.email) return;
-      throw refusal(new BadRequestException('Email is already in use'), 'conflict', 'address_taken');
-    }
-    if (!user.email) await this.unverified?.displaceForAttach(userId, newEmail);
-
-    await this.limits.countChangeRequest(userId);
-
-    // The new address is nobody's proven one yet: its mail is counted with
-    // the rest of the mail to unproven addresses. Over the budget nothing
-    // is stored or sent and the answer is the usual one.
-    const admission = await this.mailBudget.admit({ to: newEmail, door: 'email-change' });
-    if (!admission) return;
-
-    const token = crypto.randomBytes(32).toString('hex');
+  /**
+   * Park the change in columns of their own, with only the hash of the
+   * token: nothing the account can read back completes it
+   * (pending-email-change.ts). The address is parked whether or not a link
+   * is made, so the account reads the same pending change in every case;
+   * without a hash nothing completes it. Returns the token to mail, if any.
+   */
+  private async parkChange(userId: string, newEmail: string, withLink: boolean): Promise<string | null> {
+    const token = withLink ? crypto.randomBytes(32).toString('hex') : null;
     const expires = new Date();
     expires.setHours(expires.getHours() + 24);
-
-    // Columns of their own, and only the token's hash: nothing the account
-    // can read back completes the change (pending-email-change.ts).
     await this.prisma.user.update({
       where: { id: userId },
       data: {
         pendingEmail: newEmail,
-        pendingEmailTokenHash: mailedTokenHash(token),
+        pendingEmailTokenHash: token ? mailedTokenHash(token) : null,
         pendingEmailExpires: expires,
       },
     });
-
+    if (!token) return null;
     await this.limits.codeIssued(userId);
     emitSecurityEvent({
       event: 'email.change_requested',
       subjectUserId: userId,
       actor: { kind: 'person', userId },
     });
+    return token;
+  }
 
-    const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
-    const verificationLink = `${rpOrigin}/verify-email?token=${token}&type=change`;
-    await this.emailService.sendEmailChangeVerification(admission, verificationLink);
-    await this.noticeBestEffort(user.email, newEmail, 'requested');
+  /**
+   * The mails of a change request: the link to the new address, or, when a
+   * verified account has that address, the mail a sign-up with it sends its
+   * owner (email-attach.service.ts); then the notice to the address being
+   * replaced. A failed send is logged and changes nothing.
+   */
+  private async mailChangeRequest(request: {
+    oldEmail: string | null;
+    newEmail: string;
+    link: { admission: MailAdmission; token: string } | null;
+    tellOwner: boolean;
+  }): Promise<void> {
+    try {
+      if (request.link) {
+        const rpOrigin = this.configService.get('RP_ORIGIN') || 'http://localhost:3000';
+        const url = `${rpOrigin}/verify-email?token=${request.link.token}&type=change`;
+        await this.emailService.sendEmailChangeVerification(request.link.admission, url);
+      } else if (request.tellOwner) await this.emailService.sendAlreadyRegistered(request.newEmail);
+    } catch (error: unknown) {
+      this.logger.error(`E-mail change mail not sent: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+    await this.noticeBestEffort(request.oldEmail, request.newEmail, 'requested');
   }
 
   /** The mail to the address being replaced. A failed send never fails the change. */

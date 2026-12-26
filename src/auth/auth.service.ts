@@ -185,14 +185,16 @@ export class AuthService {
       throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials', user ? 'no_password' : 'unknown_account');
     }
     // A disabled account gets the wrong-password answer, whatever was typed
-    // (account-state.ts); only the backoff below says "locked".
+    // (account-state.ts), and so does a locked one: the answer never says
+    // an account exists. The owner is told of the lock by mail
+    // (LoginSecurityService); the reason is in the security event.
     assertAccountActive(user);
 
     if (user.lockoutUntil && user.lockoutUntil > new Date()) {
       const retryAfter = Math.ceil((user.lockoutUntil.getTime() - Date.now()) / 1000);
       this.logger.auth('Login blocked: account locked', { userId: user.id, retryAfter });
       this.loginSecurity.recordAttempt('locked');
-      throw refusal(new UnauthorizedException(`Account temporarily locked. Try again in ${retryAfter}s.`), 'bad_credentials', 'account_locked');
+      throw refusal(new UnauthorizedException('Invalid credentials'), 'bad_credentials', 'account_locked');
     }
 
     const isValid = await bcrypt.compare(password, user.passwordHash);
@@ -303,7 +305,11 @@ export class AuthService {
     const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:3000');
     const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
 
-    await this.emailService.sendPasswordReset(admission, resetUrl, user.name ?? undefined);
+    // Not waited for: how long the mail server takes must not tell an
+    // address that has an account from one that has none.
+    void this.emailService
+      .sendPasswordReset(admission, resetUrl, user.name ?? undefined)
+      .catch((e: unknown) => this.logger.error('Failed to send password reset mail', e instanceof Error ? e.message : 'Unknown error'));
   }
 
   /**

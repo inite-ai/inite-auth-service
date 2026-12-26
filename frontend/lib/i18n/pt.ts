@@ -2,7 +2,9 @@ import { ptSignin } from './signin/pt'
 import { ptReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ptAccount } from './account/pt'
+import { ptActivity } from './activity/pt'
 import { ptWallet } from './wallet/pt'
+import { ptPages } from './pages/pt'
 import { ptMail } from './mail/pt'
 import { ptProblem } from './problem/pt'
 
@@ -258,7 +260,9 @@ export const pt: Partial<Dict> = {
 
   ...ptSignin,
   ...ptAccount,
+  ...ptActivity,
   ...ptWallet,
+  ...ptPages,
   ...ptReauth,
   ...ptMail,
   ...ptProblem,

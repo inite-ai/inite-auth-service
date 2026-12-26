@@ -2,7 +2,9 @@ import { ruSignin } from './signin/ru'
 import { ruReauth } from './reauth'
 import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
+import { ruActivity } from './activity/ru'
 import { ruWallet } from './wallet/ru'
+import { ruPages } from './pages/ru'
 import { ruMail } from './mail/ru'
 import { ruProblem } from './problem/ru'
 
@@ -244,7 +246,9 @@ export const ru: Partial<Dict> = {
   // ---------- Аккаунт ----------
   ...ruSignin,
   ...ruAccount,
+  ...ruActivity,
   ...ruWallet,
+  ...ruPages,
   ...ruReauth,
   ...ruMail,
   ...ruProblem,

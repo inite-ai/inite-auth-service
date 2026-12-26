@@ -16,7 +16,8 @@
   /* Text */
   --text: #e6e7e9;
   --text-muted: #9ba0a8;
-  --text-faint: #6b7079;
+  /* Helper lines under fields are read: 5.3:1 on the page, was 4.0:1. */
+  --text-faint: #80858e;
   /* Single accent (violet) — keep gradients minimal. */
   --accent: #8b5cf6;
   --accent-hover: #a78bfa;
@@ -37,11 +38,17 @@
     --border-strong: #d4d4d8;
     --text: #18181b;
     --text-muted: #52525b;
-    --text-faint: #a1a1aa;
+    /* Helper lines under fields are read: 4.8:1 on white, was 2.6:1. */
+    --text-faint: #71717a;
     --accent: #7c3aed;
     --accent-hover: #6d28d9;
     --accent-faint: rgba(124, 58, 237, 0.08);
     --accent-ring: rgba(124, 58, 237, 0.35);
+    /* Status colours are text too (an error under a field, a warning): on
+     * white the dark-mode tints read at under 3:1, these at 4.5:1 or more. */
+    --success: #047857;
+    --warning: #b45309;
+    --danger: #dc2626;
   }
 }
 

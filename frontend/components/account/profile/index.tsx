@@ -271,7 +271,7 @@ export default function ProfileSection({ user, accessToken, onUpdate }: ProfileS
                   <code className="min-w-0 flex-1 truncate font-mono text-xs text-[var(--text-muted)]">
                     {user.did}
                   </code>
-                  <CopyButton value={user.did} what="DID" />
+                  <CopyButton value={user.did} what={t('copy.what.did')} />
                 </div>
               </div>
             )}

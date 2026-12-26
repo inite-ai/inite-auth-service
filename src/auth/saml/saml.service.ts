@@ -37,6 +37,11 @@ export class SamlService {
     return this.settings.flag('SAML_ENABLED');
   }
 
+  /** What an operator registers at the identity provider for a connection. */
+  spUrls(slug: string): { entityId: string; metadataUrl: string; acsUrl: string } {
+    return { entityId: this.spEntityId(slug), metadataUrl: this.spEntityId(slug), acsUrl: this.acsUrl(slug) };
+  }
+
   /** Per-connection SP EntityID (also the metadata URL). */
   spEntityId(slug: string): string {
     return `${this.baseUrl()}/v1/auth/saml/${slug}/metadata`;
@@ -137,8 +142,15 @@ export class SamlService {
     };
   }
 
+  /**
+   * The host the identity provider posts the assertion to: the login page's
+   * (FRONTEND_URL), where the browser's session cookie lives. The ACS sets
+   * that cookie, and it is host-only. The EntityID follows the same base, so
+   * the metadata, the ACS and what the admin console shows are one set.
+   */
   private baseUrl(): string {
     return (
+      this.config.get<string>('FRONTEND_URL') ??
       this.config.get<string>('OIDC_ISSUER') ??
       this.config.get<string>('JWT_ISSUER') ??
       'http://localhost:3002'

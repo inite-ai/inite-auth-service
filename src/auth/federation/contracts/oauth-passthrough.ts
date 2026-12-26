@@ -24,6 +24,11 @@ export const OAUTH_PASSTHROUGH = [
   // /login screen a failed round-trip lands on is still prefilled.
   'ui_locales',
   'login_hint',
+  // The customer lane (oauth/customer-lane.ts): which organisation the
+  // sign-in is for. The login page carries both (frontend/lib/oauthHelpers.ts);
+  // dropped here, the resumed /authorize was a different request.
+  'organization',
+  'customer',
 ] as const;
 
 /** The passthrough subset of a query, strings only. */

@@ -73,4 +73,8 @@ export const ptMail: Partial<Dict> = {
     'Continuar',
   'mail.verify.failed.attach':
     'Abra o link no navegador em que você entrou com a carteira ou o Telegram, enquanto ainda estiver conectado. Ele também pode ter expirado: entre e peça um novo.',
+  'mail.verify.signInFirst.title':
+    'Entre para concluir',
+  'mail.verify.signInFirst.body':
+    'Este link altera o endereço de e-mail de uma conta, por isso só funciona em um navegador conectado a essa conta. Entre nela e você voltará aqui para confirmar. O link continua válido.',
 }

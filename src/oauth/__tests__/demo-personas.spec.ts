@@ -21,6 +21,7 @@ import { DemoGrantService } from '../demo-grant.service';
 import { DEMO_SUBJECT_TOKEN_TYPE, demoPersonaKey } from '../demo-grant';
 import { TokenRequestBody } from '../dto/oauth-requests';
 import { TOKEN_EXCHANGE_GRANT } from '../token-support';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * The demo personas a product declares (organizations/demo-personas.ts): a
@@ -82,7 +83,7 @@ function setup(rows: Record<string, unknown>[]) {
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const metrics = { tokensIssued: { inc: jest.fn() }, tokenFailures: { inc: jest.fn() }, tokenLatency: { startTimer: () => () => undefined } };
   const byEmail = new Map(rows.map((r) => [r.email as string, r]));
-  const prisma = { user: { findUnique: jest.fn(({ where }: { where: { email: string } }) => Promise.resolve(byEmail.get(where.email) ?? null)) } };
+  const prisma = { $queryRaw: emailLookup(), user: { findUnique: jest.fn(({ where }: { where: { email: string } }) => Promise.resolve(byEmail.get(where.email) ?? null)) } };
   const config = { get: (k: string, d?: string) => (k === 'JWT_ISSUER' ? 'https://auth.example.test' : d) } as unknown as ConfigService;
   const service = new DemoGrantService(
     prisma as unknown as PrismaService,

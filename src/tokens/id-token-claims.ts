@@ -35,6 +35,12 @@ export function idTokenClaims(
     idTokenClaims.amr = authnContext.amr;
   }
   if (authnContext.acr) idTokenClaims.acr = authnContext.acr;
+  // OIDC Core §2: when the person authenticated, in seconds. The time of the
+  // session behind the grant, carried across refresh; left out when unknown.
+  // An operator's proof below states its passkey ceremony in the same claim.
+  if (authnContext.authTime) {
+    idTokenClaims.auth_time = Math.floor(authnContext.authTime.getTime() / 1000);
+  }
   Object.assign(idTokenClaims, sctx.operatorProof);
   return idTokenClaims;
 }

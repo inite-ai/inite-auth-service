@@ -23,6 +23,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigService } from '@nestjs/config';
 import { DidService } from '../src/identity/did.service';
+import { findUserByEmail, normaliseEmail } from '../src/common/email-identity';
 import { loadManifests } from '../src/clients/load';
 import { demoPersonaAccounts } from '../src/organizations/demo-personas';
 import { DEMO_METADATA, DEMO_ORG_COMPANY_ID, DEMO_ORG_ID, DEMO_ORG_NAME, DEMO_ORG_SLUG, type DemoPersona } from '../src/organizations/demo-tenant';
@@ -80,12 +81,12 @@ async function main(): Promise<void> {
         update: { name: DEMO_ORG_NAME, metadata: DEMO_METADATA },
       });
       for (const p of DEMO_PERSONAS) {
-        const existing = await tx.user.findUnique({ where: { email: p.email } });
+        const existing = await findUserByEmail(tx, p.email);
         // The key pair is thrown away: the DID is only an identifier here.
         const user =
           existing ??
           (await tx.user.create({
-            data: { did: (await did.generateDid()).did, email: p.email, emailVerified: false, name: p.name, metadata: markOf(p) },
+            data: { did: (await did.generateDid()).did, email: normaliseEmail(p.email), emailVerified: false, name: p.name, metadata: markOf(p) },
           }));
         await tx.membership.upsert({
           where: { userId_organizationId: { userId: user.id, organizationId: DEMO_ORG_ID } },

@@ -10,6 +10,7 @@ import { IdentityService } from '../identity/identity.service';
 import { SsfEmitterService } from '../ssf/ssf-emitter.service';
 import { CAEP_EVENTS } from '../ssf/caep-event-types';
 import { logAccountCreated } from '../common/signup/account-created';
+import { normaliseEmail } from '../common/email-identity';
 import { ScimUser, ScimUserBody, ScimPatchOperation, scimListResponse } from './scim.contracts';
 import { toScimUser, parseEqFilter, activeFromPatch, formatName } from './scim-support';
 
@@ -32,7 +33,11 @@ export class ScimUsersService {
 
   /** A new account on the tenant's word (its directory), logged like every other creation. */
   private async provision(email: string, body: ScimUserBody): Promise<User> {
-    const user = await this.identity.createIdentity(email, formatName(body));
+    const user = await this.identity.createIdentity(email, formatName(body)).catch((error: unknown) => {
+      // Accounts that have the address in other spellings only: RFC 7644 §3.3, uniqueness.
+      if ((error as { code?: unknown })?.code === 'P2002') throw new ConflictException('userName is not available');
+      throw error;
+    });
     logAccountCreated({ door: 'scim', userId: user.id, contactProven: false });
     return user;
   }
@@ -41,8 +46,8 @@ export class ScimUsersService {
     const org = await this.resolveOrg(companyId);
     const email = this.requireUserName(body);
 
-    const user =
-      (await this.identity.getIdentityByEmail(email)) ?? (await this.provision(email, body));
+    const found = await this.identity.getIdentityByEmail(email);
+    const user = found ?? (await this.provision(email, body));
 
     const existing = await this.findMembership(org.id, user.id);
     if (existing && existing.status === 'active') {
@@ -61,6 +66,8 @@ export class ScimUsersService {
             role: 'member',
             status: 'active',
             externalId: body.externalId ?? null,
+            // Only an account this directory opened; one that existed is the person's own.
+            provisionedAt: found ? null : new Date(),
           },
         });
 
@@ -242,7 +249,8 @@ export class ScimUsersService {
     if (parsed?.attribute === 'externalid') {
       where.externalId = parsed.value;
     } else if (parsed?.attribute === 'username') {
-      where.user = { email: parsed.value };
+      // RFC 7643 §4.1.1: userName is not case-exact. Both spellings, for a row stored before addresses were lower-cased.
+      where.user = { email: { in: [...new Set([parsed.value, normaliseEmail(parsed.value)])] } };
     }
     return where;
   }

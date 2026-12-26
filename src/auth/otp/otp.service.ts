@@ -23,6 +23,7 @@ import { AccountStateService, requireAccountState } from '../../account/account-
 import { refusal } from '../../common/problem/refusal';
 import type { RefusalReason } from '../../common/problem/refusal-reasons';
 import { noteAttempt } from '../../security-events/attempt';
+import { emailTaken, findUserByEmail, normaliseEmail } from '../../common/email-identity';
 
 export type OtpChannel = 'email' | 'sms';
 export type OtpPurpose = 'login' | 'mfa';
@@ -75,10 +76,7 @@ export class OtpService {
   /** Send a login code to an email address. Generic by design (no account
    *  enumeration — the caller always returns the same response). */
   async requestEmailLoginCode(email: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
-      select: { id: true, name: true },
-    });
+    const user = await findUserByEmail(this.prisma, email, { select: { id: true, name: true } });
     noteAttempt({ userId: user?.id });
     // A code to a disposable-mail address would create the account on
     // verify. Nothing is sent; the caller's answer stays the generic one.
@@ -87,7 +85,7 @@ export class OtpService {
       return noteAttempt({ reason: 'blocked_domain' });
     }
     await this.generateAndSend({
-      subject: `login:email:${email.toLowerCase()}`,
+      subject: `login:email:${normaliseEmail(email)}`,
       channel: 'email',
       door: 'email-code',
       sendTo: email,
@@ -102,9 +100,9 @@ export class OtpService {
   ): Promise<{ user: User; isNewUser: boolean }> {
     // Whose account the code is tried on, for the security event: asked for
     // every address alike, before the code is looked at.
-    const tried = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    const tried = await findUserByEmail(this.prisma, email, { select: { id: true } });
     noteAttempt({ userId: tried?.id });
-    const putBack = await this.verify(`login:email:${email.toLowerCase()}`, code);
+    const putBack = await this.verify(`login:email:${normaliseEmail(email)}`, code);
     try {
       return await this.resolveOrCreateUser(email);
     } catch (error: unknown) {
@@ -304,7 +302,7 @@ export class OtpService {
   private async resolveOrCreateUser(
     email: string,
   ): Promise<{ user: User; isNewUser: boolean }> {
-    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(this.prisma, email);
     if (existing) {
       // A code mailed to a disabled account signs nobody in.
       assertAccountActive(existing);
@@ -317,6 +315,9 @@ export class OtpService {
       }
       return { user: existing, isNewUser: false };
     }
+    // Accounts that have this address in other spellings only: the code
+    // signs in to none of them and makes no further one.
+    if (await emailTaken(this.prisma, email)) throw invalidCode('address_taken');
     this.signupPolicy.assertEmailAllowed(email, 'email-code');
     await this.signupPolicy.admitProof({ email, door: 'email-code' });
     await this.signupPolicy.countSignup('email-code');

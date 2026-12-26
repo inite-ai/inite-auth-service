@@ -144,8 +144,10 @@ export class TokenGrantService {
       // The device gets what the approving session had: its passkey
       // ceremony, if any, is what the operator rule reads (operator-grant.ts).
       ...(approved.passkeyAuthAt
-        ? { authnContext: { amr: [PASSKEY_AMR], passkeyAt: approved.passkeyAuthAt } }
-        : {}),
+        ? { authnContext: { amr: [PASSKEY_AMR], passkeyAt: approved.passkeyAuthAt, authTime: approved.authTime } }
+        : approved.authTime
+          ? { authnContext: { authTime: approved.authTime } }
+          : {}),
       dpopJkt,
     });
 

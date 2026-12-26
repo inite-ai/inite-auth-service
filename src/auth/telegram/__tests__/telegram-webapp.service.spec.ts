@@ -10,6 +10,13 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../common/redis.service';
 import { makeTelegram } from './telegram-harness';
 import { BOT_A_TOKEN, BOT_B_TOKEN, NOW, initDataFields, signInitData } from './telegram-fixtures';
+import { fakeSecondStepGate } from '../../session/first-factor.test-fixture';
+
+let secondStep: ReturnType<typeof fakeSecondStepGate>;
+beforeEach(() => {
+  secondStep = fakeSecondStepGate();
+});
+afterEach(() => secondStep.restore());
 
 const CLIENT = {
   clientId: 'inite-shop',
@@ -130,5 +137,27 @@ describe('Telegram Mini App → authorization code', () => {
     await expect(
       service.issueCode(body(signInitData(initDataFields(), BOT_A_TOKEN))),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+/**
+ * A Mini App has no page of this server, so the second step of a sign-in
+ * cannot be shown in it. An account that owes one gets no code there.
+ */
+describe('Telegram Mini App and an account with two-factor on', () => {
+  it('refuses with second_factor_required and mints nothing', async () => {
+    const { service, oauth } = makeWebApp();
+    const initData = () => body(signInitData(initDataFields(), BOT_A_TOKEN));
+    await service.issueCode(initData());
+    oauth.createAuthorizationCode.mockClear();
+
+    secondStep.restore();
+    secondStep = fakeSecondStepGate(['u1']);
+    jest.spyOn(Date, 'now').mockReturnValue((NOW + 1) * 1000);
+    await expect(
+      service.issueCode(body(signInitData(initDataFields({ auth_date: String(NOW + 1) }), BOT_A_TOKEN))),
+    ).rejects.toMatchObject({ status: 403, response: { error: 'second_factor_required' } });
+    expect(oauth.createAuthorizationCode).not.toHaveBeenCalled();
+    expect(secondStep.opened).toEqual([]);
   });
 });

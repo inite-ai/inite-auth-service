@@ -96,6 +96,8 @@ export class OAuthDeviceApprovalController {
       // The approving session's passkey ceremony: the device's tokens get no
       // more than it (issue #363).
       passkeyAt: sessionAuthn(req.session).passkeyAt,
+      // The `auth_time` of the device's ID token: when this session signed in.
+      authAt: req.session?.authAt,
     });
     return { status: updated.status };
   }

@@ -4,6 +4,7 @@ import {
   refuseAuthorizationWithoutEmail,
   type TenantIdentityLookup,
 } from './email-required';
+import { tokenRefusal } from '../security-events/token-refusal';
 
 /**
  * An account that signed up with a password proved nothing about the address
@@ -60,7 +61,10 @@ export const emailUnverifiedDenied = (): ForbiddenException =>
 
 /** At the token endpoint (RFC 8628 §3.5 names `access_denied` there). */
 export const emailUnverifiedNoToken = (): BadRequestException =>
-  new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION });
+  tokenRefusal(
+    new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION }),
+    { reason: 'email_unverified' },
+  );
 
 /** Throws at the token endpoint when the user is held. */
 export function refuseUnverifiedToken(

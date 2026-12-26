@@ -48,3 +48,25 @@ export async function setAccountMetadataKey(
            "updatedAt" = NOW()
      WHERE "id" = ${userId}::uuid`);
 }
+
+/**
+ * Takes one recovery-code hash out of `backupCodes`, in one statement that
+ * changes the row only while it still holds that hash. True when this call
+ * removed it: of requests presenting the same code together, one gets true.
+ * (Reading the list, dropping an element and writing the list back let both
+ * through, and could write back a list an operator had just emptied.)
+ */
+export async function removeBackupCodeHash(
+  prisma: RawExecutor,
+  userId: string,
+  hash: string,
+): Promise<boolean> {
+  const removed = await prisma.$executeRaw(Prisma.sql`
+    UPDATE "users"
+       SET "metadata" = jsonb_set("metadata", '{backupCodes}', ("metadata"->'backupCodes') - ${hash}::text),
+           "updatedAt" = NOW()
+     WHERE "id" = ${userId}::uuid
+       AND jsonb_typeof("metadata"->'backupCodes') = 'array'
+       AND ("metadata"->'backupCodes') @> jsonb_build_array(${hash}::text)`);
+  return removed === 1;
+}

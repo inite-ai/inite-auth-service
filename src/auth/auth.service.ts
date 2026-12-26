@@ -28,6 +28,7 @@ import { refusal } from '../common/problem/refusal';
 import { notifyNewDevice } from './new-device-notice';
 import { noteAttempt } from '../security-events/attempt';
 import { assertPasswordAcceptable } from './password-policy';
+import { findUserByEmail } from '../common/email-identity';
 
 
 @Injectable()
@@ -121,7 +122,7 @@ export class AuthService {
     await this.signupPolicy.countSignup('password');
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(this.prisma, email);
     if (existing) {
       noteAttempt({ userId: existing.id, reason: 'address_taken' });
       return signupForExistingAddress(existing);
@@ -163,8 +164,7 @@ export class AuthService {
     email: string,
     password: string,
   ): Promise<{ user: User; accessToken: string }> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const user = await findUserByEmail(this.prisma, email, {
       select: {
         id: true,
         did: true,
@@ -224,7 +224,7 @@ export class AuthService {
    * Send magic link to email
    */
   async sendMagicLink(email: string, oauthParams?: OAuthParamsDto, requester?: string): Promise<void> {
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    const existingUser = await findUserByEmail(this.prisma, email);
     // A link to a disposable-mail address would create the account on click.
     // Nothing is sent and the answer stays the generic one, so the endpoint
     // still does not say whether an address has an account.
@@ -273,7 +273,7 @@ export class AuthService {
    * /authorize flow) ride along with the token, as on a magic link.
    */
   async requestPasswordReset(email: string, oauthParams?: OAuthParamsDto): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(this.prisma, email);
 
     // No reset mail for a disabled account: a reset is not a way back in.
     noteAttempt({ userId: user?.id });

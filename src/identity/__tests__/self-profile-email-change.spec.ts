@@ -8,6 +8,7 @@ import { selfMetadata } from '../self-profile';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { ACCOUNT_OWNED_METADATA_KEYS, PRIVILEGE_METADATA_KEYS, setAccountMetadataKey } from '../user-metadata';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 import { refusalMark } from '../../common/problem/refusal';
 import { reasonOfRefusal } from '../../security-events/reasons';
 
@@ -112,6 +113,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
     const state: Record<string, unknown> = { id: 'u', email: account.email, passwordHash: null };
     const mails: Array<{ to: string; kind: string; link?: string }> = [];
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findUnique: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
           if (where.email) return null;
@@ -279,6 +281,7 @@ describe('an e-mail change completes only with the token from the mail', () => {
     const state: Record<string, unknown> = { id: 'u', email: 'a@example.com', emailVerified: false };
     let link = '';
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(state, data)),
         findFirst: jest.fn(async ({ where }: { where: { emailVerificationToken: string } }) =>
@@ -343,6 +346,7 @@ describe('no account-triggered flow rewrites users.metadata', () => {
       metadata: { isSuperadmin: true, backupCodes: [] as string[] },
     };
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findUnique: jest.fn(async () => ({ ...row })),
         update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(row, data)),

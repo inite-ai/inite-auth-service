@@ -18,6 +18,7 @@ import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture
 import { AccountStateService } from '../../account/account-state.service';
 import { MailBudgetService } from '../../common/mail-budget/mail-budget.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 import { problemDocument } from '../../common/problem/problem';
 import { reasonOfRefusal } from '../../security-events/reasons';
 
@@ -25,6 +26,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let module: TestingModule;
   let mockPrisma: {
+    $queryRaw: jest.Mock;
     user: {
       findUnique: jest.Mock;
       findFirst: jest.Mock;
@@ -55,6 +57,7 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     mockPrisma = {
+      $queryRaw: emailLookup(),
       user: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),

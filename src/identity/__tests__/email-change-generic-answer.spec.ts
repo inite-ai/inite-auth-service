@@ -1,4 +1,5 @@
 import { CallHandler, ExecutionContext, HttpException } from '@nestjs/common';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 import { from, lastValueFrom } from 'rxjs';
 import { IdentityController } from '../identity.controller';
 import { IdentityEmailService } from '../identity-email.service';
@@ -39,6 +40,7 @@ function build(
         Object.assign(row, data),
       ),
     },
+    $queryRaw: emailLookup(() => (opts.taken ? [{ id: 'other', email: NEW }] : [])),
   };
   const mail = {
     sendEmailChangeVerification: jest.fn(async () => true),

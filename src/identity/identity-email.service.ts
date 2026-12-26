@@ -15,6 +15,7 @@ import { EmailCodeLimitsService } from './email-code-limits.service';
 import { emitSecurityEvent } from '../security-events/emit';
 import { refusal } from '../common/problem/refusal';
 import { noteAttempt } from '../security-events/attempt';
+import { emailTaken, emailToStore, findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 const NO_PENDING_CHANGE = {
   pendingEmail: null,
@@ -87,10 +88,7 @@ export class IdentityEmailService {
     // many addresses one account can ask about.
     await this.limits.countChangeRequest(userId);
 
-    const taken = await this.prisma.user.findUnique({
-      where: { email: newEmail },
-      select: { emailVerified: true, ...ACCOUNT_STATE_SELECT },
-    });
+    const { taken, tellOwner } = await this.holderOf(newEmail);
     if (taken) noteAttempt({ reason: 'address_taken' });
     if (!user.email) {
       // An account with no address yet is answered as at its own step
@@ -107,10 +105,21 @@ export class IdentityEmailService {
 
     const token = await this.parkChange(userId, newEmail, !!admission);
     const link = admission && token ? { admission, token } : null;
-    const tellOwner = !!taken?.emailVerified && !isAccountDisabled(taken);
     // Not waited for: how long the mail server takes, and which mail it is
     // sent, must not tell a free address from a taken one.
     void this.mailChangeRequest({ oldEmail: user.email, newEmail, link, tellOwner });
+  }
+
+  /**
+   * Whether another account has the address, in any letter case, and whether
+   * that account is one to tell by mail: verified and not disabled.
+   */
+  private async holderOf(newEmail: string): Promise<{ taken: boolean; tellOwner: boolean }> {
+    if (!(await emailTaken(this.prisma, newEmail))) return { taken: false, tellOwner: false };
+    const owner = await findUserByEmail(this.prisma, newEmail, {
+      select: { emailVerified: true, ...ACCOUNT_STATE_SELECT },
+    });
+    return { taken: true, tellOwner: !!owner?.emailVerified && !isAccountDisabled(owner) };
   }
 
   /** The account asking for a change, once its password (when it has one) is confirmed. */
@@ -145,7 +154,7 @@ export class IdentityEmailService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        pendingEmail: newEmail,
+        pendingEmail: normaliseEmail(newEmail),
         pendingEmailTokenHash: token ? mailedTokenHash(token) : null,
         pendingEmailExpires: expires,
       },
@@ -413,10 +422,11 @@ export class IdentityEmailService {
     try {
       // Conditional on the hash, so a link completes one change once; the
       // unique index on `email` refuses an address registered in between.
+      const email = await emailToStore(this.prisma, user.pendingEmail, user);
       const { count } = await this.prisma.user.updateMany({
         where: { id: user.id, pendingEmailTokenHash: tokenHash },
         data: {
-          email: user.pendingEmail,
+          email,
           emailVerified: true,
           ...NO_PENDING_CHANGE,
           // A reset link mailed to the old address dies with it.

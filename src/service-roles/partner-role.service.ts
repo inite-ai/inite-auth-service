@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { changeWithSecurityEvents, type ChangeTx } from '../security-events/must-write';
 import type { SecurityEvent } from '../security-events/catalogue';
+import { emailMatches } from '../common/email-identity';
 import {
   PARTNER_ROLE_SCOPE,
   type PartnerRoleCaller,
@@ -56,8 +57,10 @@ export class PartnerRoleService {
 
   /** Rule 2: one account with this verified address, case-insensitive. */
   private async findByEmail(email: string): Promise<UserRow> {
+    // Compared as text (common/email-identity.ts): `_` and `%` in an address match themselves only.
+    const ids = (await emailMatches(this.prisma, email)).map((m) => m.id);
     const rows = await this.prisma.user.findMany({
-      where: { email: { equals: email, mode: 'insensitive' }, emailVerified: true },
+      where: { id: { in: ids }, emailVerified: true },
       select: USER_SELECT,
       take: 2,
     });

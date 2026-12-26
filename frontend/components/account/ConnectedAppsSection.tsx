@@ -13,6 +13,8 @@ interface ConnectedApp {
   name: string
   logoUrl: string | null
   scopes: string[]
+  /** What was approved for each resource the application named. */
+  resources?: Array<{ resource: string; scopes: string[] }>
   grantedAt: string
   updatedAt: string
   /** Present for third-party applications: the agent acting for this person. */
@@ -106,6 +108,12 @@ export default function ConnectedAppsSection({ accessToken }: { accessToken: str
                   <>
                     {t('account.apps.granted', { when: formatRelativeDays(app.updatedAt) })}
                     {app.scopes.length > 0 && <span className="font-mono"> · {app.scopes.join(' ')}</span>}
+                    {(app.resources ?? []).map((r) => (
+                      <span key={r.resource} className="block truncate font-mono text-[11px]" title={r.resource}>
+                        {r.resource}
+                        {r.scopes.length > 0 && ` · ${r.scopes.join(' ')}`}
+                      </span>
+                    ))}
                     {app.agent?.walletGrant?.limits && (
                       <span className="block">
                         {t('account.apps.wallet', {

@@ -114,7 +114,7 @@ describe('what is left to ask (ConsentService.pending)', () => {
 
   it('a later request for more: only the scopes not approved before are new', async () => {
     const { consent } = setup();
-    await consent.record('u1', CLIENT.clientId, 'openid brain:read');
+    await consent.record({ userId: 'u1', clientId: CLIENT.clientId, scope: 'openid brain:read' });
     await expect(consent.pending(question('openid brain:read brain:write'))).resolves.toEqual({
       required: true,
       newScopes: ['brain:write'],
@@ -124,7 +124,7 @@ describe('what is left to ask (ConsentService.pending)', () => {
 
   it('the same or a narrower request: nothing to ask', async () => {
     const { consent } = setup();
-    await consent.record('u1', CLIENT.clientId, 'openid brain:read');
+    await consent.record({ userId: 'u1', clientId: CLIENT.clientId, scope: 'openid brain:read' });
     await expect(consent.pending(question('openid brain:read'))).resolves.toMatchObject({ required: false, newScopes: [] });
     await expect(consent.pending(question('brain:read'))).resolves.toMatchObject({ required: false, newScopes: [] });
     await expect(consent.isRequired(question('brain:read'))).resolves.toBe(false);
@@ -132,15 +132,15 @@ describe('what is left to ask (ConsentService.pending)', () => {
 
   it('approvals add up: a narrower approval later does not forget the earlier one', async () => {
     const { consent, table } = setup();
-    await consent.record('u1', CLIENT.clientId, 'openid brain:read');
-    await consent.record('u1', CLIENT.clientId, 'brain:write');
+    await consent.record({ userId: 'u1', clientId: CLIENT.clientId, scope: 'openid brain:read' });
+    await consent.record({ userId: 'u1', clientId: CLIENT.clientId, scope: 'brain:write' });
     expect(table.scopes()).toEqual(['openid', 'brain:read', 'brain:write']);
     await expect(consent.isRequired(question('openid brain:read brain:write'))).resolves.toBe(false);
   });
 
   it('RFC 9396 details are always asked, with no scope reported as new when all were approved', async () => {
     const { consent } = setup();
-    await consent.record('u1', CLIENT.clientId, 'openid');
+    await consent.record({ userId: 'u1', clientId: CLIENT.clientId, scope: 'openid' });
     await expect(
       consent.pending({ ...question('openid'), authorizationDetails: [{ type: 'x' }] }),
     ).resolves.toEqual({ required: true, newScopes: [], approvedScopes: ['openid'] });

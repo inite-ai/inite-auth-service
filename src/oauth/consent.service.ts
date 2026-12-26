@@ -20,6 +20,17 @@ export interface ConsentQuestion {
   scope: string;
   /** RFC 9396 grants, if the request carries any. */
   authorizationDetails?: unknown;
+  /** The resource the request names (RFC 8707), if it names one. */
+  resource?: string | null;
+}
+
+/** An approval to remember (ConsentService.record). */
+export interface ConsentApproval {
+  userId: string;
+  clientId: string;
+  scope: string;
+  /** The resource the approved request named, if it named one. */
+  resource?: string | null;
 }
 
 /** What a request still has to ask the person (ConsentService.pending). */
@@ -35,7 +46,10 @@ export interface ConnectedApp {
   clientId: string;
   name: string;
   logoUrl: string | null;
+  /** Every scope approved for this application, for whatever resource. */
   scopes: string[];
+  /** What was approved for each resource the application named. */
+  resources: Array<{ resource: string; scopes: string[] }>;
   grantedAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +61,11 @@ export interface ConnectedApp {
  * has already approved every scope now requested. Always for a request that
  * carries RFC 9396 authorization_details: those are specific to the request
  * (this agent, these tools), so an earlier yes does not cover them.
+ *
+ * An approval is remembered for the resource the request named (RFC 8707):
+ * a yes for one resource does not answer a request for another, and a yes
+ * for a request that named none answers only requests that name none
+ * (draft-ietf-oauth-client-id-metadata-document §10.12).
  */
 @Injectable()
 export class ConsentService {
@@ -89,17 +108,33 @@ export class ConsentService {
     // RFC 9396 details are specific to the request: an earlier yes does not cover them.
     if (silent && !q.authorizationDetails) return { required: false, newScopes: [], approvedScopes: asked };
 
-    const consent = await this.prisma.oAuthConsent.findUnique({
-      where: { userId_clientId: { userId: q.userId, clientId: q.clientId } },
-      select: { scopes: true },
-    });
-    const approved = new Set(consent?.scopes ?? []);
+    const remembered = await this.remembered(q);
+    const approved = new Set(remembered ?? []);
     const newScopes = asked.filter((s) => !approved.has(s));
     return {
-      required: !!q.authorizationDetails || !consent || newScopes.length > 0,
+      required: !!q.authorizationDetails || !remembered || newScopes.length > 0,
       newScopes,
       approvedScopes: asked.filter((s) => approved.has(s)),
     };
+  }
+
+  /**
+   * The scopes this person approved for this application and this resource,
+   * or null when nothing was: for a request that names a resource, only what
+   * was approved for that resource; for one that names none, what was
+   * approved for requests that named none.
+   */
+  private async remembered(q: ConsentQuestion): Promise<string[] | null> {
+    const where = { userId_clientId: { userId: q.userId, clientId: q.clientId } };
+    if (!q.resource) {
+      const consent = await this.prisma.oAuthConsent.findUnique({ where, select: { scopes: true } });
+      return consent ? consent.scopes : null;
+    }
+    const consent = await this.prisma.oAuthConsent.findUnique({
+      where,
+      select: { resources: { where: { resourceUri: q.resource }, select: { scopes: true } } },
+    });
+    return consent?.resources?.[0]?.scopes ?? null;
   }
 
   /**
@@ -131,8 +166,15 @@ export class ConsentService {
     });
   }
 
-  /** Remember an approval, adding its scopes to any given before. */
-  async record(userId: string, clientId: string, scope: string): Promise<void> {
+  /**
+   * Remember an approval, adding its scopes to any given before for the
+   * same resource. An approval that named a resource is kept under that
+   * resource and nowhere else: the application's own row is only made sure
+   * of, so the list of connected applications shows it and disconnecting
+   * removes it.
+   */
+  async record(approval: ConsentApproval): Promise<void> {
+    const { userId, clientId, resource } = approval;
     // An absent id would drop out of the filter and widen it to everyone.
     assertId(userId, 'userId');
     assertId(clientId, 'clientId');
@@ -141,15 +183,38 @@ export class ConsentService {
     await refuseGrantFor(this.prisma, this.settings, userId);
     // Only what a token for this person can carry is remembered as approved
     // (scope-entitlement.ts): the record never says more than was granted.
-    const scopes = ConsentService.scopesOf(await this.grantable(userId, clientId, scope));
-    const existing = await this.prisma.oAuthConsent.findUnique({
-      where: { userId_clientId: { userId, clientId } },
-      select: { scopes: true },
-    });
+    const scopes = ConsentService.scopesOf(await this.grantable(userId, clientId, approval.scope));
+    const where = { userId_clientId: { userId, clientId } };
+    if (resource) return this.recordForResource({ where, userId, clientId, resource, scopes });
+    const existing = await this.prisma.oAuthConsent.findUnique({ where, select: { scopes: true } });
     const merged = [...new Set([...(existing?.scopes ?? []), ...scopes])];
     await this.prisma.oAuthConsent.upsert({
-      where: { userId_clientId: { userId, clientId } },
+      where,
       create: { userId, clientId, scopes: merged },
+      update: { scopes: merged },
+    });
+  }
+
+  private async recordForResource(a: {
+    where: { userId_clientId: { userId: string; clientId: string } };
+    userId: string;
+    clientId: string;
+    resource: string;
+    scopes: string[];
+  }): Promise<void> {
+    const consent = await this.prisma.oAuthConsent.upsert({
+      where: a.where,
+      create: { userId: a.userId, clientId: a.clientId, scopes: [] },
+      // Newest first in the list of connected applications.
+      update: { updatedAt: new Date() },
+      select: { id: true },
+    });
+    const key = { consentId_resourceUri: { consentId: consent.id, resourceUri: a.resource } };
+    const existing = await this.prisma.oAuthConsentResource.findUnique({ where: key, select: { scopes: true } });
+    const merged = [...new Set([...(existing?.scopes ?? []), ...a.scopes])];
+    await this.prisma.oAuthConsentResource.upsert({
+      where: key,
+      create: { consentId: consent.id, resourceUri: a.resource, scopes: merged },
       update: { scopes: merged },
     });
   }
@@ -170,7 +235,10 @@ export class ConsentService {
     assertId(userId, 'userId');
     const rows = await this.prisma.oAuthConsent.findMany({
       where: { userId },
-      include: { client: { select: { clientId: true, name: true, logoUrl: true, firstParty: true } } },
+      include: {
+        client: { select: { clientId: true, name: true, logoUrl: true, firstParty: true } },
+        resources: { select: { resourceUri: true, scopes: true }, orderBy: { resourceUri: 'asc' } },
+      },
       orderBy: { updatedAt: 'desc' },
     });
     return rows.map((r) => ({
@@ -179,7 +247,8 @@ export class ConsentService {
       // Only an application of this deployment's own shows its image: the
       // page never loads one from a host a third party chose.
       logoUrl: ConsentService.isFirstParty(r.client) ? r.client.logoUrl : null,
-      scopes: r.scopes,
+      scopes: [...new Set([...r.scopes, ...(r.resources ?? []).flatMap((x) => x.scopes)])],
+      resources: (r.resources ?? []).map((x) => ({ resource: x.resourceUri, scopes: x.scopes })),
       grantedAt: r.createdAt,
       updatedAt: r.updatedAt,
     }));

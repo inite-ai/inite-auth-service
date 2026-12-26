@@ -2,7 +2,7 @@ import { Controller, Post, Body, UseGuards, BadRequestException } from '@nestjs/
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ClientIdThrottlerGuard } from './client-throttler.guard';
-import { OAuthClientRegistryService } from './oauth-client-registry.service';
+import { type ClientAuthBody, ClientAuthService } from './client-auth.service';
 import { TokenIntrospectionService } from './token-introspection.service';
 import { Access } from '../access/access.decorator';
 
@@ -10,7 +10,7 @@ import { Access } from '../access/access.decorator';
 @Controller({ path: 'oauth', version: '1' })
 export class OAuthIntrospectionController {
   constructor(
-    private readonly clientRegistry: OAuthClientRegistryService,
+    private readonly clientAuth: ClientAuthService,
     private readonly introspection: TokenIntrospectionService,
   ) {}
 
@@ -26,14 +26,11 @@ export class OAuthIntrospectionController {
   @Post('introspect')
   @UseGuards(ClientIdThrottlerGuard)
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  async introspect(
-    @Body('token') token: string,
-    @Body('client_id') clientId: string,
-    @Body('client_secret') clientSecret: string,
-  ) {
+  async introspect(@Body('token') token: string, @Body() body: ClientAuthBody) {
     if (!token) throw new BadRequestException('token is required');
 
-    const caller = await this.clientRegistry.validateClientWithSecret(clientId, clientSecret);
+    // By its secret, or with a client assertion when it is registered for private_key_jwt.
+    const caller = await this.clientAuth.authenticateCaller(body, this.clientAuth.introspectionAudiences());
     return this.introspection.introspect(token, caller);
   }
 }

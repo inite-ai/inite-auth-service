@@ -96,6 +96,7 @@ export class OAuthConsentController {
       clientId: client.clientId,
       scope: grantedScope,
       authorizationDetails: p.authorizationDetails,
+      resource: p.resource,
     });
     if (!pending.required) {
       // INITE's own application, or scopes this person already approved.
@@ -153,7 +154,12 @@ export class OAuthConsentController {
     const redirectTo = await this.codeRedirect(req, holder.userId, request);
     // Recorded here and nowhere else: an explicit answer to a question this
     // server asked this session.
-    await this.consent.record(holder.userId, request.clientId, request.scope);
+    await this.consent.record({
+      userId: holder.userId,
+      clientId: request.clientId,
+      scope: request.scope,
+      resource: request.resource,
+    });
     this.logger.oauth('Consent approved', { clientId: request.clientId, userId: holder.userId });
     this.consentEvent('consent.granted', holder.userId, request);
     return { redirect_to: redirectTo };

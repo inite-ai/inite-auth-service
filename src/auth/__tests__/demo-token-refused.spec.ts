@@ -5,6 +5,7 @@ import { JwtOrSessionGuard } from '../guards/jwt-or-session.guard';
 import type { AuthService } from '../auth.service';
 import type { JwksService } from '../../common/jwks.service';
 import { carriesDemoClaim, isDemoPersonaUser } from '../demo-boundary';
+import { ClientAuthService } from '../../oauth/client-auth.service';
 import { OAuthClientInfoController } from '../../oauth/oauth-client-info.controller';
 import { OAuthConsentsController } from '../../oauth/oauth-consents.controller';
 import { OAuthIntrospectionController } from '../../oauth/oauth-introspection.controller';
@@ -174,7 +175,10 @@ describe('POST /oauth/introspect with a demo token', () => {
       { user: { findUnique: jest.fn().mockResolvedValue(user) } } as never,
       fakeSettings({}),
     );
-    const controller = new OAuthIntrospectionController(clientRegistry as never, introspection);
+    const controller = new OAuthIntrospectionController(
+      new ClientAuthService(clientRegistry as never, {} as never, { get: () => 'https://auth.example' } as never, {} as never),
+      introspection,
+    );
     return { controller };
   }
 
@@ -188,7 +192,7 @@ describe('POST /oauth/introspect with a demo token', () => {
 
   it('a demo token is not active at introspection, for the product it was made for either', async () => {
     const { controller } = build({ ...demoClaims, exp: 2, iat: 1, iss: 'https://auth.example' });
-    await expect(controller.introspect('raw.jwt', 'inite-rent', 'secret')).resolves.toEqual({
+    await expect(controller.introspect('raw.jwt', { client_id: 'inite-rent', client_secret: 'secret' })).resolves.toEqual({
       active: false,
     });
   });
@@ -196,7 +200,7 @@ describe('POST /oauth/introspect with a demo token', () => {
   it('nor is a token of a demo persona that lost its `demo` claim', async () => {
     const { demo: _demo, ...unmarked } = demoClaims;
     const { controller } = build({ ...unmarked, exp: 2, iat: 1, iss: 'https://auth.example' });
-    await expect(controller.introspect('raw.jwt', 'inite-rent', 'secret')).resolves.toEqual({
+    await expect(controller.introspect('raw.jwt', { client_id: 'inite-rent', client_secret: 'secret' })).resolves.toEqual({
       active: false,
     });
   });

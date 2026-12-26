@@ -89,7 +89,7 @@ describe('ConsentService.isRequired', () => {
 describe('ConsentService.record / revoke', () => {
   it('adds new scopes to the ones approved before', async () => {
     const prisma = prismaMock({ consent: { scopes: ['openid'] } });
-    await new ConsentService(prisma as never).record('u1', 'app', 'openid email');
+    await new ConsentService(prisma as never).record({ userId: 'u1', clientId: 'app', scope: 'openid email' });
     expect(prisma.oAuthConsent.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         update: { scopes: ['openid', 'email'] },
@@ -123,7 +123,7 @@ describe('a demo persona approves nothing', () => {
   ])('record refuses a user %s and writes no consent', async (_name, user) => {
     const prisma = prismaMock({ user });
     const svc = new ConsentService(prisma as never);
-    await expect(svc.record('u-demo', 'app', 'openid')).rejects.toMatchObject({
+    await expect(svc.record({ userId: 'u-demo', clientId: 'app', scope: 'openid' })).rejects.toMatchObject({
       response: { error: 'access_denied' },
     });
     expect(prisma.oAuthConsent.upsert).not.toHaveBeenCalled();

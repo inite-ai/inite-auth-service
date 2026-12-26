@@ -248,17 +248,17 @@ describe('product scopes need an organisation', () => {
 
     it('does not say more than a token for this person can carry', async () => {
       const w = world();
-      await w.consent.record('u1', 'dcr_abc', ASKED);
+      await w.consent.record({ userId: 'u1', clientId: 'dcr_abc', scope: ASKED });
       expect(recorded(w)).toEqual(IDENTITY.split(' '));
     });
 
     it('keeps everything for a member, and for a customer whose sign-in ends in a workspace', async () => {
       const member = world({ memberships: [membership()] });
-      await member.consent.record('u1', 'dcr_abc', ASKED);
+      await member.consent.record({ userId: 'u1', clientId: 'dcr_abc', scope: ASKED });
       expect(recorded(member)).toEqual(ASKED.split(' '));
 
       const customer = world({ contact: { email: 'a@example.test', emailVerified: true } });
-      await customer.consent.record('u1', 'dcr_abc', ASKED);
+      await customer.consent.record({ userId: 'u1', clientId: 'dcr_abc', scope: ASKED });
       expect(recorded(customer)).toEqual(ASKED.split(' '));
       // Asking is not creating: the workspace is made when the token is.
       expect(customer.prisma.organization.upsert).not.toHaveBeenCalled();

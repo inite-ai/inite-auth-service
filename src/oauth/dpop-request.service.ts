@@ -5,6 +5,7 @@ import { OAuthAuditService } from '../audit/oauth-audit.service';
 import { MetricsService } from '../common/metrics.service';
 import { SettingsService } from '../common/settings/settings.service';
 import { DPOP_SIGNING_ALGS, DpopProofError, DpopService, type DpopFailureReason } from './dpop.service';
+import { refusalRecorded } from '../security-events/token-refusal';
 
 /**
  * The DPoP proof of one token request, as the grants read it.
@@ -68,7 +69,7 @@ export class DpopRequestService {
       if (party.client.isPublic === true && this.settings.flag('DPOP_REQUIRED_FOR_PUBLIC_CLIENTS')) {
         const error = new DpopProofError('missing', 'required for this client');
         await this.tokenRequestRefused(party, error.reason);
-        throw error;
+        throw refusalRecorded(error);
       }
       return { honoured };
     }
@@ -78,7 +79,7 @@ export class DpopRequestService {
       return { jkt, honoured };
     } catch (e: unknown) {
       await this.tokenRequestRefused(party, e instanceof DpopProofError ? e.reason : 'malformed');
-      throw e;
+      throw refusalRecorded(e);
     }
   }
 

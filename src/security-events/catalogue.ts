@@ -127,6 +127,12 @@ export type SecurityEvent =
   | (Common & { event: 'token.issued'; grant: string })
   | (Common & { event: 'token.refreshed' })
   | (Common & { event: 'token.revoked' })
+  /**
+   * A token request that was refused. For a person's grant
+   * (authorization_code, refresh_token, device_code) `details.grant` names
+   * it, `clientId` is the client that authenticated and `subjectUserId` the
+   * account, once the server knew whose grant it was (token-refusal.ts).
+   */
   | (Common & { event: 'token.refused'; reason: string })
   /**
    * RFC 7662: a client asked about a token and was answered. `actor` is the
@@ -254,6 +260,11 @@ interface EventMeta {
    */
   sampled?: number;
   /**
+   * With `sampled`: only these reasons are held to it, the ones a caller can
+   * produce without holding anything; every other reason is always written.
+   */
+  sampledReasons?: readonly string[];
+  /**
    * The event is about an attempt on an account: it takes the identifier
    * hash, the mail domain and the account from what the request noted
    * (attempt.ts) when it does not carry them itself.
@@ -265,6 +276,13 @@ interface EventMeta {
 const FLOOD = 10;
 /** One per request at the per-address limits of the doors; a whole network past this is a flood. */
 const ATTEMPTS = 120;
+/**
+ * A grant refused for what anybody can send: a code, a refresh token or a
+ * device code nobody issued, a request with a parameter missing. A replayed
+ * code, a wrong verifier or a disabled account takes a real grant to produce
+ * and is always written.
+ */
+const GUESSED_GRANT = ['invalid_grant', 'invalid_request'] as const;
 
 export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'signin.succeeded': { outcome: 'success', class: 'volume', attempt: true },
@@ -279,7 +297,12 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'token.refreshed': { outcome: 'success', class: 'volume' },
   'token.revoked': { outcome: 'success', class: 'volume' },
   'token.introspected': { outcome: 'success', class: 'volume' },
-  'token.refused': { outcome: 'refused', class: 'volume' },
+  'token.refused': {
+    outcome: 'refused',
+    class: 'volume',
+    sampled: ATTEMPTS,
+    sampledReasons: GUESSED_GRANT,
+  },
   'token.scopes_withheld.no_organisation': { outcome: 'refused', class: 'volume' },
   'consent.granted': { outcome: 'success', class: 'change' },
   'consent.refused': { outcome: 'refused', class: 'change' },

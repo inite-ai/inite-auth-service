@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { emitSecurityEvent } from '../security-events/emit';
+import { tokenRefusal } from '../security-events/token-refusal';
 import { TELEGRAM_PROVIDER } from './telegram/contracts/telegram-provider';
 
 /**
@@ -138,5 +139,9 @@ export async function refuseTokenWithoutEmail(
 ): Promise<void> {
   if (!(await heldWithoutEmail(prisma, settings, user))) return;
   recordRefusal(user!.id!, 'token');
-  throw new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION });
+  // Its event is the one above: the token endpoint writes no second one.
+  throw tokenRefusal(
+    new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION }),
+    { reason: EMAIL_MISSING_REASON, userId: user!.id!, recorded: true },
+  );
 }

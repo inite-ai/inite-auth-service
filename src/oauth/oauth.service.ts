@@ -10,7 +10,9 @@ import { IdentityService } from '../identity/identity.service';
 import { EmailService } from '../email/email.service';
 import { CreateAuthorizationCodeInput } from './dto/create-authorization-code.input';
 import { OAuthTokenIssuerService } from './oauth-token-issuer.service';
-import { ERASED_REPLAY, eraseExpiredReplays, keptPairsIn } from './refresh-grace';
+import { eraseExpiredReplays } from './refresh-grace';
+import { refuseUnclaimedCode } from './code-claim-failure';
+import { aboutAccount, tokenRefusal } from '../security-events/token-refusal';
 import { AuthorizationDetailsService } from './authorization-details.service';
 import { AuthorizationDetail } from './contracts/authorization-detail';
 import { grantableScope, type ScopeBoundClient } from './oauth-scopes.registry';
@@ -201,7 +203,8 @@ export class OAuthService {
    *
    * Code-replay defense: if the claim fails because the code was already
    * used, treat it as theft and revoke the entire refresh-token family
-   * issued from that code's user+client (RFC 6819 §4.4.1.1).
+   * issued from that code's user+client (RFC 6819 §4.4.1.1,
+   * code-claim-failure.ts).
    */
   async exchangeAuthorizationCode(
     input: ExchangeAuthorizationCodeInput,
@@ -219,7 +222,7 @@ export class OAuthService {
     });
 
     if (claim.count !== 1) {
-      await this.handleCodeClaimFailure(code);
+      await refuseUnclaimedCode(this.prisma, { code, clientId, redirectUri });
     }
 
     const authCode = await this.prisma.authorizationCode.findUnique({
@@ -231,9 +234,15 @@ export class OAuthService {
       throw new BadRequestException('Authorization code not found after claim');
     }
 
+    // From here the grant is known to be this account's.
+    const refused = (description: string) =>
+      tokenRefusal(new BadRequestException(description), {
+        reason: 'pkce_mismatch',
+        userId: authCode.userId,
+      });
     if (authCode.codeChallenge) {
       if (!codeVerifier) {
-        throw new BadRequestException('Code verifier required');
+        throw refused('Code verifier required');
       }
 
       const isValid = this.pkceService.verifyCodeChallenge(
@@ -243,14 +252,16 @@ export class OAuthService {
       );
 
       if (!isValid) {
-        throw new BadRequestException('Invalid code verifier');
+        throw refused('Invalid code verifier');
       }
     }
 
     // RFC 8707: if the code carries a requested resource, bind the issued
     // access token's audience to it (validated against the client's
     // allowedAudiences). Undefined result → audience stays the clientId.
-    const audience = await this.resolveCodeAudience(clientId, authCode.resource);
+    const audience = await this.resolveCodeAudience(clientId, authCode.resource).catch(
+      aboutAccount(authCode.userId),
+    );
 
     const scope = authCode.scope ?? '';
     const tokens = await this.tokenIssuer.generateTokens({
@@ -288,30 +299,6 @@ export class OAuthService {
     );
 
     return tokens;
-  }
-
-  /**
-   * Code-claim failed (already used / expired / unknown). If the code exists
-   * and was already used, treat it as replay and revoke the refresh-token
-   * family issued from that code's user+client (RFC 6819 §4.4.1.1). Always
-   * throws — the caller's claim did not win the atomic UPDATE.
-   */
-  private async handleCodeClaimFailure(code: string): Promise<never> {
-    const replay = await this.prisma.authorizationCode.findUnique({
-      where: { code },
-    });
-    if (replay && replay.used) {
-      this.oauthLogger.warn(
-        `Authorization code replay detected — revoking refresh-token family for user=${replay.userId} client=${replay.clientId}`,
-      );
-      const family = { userId: replay.userId, clientId: replay.clientId };
-      await this.prisma.refreshToken.updateMany({
-        where: { ...family, revoked: false },
-        data: { revoked: true, revokedAt: new Date() },
-      });
-      await this.prisma.refreshToken.updateMany({ where: keptPairsIn(family), data: ERASED_REPLAY });
-    }
-    throw new BadRequestException('Invalid or expired authorization code');
   }
 
   /**

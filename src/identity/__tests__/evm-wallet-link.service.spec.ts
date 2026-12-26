@@ -30,7 +30,7 @@ describe('EvmWalletLinkService', () => {
     const config = {
       get: (key: string, fallback: string) =>
         key === 'RP_ID'
-          ? 'auth.inite.ai'
+          ? 'inite.ai'
           : key === 'EVM_SIGNATURE_RPC_URL'
             ? undefined
             : (fallback ?? 'https://auth.inite.ai'),
@@ -74,8 +74,21 @@ describe('EvmWalletLinkService', () => {
 
   it('links a wallet that signed the message issued to this account', async () => {
     const { message } = await service.issueMessage('alice', owner.address);
-    expect(message).toContain('auth.inite.ai wants you to sign in');
-    expect(message).toContain('DID: did:key:alice');
+    // EIP-4361 to the letter: the page's host (not the passkey RP ID), the
+    // checksum address, a one-line statement naming the account, the fields.
+    expect(message.split('\n').slice(0, 7)).toEqual([
+      'auth.inite.ai wants you to sign in with your Ethereum account:',
+      owner.address,
+      '',
+      'Link this wallet to your INITE identity did:key:alice',
+      '',
+      'URI: https://auth.inite.ai',
+      'Version: 1',
+    ]);
+    expect(message).toMatch(/\nChain ID: 1\nNonce: [0-9a-f]{32}\nIssued At: \S+$/);
+    expect((await service.issueMessage('alice', owner.address.toLowerCase())).message).toContain(
+      `\n${owner.address}\n`,
+    );
 
     await link('alice', owner, message, await owner.signMessage(message));
 

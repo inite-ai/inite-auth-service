@@ -4,6 +4,15 @@ import { ethers } from 'ethers';
 
 /** `isValidSignature(bytes32,bytes)` answers this when the signature is good (EIP-1271). */
 const ERC1271_MAGIC = '0x1626ba7e';
+/**
+ * The whole answer of a contract that says yes: the four bytes in one ABI
+ * word. The value is also the selector of the question, so an address that
+ * answers with what it was sent (the identity precompile, a fallback that
+ * echoes) begins with it. Such an answer is longer than one word and is not a
+ * yes.
+ */
+const ERC1271_YES = ERC1271_MAGIC + '00'.repeat(28);
+const saysYes = (answer: string): boolean => answer.toLowerCase() === ERC1271_YES;
 /** The last 32 bytes of a signature from a wallet that may not be deployed yet (ERC-6492). */
 const ERC6492_SUFFIX =
   '6492649264926492649264926492649264926492649264926492649264926492';
@@ -73,7 +82,7 @@ export class EvmSignatureService {
         address,
         WALLET.encodeFunctionData('isValidSignature', [hash, signature]),
       );
-      return answer.toLowerCase().startsWith(ERC1271_MAGIC);
+      return saysYes(answer);
     }
 
     const [factory, deploy, inner] = ethers.AbiCoder.defaultAbiCoder().decode(
@@ -98,10 +107,7 @@ export class EvmSignatureService {
       Array<{ success: boolean; returnData: string }>,
     ];
     const asked = results[1];
-    return (
-      asked?.success === true &&
-      asked.returnData.toLowerCase().startsWith(ERC1271_MAGIC)
-    );
+    return asked?.success === true && saysYes(asked.returnData);
   }
 
   /** Read on every check, so a change in the admin applies at once. */

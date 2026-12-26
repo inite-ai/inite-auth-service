@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { User } from '@prisma/client';
 import * as crypto from 'crypto';
+import { ethers } from 'ethers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 import { IdentityService } from '../../identity/identity.service';
@@ -19,6 +20,7 @@ import { SignupPolicyService, type CreationChallenge } from '../../common/signup
 import { logAccountCreated } from '../../common/signup/account-created';
 import { refusal } from '../../common/problem/refusal';
 import { noteAttempt } from '../../security-events/attempt';
+import { siteHost, siteOrigin } from '../../common/site-host';
 
 const NONCE_TTL_SECONDS = 300; // 5 minutes
 const WALLET_SIGNUP_ENABLED = 'WALLET_SIGNUP_ENABLED';
@@ -106,7 +108,11 @@ export class WalletAuthService {
       throw refusal(new BadRequestException('Invalid Ethereum address'), 'validation_failed');
     }
     const nonce = crypto.randomBytes(16).toString('hex');
-    const message = this.buildLoginMessage(address, nonce);
+    // EIP-4361 wants the address in its checksum form (EIP-55). A wallet
+    // reads a text that follows the format as a sign-in request and compares
+    // its domain with the site that asked; with the address as browsers hand
+    // it over (lowercase) the text is only prose to the wallet.
+    const message = this.buildLoginMessage(ethers.getAddress(address.toLowerCase()), nonce);
     // The nonce is bound to the address AND to the exact text issued: domain,
     // URI, chain, nonce and issue time are all part of what must come back.
     const issued: IssuedChallenge = { address: address.toLowerCase(), messageHash: sha256(message) };
@@ -151,8 +157,10 @@ export class WalletAuthService {
 
   /** Build the EIP-4361 sign-IN message (distinct from wallet linking). */
   private buildLoginMessage(address: string, nonce: string): string {
-    const domain = this.config.get<string>('RP_ID', 'localhost');
-    const uri = this.config.get<string>('RP_ORIGIN', 'http://localhost:3000');
+    // The page's own host, not the passkey RP ID (common/site-host.ts).
+    const read = (key: string): string | undefined => this.config.get<string>(key);
+    const domain = siteHost(read);
+    const uri = siteOrigin(read);
     const issuedAt = new Date().toISOString();
     return `${domain} wants you to sign in with your Ethereum account:
 ${address}
@@ -198,16 +206,44 @@ Issued At: ${issuedAt}`;
     if (!this.settings.flag(WALLET_SIGNUP_ENABLED)) throw walletSignupDisabled();
     await this.signupPolicy?.admitWithoutEmail('wallet', creation);
     const user = await this.identityService.createIdentity();
+    try {
+      await this.prisma.wallet.create({
+        data: {
+          userId: user.id,
+          address,
+          chain: 'eip155:1',
+          signature: proof.signature,
+          message: proof.message,
+        },
+      });
+    } catch (error: unknown) {
+      if ((error as { code?: unknown })?.code !== 'P2002') throw error;
+      return this.signInToAccountMadeMeanwhile(address, user.id);
+    }
     logAccountCreated({ door: 'wallet', userId: user.id, contactProven: false });
-    await this.prisma.wallet.create({
-      data: {
-        userId: user.id,
-        address,
-        chain: 'eip155:1',
-        signature: proof.signature,
-        message: proof.message,
-      },
-    });
     return { user, isNewUser: true };
+  }
+
+  /**
+   * Two sign-ins of one new wallet at the same moment: the address is unique,
+   * so one of them finds it taken after making an account. That account has
+   * nothing to sign in with and is removed; the person gets the account that
+   * holds the wallet.
+   */
+  private async signInToAccountMadeMeanwhile(
+    address: string,
+    emptyUserId: string,
+  ): Promise<{ user: User; isNewUser: boolean }> {
+    await this.prisma.user.delete({ where: { id: emptyUserId } });
+    const holder = await this.prisma.wallet.findUnique({
+      where: { address },
+      include: { user: true },
+    });
+    if (!holder) {
+      throw refusal(new UnauthorizedException('Challenge expired or already used'), 'proof_failed', 'challenge_expired');
+    }
+    noteAttempt({ userId: holder.userId });
+    assertAccountActive(holder.user);
+    return { user: holder.user, isNewUser: false };
   }
 }

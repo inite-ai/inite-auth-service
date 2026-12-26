@@ -4,6 +4,7 @@ import { RedisService } from '../common/redis.service';
 import { SettingsService } from '../common/settings/settings.service';
 import { IdentityService } from './identity.service';
 import { verifyTonProof, type TonProof } from './ton-proof';
+import { siteHost } from '../common/site-host';
 import type { Wallet } from '@prisma/client';
 
 /** Redis key holding the single-use ton_proof payload issued to a user. */
@@ -96,7 +97,9 @@ export class TonWalletService {
       publicKey: input.publicKey,
       walletStateInit: input.walletStateInit,
       proof: input.proof,
-      expectedDomain: this.settings.value('RP_ID', 'localhost'),
+      // The host the wallet was asked from (the TON Connect manifest's `url`),
+      // not the passkey RP ID (common/site-host.ts).
+      expectedDomain: siteHost((key) => this.settings.value(key) || undefined),
       expectedPayload,
       maxAgeSeconds: PROOF_MAX_AGE_SECONDS,
     });

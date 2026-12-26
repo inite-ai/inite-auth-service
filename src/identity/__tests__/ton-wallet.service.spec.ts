@@ -31,7 +31,13 @@ describe('TonWalletService', () => {
 
   beforeEach(() => {
     redis = { set: jest.fn(), getDel: jest.fn().mockResolvedValue(PAYLOAD) };
-    settings = { flag: jest.fn().mockReturnValue(true), value: jest.fn().mockReturnValue('rp') };
+    settings = {
+      flag: jest.fn().mockReturnValue(true),
+      // The passkey RP ID is a parent domain of the page; the wallet names the page's host.
+      value: jest.fn((key: string) =>
+        key === 'RP_ORIGIN' ? 'https://auth.example.com' : key === 'RP_ID' ? 'example.com' : '',
+      ),
+    };
     identity = {
       getIdentityById: jest.fn().mockResolvedValue({ id: 'u1' }),
       persistWallet: jest.fn().mockResolvedValue({ id: 'w1' }),
@@ -91,7 +97,7 @@ describe('TonWalletService', () => {
     await service.linkWithProof(input);
 
     expect(verifySpy).toHaveBeenCalledWith(
-      expect.objectContaining({ expectedPayload: 'the-real-one', expectedDomain: 'rp' }),
+      expect.objectContaining({ expectedPayload: 'the-real-one', expectedDomain: 'auth.example.com' }),
     );
   });
 

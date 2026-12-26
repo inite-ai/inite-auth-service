@@ -277,7 +277,7 @@ describe('the mailed link adds the address', () => {
   ])('from %s nothing happens and the link keeps working', async (_who, sessionUserId) => {
     const { service, prisma, admitProof, limits } = build2();
     await expect(service.verifyEmail(TOKEN, { sessionUserId })).rejects.toMatchObject({
-      status: 400,
+      status: 401,
     });
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
     expect(admitProof).not.toHaveBeenCalled();

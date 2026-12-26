@@ -43,7 +43,7 @@ export const ptAccount: Partial<Dict> = {
   'account.email.resent': 'E-mail de verificação enviado',
   'account.email.pending.title': 'Troca de e-mail aguardando confirmação',
   'account.email.pending.body':
-    'Enviamos um link de confirmação para {email}. Seu endereço muda assim que você abrir o link.',
+    'Enviamos um link de confirmação para {email}. Seu endereço muda assim que você abrir o link em um navegador conectado a esta conta.',
   'account.email.pending.cancel': 'Cancelar troca',
   'account.email.pending.cancelled': 'Troca de e-mail cancelada',
   'account.email.sheet.title': 'Alterar endereço de e-mail',

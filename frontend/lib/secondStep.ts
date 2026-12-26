@@ -16,6 +16,7 @@ import {
   extractOAuthParams,
   isOAuthFlow,
 } from './oauthHelpers'
+import { afterSignInPath } from './return-to'
 
 export const SECOND_STEP_PATH = '/login/second-step'
 
@@ -72,5 +73,5 @@ export function afterSecondStep(done: SecondStepDone, page: OAuthParams): string
       ? buildAuthorizeUrl(stored)
       : buildLoginUrl(stored)
   }
-  return isOAuthFlow(page) ? buildConsentUrl(page) : '/account'
+  return isOAuthFlow(page) ? buildConsentUrl(page) : afterSignInPath()
 }

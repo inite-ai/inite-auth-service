@@ -1,3 +1,4 @@
+import { ptSignin } from './signin/pt'
 import { ptReauth } from './reauth'
 import { ptSecondStep } from './second-step'
 import type { Dict } from './dictionary'
@@ -261,6 +262,7 @@ export const pt: Partial<Dict> = {
   'error.network': 'Erro de conexão — tente de novo',
   'error.rateLimit': 'Muitas tentativas. Aguarde um pouco.',
 
+  ...ptSignin,
   ...ptAccount,
   ...ptWallet,
   ...ptReauth,

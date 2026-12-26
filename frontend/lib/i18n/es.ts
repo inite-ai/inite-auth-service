@@ -1,3 +1,4 @@
+import { esSignin } from './signin/es'
 import { esReauth } from './reauth'
 import { esSecondStep } from './second-step'
 import type { Dict } from './dictionary'
@@ -261,6 +262,7 @@ export const es: Partial<Dict> = {
   'error.network': 'Error de conexión — inténtalo de nuevo',
   'error.rateLimit': 'Demasiados intentos. Espera un momento.',
 
+  ...esSignin,
   ...esAccount,
   ...esWallet,
   ...esReauth,

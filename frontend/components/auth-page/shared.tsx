@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { authStorage } from '@/lib/authStorage'
+import { afterSignInPath, rememberReturn } from '@/lib/return-to'
 import {
   buildConsentUrl,
   buildPassthroughHref,
@@ -21,6 +22,8 @@ export interface AuthPageProps {
 
 export function useOAuthParams(): OAuthParams {
   const searchParams = useSearchParams()
+  // A page of this site that sent the person here to sign in (lib/return-to.ts).
+  useEffect(() => rememberReturn(searchParams), [searchParams])
   return useMemo(
     () => ({ ...extractOAuthParams(searchParams), prompt: searchParams.get('prompt') }),
     [searchParams],
@@ -114,7 +117,7 @@ export function useAuthGate(
 
         if (!token) return show()
         if (!isOAuthFlow(oauthParams)) {
-          router.push('/account')
+          router.push(afterSignInPath())
           return
         }
         const hintMismatch =

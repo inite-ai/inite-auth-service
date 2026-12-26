@@ -25,8 +25,7 @@ export default function SignupSent({ email, oauthParams }: { email: string; oaut
   return (
     <Card>
       <CardHeader
-        icon={<MailCheck className="w-8 h-8 text-white" />}
-        iconClassName="from-gray-600 to-gray-800"
+        icon={<MailCheck className="w-4 h-4" aria-hidden="true" />}
         title={t('mail.signup.sent.title')}
         description={t('mail.signup.sent.body', { email })}
       />

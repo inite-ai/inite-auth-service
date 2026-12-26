@@ -50,7 +50,7 @@ export function EmailChangeSheet({
 
   const validate = (): string | null => {
     const emailError = validateEmail(newEmail)
-    if (emailError) return emailError
+    if (emailError) return t(emailError)
     if (newEmail.trim().toLowerCase() === currentEmail.trim().toLowerCase()) {
       return t('account.email.error.same')
     }

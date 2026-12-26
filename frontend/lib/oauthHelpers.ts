@@ -110,9 +110,8 @@ export function buildConsentUrl(params: OAuthParams): string {
  * Build login page URL with OAuth params preserved
  */
 export function buildLoginUrl(params: OAuthParams): string {
-  const url = new URL('/login', window.location.origin)
-  applyPassthrough(url, params)
-  return url.pathname + url.search
+  // No `window`: the second-step page calls this while it renders on the server.
+  return buildPassthroughHref('/login', params)
 }
 
 /**

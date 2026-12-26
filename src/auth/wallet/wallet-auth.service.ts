@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis.service';
 import { IdentityService } from '../../identity/identity.service';
 import { LoggerService } from '../../common/logger.service';
-import { EvmSignatureService } from '../../common/evm-signature.service';
+import { EvmSignatureService, chainNamedIn } from '../../common/evm-signature.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { assertAccountActive } from '../../account/account-state';
 import { SignupPolicyService, type CreationChallenge } from '../../common/signup/signup-policy.service';
@@ -112,7 +112,11 @@ export class WalletAuthService {
     // reads a text that follows the format as a sign-in request and compares
     // its domain with the site that asked; with the address as browsers hand
     // it over (lowercase) the text is only prose to the wallet.
-    const message = this.buildLoginMessage(ethers.getAddress(address.toLowerCase()), nonce);
+    const message = this.buildLoginMessage(
+      ethers.getAddress(address.toLowerCase()),
+      nonce,
+      await this.signatures.chainId(),
+    );
     // The nonce is bound to the address AND to the exact text issued: domain,
     // URI, chain, nonce and issue time are all part of what must come back.
     const issued: IssuedChallenge = { address: address.toLowerCase(), messageHash: sha256(message) };
@@ -156,7 +160,7 @@ export class WalletAuthService {
   }
 
   /** Build the EIP-4361 sign-IN message (distinct from wallet linking). */
-  private buildLoginMessage(address: string, nonce: string): string {
+  private buildLoginMessage(address: string, nonce: string, chainId: number): string {
     // The page's own host, not the passkey RP ID (common/site-host.ts).
     const read = (key: string): string | undefined => this.config.get<string>(key);
     const domain = siteHost(read);
@@ -169,7 +173,7 @@ Sign in to your INITE identity.
 
 URI: ${uri}
 Version: 1
-Chain ID: 1
+Chain ID: ${chainId}
 Nonce: ${nonce}
 Issued At: ${issuedAt}`;
   }
@@ -211,7 +215,8 @@ Issued At: ${issuedAt}`;
         data: {
           userId: user.id,
           address,
-          chain: 'eip155:1',
+          // The chain the signed text named, which is the one this server wrote.
+          chain: chainNamedIn(proof.message),
           signature: proof.signature,
           message: proof.message,
         },

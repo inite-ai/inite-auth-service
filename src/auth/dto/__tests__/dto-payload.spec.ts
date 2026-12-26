@@ -71,6 +71,7 @@ describe('phase-2b DTOs accept real frontend payloads', () => {
   it('LinkWalletDto — EVM (no publicKey) and TON (with publicKey)', () => {
     check(LinkWalletDto, { address: '0x1', chain: 'ethereum', message: 'm', signature: 's' });
     check(LinkWalletDto, { address: 'EQ', chain: 'ton', message: 'm', signature: 's', publicKey: 'pk' });
+    check(LinkWalletDto, { address: '0x1', message: 'm', signature: 's' });
   });
 
   it('ChangePasswordDto', () => {

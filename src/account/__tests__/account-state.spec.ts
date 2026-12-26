@@ -183,7 +183,7 @@ describe.each(cases)('a disabled account (%s) is refused', (_name, user) => {
       config as never,
       redis as never,
       {} as never,
-      { signedBy: async () => true } as never,
+      { signedBy: async () => true, chainId: async () => 1 } as never,
       { value: () => '' } as never,
     );
     const { message } = await wallets.createSiweChallenge('0x' + '1'.repeat(40));

@@ -96,7 +96,6 @@ export class IdentityController {
     return await this.evmWalletLink.link({
       userId,
       address: body.address,
-      chain: body.chain,
       message: body.message,
       signature: body.signature,
     });

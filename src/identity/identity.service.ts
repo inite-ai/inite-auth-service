@@ -148,7 +148,7 @@ export class IdentityService {
   generateSiweMessage(
     address: string,
     did: string,
-    nonce: string,
+    { nonce, chainId }: { nonce: string; chainId: number },
   ): string {
     const read = (key: string): string | undefined => this.configService.get<string>(key);
     const issuedAt = new Date().toISOString();
@@ -160,7 +160,7 @@ Link this wallet to your INITE identity ${did}
 
 URI: ${siteOrigin(read)}
 Version: 1
-Chain ID: 1
+Chain ID: ${chainId}
 Nonce: ${nonce}
 Issued At: ${issuedAt}`;
   }

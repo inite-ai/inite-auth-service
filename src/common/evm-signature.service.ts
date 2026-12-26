@@ -21,6 +21,23 @@ const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
 /** A passkey wallet's wrapped signature runs to a few kilobytes; nothing honest is larger. */
 export const MAX_SIGNATURE_HEX = 2 + 2 * 8192;
 const RPC_TIMEOUT_MS = 5000;
+/** The chain every EVM address exists on; named when no RPC says otherwise. */
+const DEFAULT_CHAIN_ID = 1;
+/** Writing a challenge waits this long for the chain's id, then names the default. */
+const CHAIN_ID_WAIT_MS = 2000;
+/** A node's chain id does not change; the setting that names the node can. */
+const CHAIN_ID_TTL_MS = 10 * 60 * 1000;
+/** A node that did not answer is asked again soon. */
+const CHAIN_ID_RETRY_MS = 15 * 1000;
+
+/**
+ * The CAIP-2 id of the chain a signed EIP-4361 text names. The text is the
+ * one this server issued, so its `Chain ID` line is the server's own word.
+ */
+export function chainNamedIn(message: string): string {
+  const id = /^Chain ID: ([1-9]\d{0,15})$/m.exec(message)?.[1];
+  return `eip155:${id ?? DEFAULT_CHAIN_ID}`;
+}
 
 const WALLET = new ethers.Interface([
   'function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)',
@@ -47,7 +64,51 @@ const MULTICALL = new ethers.Interface([
  */
 @Injectable()
 export class EvmSignatureService {
+  /** The last answer, for the RPC URL it came from. */
+  private reported?: { url: string; id: number; until: number };
+  private asking?: { url: string; answer: Promise<number> };
+  protected readonly chainIdWaitMs: number = CHAIN_ID_WAIT_MS;
+
   constructor(private readonly settings: SettingsService) {}
+
+  /**
+   * The id of the chain contract wallets are asked on: what the configured
+   * RPC reports, or 1 when none is configured. It is written into the text a
+   * wallet signs, so it never throws and never waits long: a node that is
+   * slow or down gives the last id it reported, or 1. Remembered per RPC URL,
+   * so a change of the setting is followed at once.
+   */
+  async chainId(): Promise<number> {
+    const url = this.rpcUrl();
+    if (!url) return DEFAULT_CHAIN_ID;
+    if (this.reported?.url === url && this.reported.until > Date.now()) return this.reported.id;
+    // Challenges written while the node is being asked share the one question.
+    if (this.asking?.url === url) return this.asking.answer;
+    const answer = this.learnChainId(url).finally(() => {
+      if (this.asking?.answer === answer) this.asking = undefined;
+    });
+    this.asking = { url, answer };
+    return answer;
+  }
+
+  private async learnChainId(url: string): Promise<number> {
+    const before = this.reported?.url === url ? this.reported.id : DEFAULT_CHAIN_ID;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const id = await Promise.race([
+        this.askChainId(url),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('eth_chainId timed out')), this.chainIdWaitMs);
+        }),
+      ]);
+      this.reported = { url, id, until: Date.now() + CHAIN_ID_TTL_MS };
+    } catch {
+      this.reported = { url, id: before, until: Date.now() + CHAIN_ID_RETRY_MS };
+    } finally {
+      clearTimeout(timer);
+    }
+    return this.reported.id;
+  }
 
   async signedBy(
     address: string,
@@ -117,20 +178,34 @@ export class EvmSignatureService {
 
   /** One read-only `eth_call`. Its own method so that tests can stand in for the chain. */
   protected async call(to: string, data: string): Promise<string> {
-    const response = await fetch(this.rpcUrl(), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'eth_call',
-          params: [{ to, data }, 'latest'],
-        }),
-        // A sign-in must not wait on a slow node.
-        signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
-    });
-    const body = (await response.json()) as { result?: unknown };
-    if (typeof body.result !== 'string') throw new Error('eth_call failed');
-    return body.result;
+    // A sign-in must not wait on a slow node.
+    const result = await rpc(this.rpcUrl(), ['eth_call', [{ to, data }, 'latest']], RPC_TIMEOUT_MS);
+    if (typeof result !== 'string') throw new Error('eth_call failed');
+    return result;
   }
+
+  /** One `eth_chainId`. Its own method for the same reason. */
+  protected async askChainId(url: string): Promise<number> {
+    const result = await rpc(url, ['eth_chainId', []], this.chainIdWaitMs);
+    if (typeof result !== 'string' || !/^0x[0-9a-f]{1,13}$/i.test(result)) {
+      throw new Error('eth_chainId failed');
+    }
+    const id = Number.parseInt(result, 16);
+    if (id < 1) throw new Error('eth_chainId failed');
+    return id;
+  }
+}
+
+async function rpc(
+  url: string,
+  [method, params]: [string, unknown[]],
+  timeoutMs: number,
+): Promise<unknown> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  return ((await response.json()) as { result?: unknown }).result;
 }

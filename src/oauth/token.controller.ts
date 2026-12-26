@@ -29,6 +29,8 @@ import { DemoGrantService } from "./demo-grant.service";
 import { demoInvalidGrant, isDemoGrantRequest } from "./demo-grant";
 import { tokenErrors } from "./oauth-error.interceptor";
 import { Access } from '../access/access.decorator';
+import { recordTokenRefusal } from '../security-events/token-refusal';
+import { markRefusalDescribed } from '../security-events/http-refusal';
 
 /**
  * OAuth 2.0 token endpoint. Thin HTTP dispatch: authenticate the client,
@@ -97,11 +99,17 @@ export class TokenController {
 
       switch (grantType) {
         case 'authorization_code':
-          return await this.grants.grantAuthorizationCode({ req, body, client, ctx });
+          return await this.userGrant({ grant: grantType, client, req }, () =>
+            this.grants.grantAuthorizationCode({ req, body, client, ctx }),
+          );
         case 'refresh_token':
-          return await this.grants.grantRefreshToken({ req, body, client, ctx });
+          return await this.userGrant({ grant: grantType, client, req }, () =>
+            this.grants.grantRefreshToken({ req, body, client, ctx }),
+          );
         case DeviceFlowService.GRANT_TYPE:
-          return await this.grants.grantDeviceCode({ req, body, client, ctx });
+          return await this.userGrant({ grant: 'device_code', client, req }, () =>
+            this.grants.grantDeviceCode({ req, body, client, ctx }),
+          );
         case 'client_credentials':
           return await this.grants.grantClientCredentials({ req, body, client, ctx });
         case TOKEN_EXCHANGE_GRANT:
@@ -114,6 +122,29 @@ export class TokenController {
     }
   }
 
+
+  /**
+   * A grant a person stands behind. Its refusal is one `token.refused`
+   * event with the reason the server knows, the client and, once known, the
+   * account (security-events/token-refusal.ts); the answer is not touched.
+   */
+  private async userGrant<T>(
+    asked: { grant: string; client: OAuthClient; req: Request },
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (e: unknown) {
+      const refused = { grant: asked.grant, clientId: asked.client.clientId };
+      const reason = recordTokenRefusal(e, refused);
+      if (reason) {
+        this.metrics.tokenFailures.inc({ grant_type: asked.grant, reason });
+        // Not also a `policy.refused` from the exception filter.
+        markRefusalDescribed(asked.req);
+      }
+      throw e;
+    }
+  }
 
   /**
    * Authenticate the calling client. Audit-logs a credential failure even

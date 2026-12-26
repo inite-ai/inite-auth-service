@@ -22,6 +22,27 @@ Both actions are made in one transaction with their security event
 a change that cannot be recorded is not made. Each is also written to the
 audit log (`admin.user.disabled`, `admin.user.enabled`).
 
+## Resetting two-factor for a person
+
+An account with two-factor on passes a second step at sign-in (SECURITY.md,
+"Two-step sign-in"). A person who lost the authenticator app and the backup
+codes cannot pass it, and a password reset does not remove it. A platform
+operator removes it for them:
+
+```
+POST /v1/admin/users/:userId/two-factor/reset   { "reason": "…" }   (platform operator)
+```
+
+It removes the authenticator secret and the backup codes, ends the
+account's browser sessions and refresh tokens, and clears the wrong-code
+count. The person then signs in with their first factor alone and sets
+two-factor up again from the account page. The change is made in one
+transaction with its security event (`credential.changed`, kind `totp`,
+`details.action: reset_by_operator`, the operator as actor, the account as
+subject) and is written to the audit log (`admin.user.two_factor_reset`).
+Confirm who is asking before using it: after the reset the first factor
+alone opens the account.
+
 ## The only supported ways
 
 The admin API above, or the same service from inside the container for an

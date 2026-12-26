@@ -6,6 +6,7 @@ import { resolveAdminScope } from '../../admin/admin-scope';
 import { logAccountCreated } from '../../common/signup/account-created';
 import type { NormalizedProfile } from '../federation/contracts/normalized-profile';
 import { refusal } from '../../common/problem/refusal';
+import { emailTaken, findUserByEmail, normaliseEmail } from '../../common/email-identity';
 
 /**
  * Which account a SAML assertion signs in.
@@ -55,7 +56,7 @@ export class SamlAccountService {
     }
 
     const byEmail = profile.email
-      ? await this.prisma.user.findUnique({ where: { email: profile.email } })
+      ? await findUserByEmail(this.prisma, profile.email)
       : null;
     if (byEmail) {
       const membership = await this.assertTenantAccount(byEmail, org.id);
@@ -63,6 +64,8 @@ export class SamlAccountService {
       await this.link(byEmail.id, profile);
       return { id: byEmail.id };
     }
+    // Accounts that have the address in other spellings only: none is linked and no further one is made.
+    if (profile.email && (await emailTaken(this.prisma, profile.email))) throw refused();
 
     const user = await this.identity.createIdentity(
       profile.email ?? undefined,
@@ -125,7 +128,7 @@ const refused = (): ForbiddenException =>
 
 function snapshot(profile: NormalizedProfile) {
   return {
-    email: profile.email,
+    email: profile.email && normaliseEmail(profile.email),
     // The tenant's assertion, recorded as such on the identity row only.
     emailVerified: profile.emailVerified,
     displayName: profile.displayName,

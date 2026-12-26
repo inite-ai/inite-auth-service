@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
+import { authTimeOf } from './code-authn';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -187,6 +188,8 @@ export class DeviceFlowService {
     userId: string;
     /** When the approving session's last passkey ceremony completed, if any. */
     passkeyAt?: Date | null;
+    /** When the approving session was authenticated (`session.authAt`, epoch ms), if known. */
+    authAt?: number;
   }): Promise<DeviceAuthorization> {
     // The account checks of the authorization endpoint: a demo persona, a
     // disabled account and a password account with an unverified address
@@ -203,18 +206,28 @@ export class DeviceFlowService {
     if (row.status !== 'pending') {
       throw new BadRequestException(`Device code is ${row.status}`);
     }
-    return this.prisma.deviceAuthorization.update({
-      where: { id: row.id },
-      data: { status: 'approved', userId: opts.userId, passkeyAuthAt: opts.passkeyAt ?? null },
+    // Only a code that is still pending is approved: a decision made in
+    // another tab between the read above and this write stands.
+    const approval = {
+      status: 'approved',
+      userId: opts.userId,
+      passkeyAuthAt: opts.passkeyAt ?? null,
+      authTime: authTimeOf(opts.authAt),
+    };
+    const { count } = await this.prisma.deviceAuthorization.updateMany({
+      where: { id: row.id, status: 'pending' },
+      data: approval,
     });
+    if (count !== 1) throw new BadRequestException('Device code is no longer pending');
+    return { ...row, ...approval };
   }
 
   async deny(userCode: string): Promise<void> {
     const row = await this.findByUserCode(userCode);
     if (!row) return;
     if (row.status !== 'pending') return;
-    await this.prisma.deviceAuthorization.update({
-      where: { id: row.id },
+    await this.prisma.deviceAuthorization.updateMany({
+      where: { id: row.id, status: 'pending' },
       data: { status: 'denied' },
     });
   }
@@ -282,7 +295,12 @@ export class DeviceFlowService {
 
     // Single-use: invalidate the device_code now so a successful
     // poll can't be replayed.
-    await this.prisma.deviceAuthorization.delete({ where: { id: row.id } });
+    // Conditional, so of two polls that both read the approved row one
+    // redeems it and the other is told the grant is gone (RFC 6749 §5.2).
+    const { count } = await this.prisma.deviceAuthorization.deleteMany({
+      where: { id: row.id, status: 'approved' },
+    });
+    if (count !== 1) throw new BadRequestException({ error: 'invalid_grant' });
 
     return row;
   }

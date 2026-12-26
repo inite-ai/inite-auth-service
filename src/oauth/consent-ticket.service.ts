@@ -18,6 +18,8 @@ export interface ConsentTicketRequest {
   authorizationDetails?: string;
   organization?: string;
   customer?: string;
+  /** OIDC max_age in seconds, when the request carried one. */
+  maxAge?: number;
 }
 
 interface StoredTicket {

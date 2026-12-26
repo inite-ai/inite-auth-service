@@ -29,7 +29,11 @@ const FACTOR_CLASS: Record<string, 'knowledge' | 'channel' | 'federated' | 'totp
   sms: 'channel',
   'magic-link': 'channel',
   email: 'channel',
+  // A code of the authenticator app, or one of the account's printed
+  // recovery codes: what the second step of a sign-in checks
+  // (identity/second-factor.service.ts). `otp` above is the mailed code.
   totp: 'totp',
+  'backup-code': 'totp',
   federated: 'federated',
   saml: 'federated',
 };

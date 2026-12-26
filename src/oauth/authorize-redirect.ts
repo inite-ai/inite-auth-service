@@ -24,7 +24,8 @@ import { AccountChoice } from './account-choice';
  *
  * Not carried, deliberately: `responseType` (the resumed /authorize always
  * asks for `code`) and `prompt` (replaying `prompt=none` after an
- * interactive login would bounce the user straight back out).
+ * interactive login would bounce the user straight back out; what
+ * `prompt=login` demanded is kept by the server, auth-freshness.service.ts).
  */
 const CARRIED_AUTHORIZE_PARAMS: ReadonlyArray<readonly [string, keyof ResolvedAuthorizeParams]> = [
   ['client_id', 'clientId'],
@@ -52,6 +53,9 @@ const CARRIED_AUTHORIZE_PARAMS: ReadonlyArray<readonly [string, keyof ResolvedAu
   // sends it): the login screen offers only the passwordless methods, and the
   // code is created for a customer (customer-lane.ts).
   ['customer', 'customer'],
+  // OIDC max_age — the consent endpoints hold the resumed request to it too
+  // (auth-freshness.service.ts keeps it server-side as well).
+  ['max_age', 'maxAge'],
 ];
 
 /**

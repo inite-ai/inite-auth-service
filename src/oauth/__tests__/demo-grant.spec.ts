@@ -21,6 +21,7 @@ import {
   DEMO_PERSONAS,
 } from '../../organizations/demo-tenant';
 import { TokenRequestBody } from '../dto/oauth-requests';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * The demo grant (owner decision 29.10.2026): `demo:<persona>` → a read-only
@@ -92,6 +93,7 @@ function setup(opts: { flag?: string; rows?: Record<string, unknown> } = {}) {
   };
   const rows = opts.rows ?? Object.fromEntries(DEMO_PERSONAS.map((p) => [p.email, personaRow(p.key)]));
   const prisma = {
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(({ where }: { where: { email: string } }) => Promise.resolve(rows[where.email] ?? null)),
     },

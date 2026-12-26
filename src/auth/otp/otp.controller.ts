@@ -13,7 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { OtpService } from './otp.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { stampSession } from '../session/session-cutoff';
 import { AuthService } from '../auth.service';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
@@ -84,11 +84,16 @@ export class OtpController {
       body.code,
     );
 
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: user.id,
       amr: ['otp'],
+      door: 'email-code',
     });
+    if (step.pending) {
+      res.json(step.answer);
+      return;
+    }
     const accessToken = this.authService.generateTokenForUser(user);
 
     res.json({

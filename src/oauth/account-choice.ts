@@ -27,6 +27,17 @@ function promptValues(prompt: string | undefined): Set<string> {
 }
 
 /** Addresses compared as the login form compares them: trimmed, case-folded. */
+/** OIDC `prompt=login`: the person must authenticate again (auth-freshness.service.ts answers it). */
+export function promptAsksLogin(prompt: string | undefined): boolean {
+  return promptValues(prompt).has('login');
+}
+
+/** The prompt once the sign-in it asked for has happened: every other value stays. */
+export function promptAfterLogin(prompt: string | undefined): string | undefined {
+  if (prompt === undefined) return undefined;
+  return [...promptValues(prompt)].filter((value) => value !== 'login').join(' ');
+}
+
 function sameAddress(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

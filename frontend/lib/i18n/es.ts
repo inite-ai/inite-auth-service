@@ -1,4 +1,5 @@
 import { esReauth } from './reauth'
+import { esSecondStep } from './second-step'
 import type { Dict } from './dictionary'
 import { esAccount } from './account/es'
 import { esWallet } from './wallet/es'
@@ -102,6 +103,9 @@ export const es: Partial<Dict> = {
     'Ya existe una cuenta con ese correo. Inicia sesión con el método que ya usas y luego vincula este proveedor desde la configuración de tu cuenta.',
   'auth.social.error.failed': 'No se pudo iniciar sesión con la red social. Inténtalo de nuevo.',
   'auth.social.error.telegram': 'No se pudo iniciar sesión con Telegram. Inténtalo de nuevo.',
+  'auth.social.error.signupDisabled':
+    'Ahora mismo no se pueden abrir cuentas nuevas por esta vía. Si ya tienes una cuenta, inicia sesión como lo haces normalmente.',
+  'auth.social.error.signupLimited': 'No se puede completar en este momento. Inténtalo más tarde.',
 
   // OAuth consent screen
   'consent.header': 'Autorizar app',
@@ -254,5 +258,6 @@ export const es: Partial<Dict> = {
   ...esAccount,
   ...esWallet,
   ...esReauth,
+  ...esSecondStep,
   ...esMail,
 }

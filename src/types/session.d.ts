@@ -25,6 +25,10 @@ declare module 'express-session' {
     /// password, as opposed to having typed an address that was already
     /// registered. Never a sign-in: nothing reads it as one.
     signup?: { userId: string | null; own: boolean; email: string };
+    /// A first factor that succeeded for an account with two-factor on, and
+    /// is waiting for the second (auth/second-step/second-step.service.ts).
+    /// Never a sign-in: `userId` above stays unset until the code is given.
+    secondStep?: import('../auth/second-step/pending-second-step').PendingSecondStep;
   }
 }
 

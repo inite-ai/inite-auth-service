@@ -45,6 +45,12 @@ export const ruProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.detail.emailTaken': 'Этот адрес уже занят другим аккаунтом. Укажите другой.',
   'problem.detail.lastWayIn':
     'Это единственный способ входа в аккаунт. Сначала добавьте почту, пароль или passkey, затем удалите его.',
+  'problem.second_factor_required':
+    'У этого аккаунта вход в два шага, а этот способ входа не может его запросить. Войдите по паролю или passkey на странице входа.',
+  'problem.detail.secondStepGone':
+    'Этот вход больше не ждёт кода. Войдите заново.',
+  'problem.detail.totpNotSetUp':
+    'Двухфакторный вход для этого аккаунта не настроен.',
   'problem.detail.totp': 'Код неверный. Откройте приложение-аутентификатор и введите текущий код.',
   'problem.detail.walletTaken': 'Этот кошелёк уже привязан к другому аккаунту.',
   'problem.detail.passkeyTaken': 'Этот passkey уже зарегистрирован.',

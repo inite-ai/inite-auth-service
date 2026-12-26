@@ -45,6 +45,12 @@ export const esProblem: { readonly [K in keyof typeof enProblem]: string } = {
   'problem.detail.emailTaken': 'Esa dirección ya pertenece a otra cuenta. Usa otra.',
   'problem.detail.lastWayIn':
     'Es la única forma de entrar en la cuenta. Añade primero un correo, una contraseña o una llave de acceso y después quítala.',
+  'problem.second_factor_required':
+    'Esta cuenta inicia sesión con un segundo paso y esta forma de entrar no puede pedirlo. Inicia sesión con tu contraseña o una llave de acceso en la página de inicio de sesión.',
+  'problem.detail.secondStepGone':
+    'Este inicio de sesión ya no espera un código. Inicia sesión de nuevo.',
+  'problem.detail.totpNotSetUp':
+    'La verificación en dos pasos no está configurada en esta cuenta.',
   'problem.detail.totp': 'El código no es correcto. Abre la app de autenticación e introduce el código actual.',
   'problem.detail.walletTaken': 'Esta billetera ya está vinculada a otra cuenta.',
   'problem.detail.passkeyTaken': 'Esta llave de acceso ya está registrada.',

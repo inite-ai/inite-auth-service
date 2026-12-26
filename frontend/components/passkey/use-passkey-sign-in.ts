@@ -7,6 +7,7 @@ import {
   WebAuthnAbortService,
 } from '@simplewebauthn/browser'
 import api from '@/lib/api'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import { isPasskeyAbort, passkeyFailureMessage } from '@/lib/passkey-messages'
 
 type Assertion = Awaited<ReturnType<typeof startAuthentication>>
@@ -56,6 +57,9 @@ export function usePasskeySignIn(input: {
 
   const finish = useCallback(async (response: Assertion) => {
     const { data } = await api.post<SignedIn>('/auth/passkey/authentication/verify', { response })
+    // A passkey that did not verify its holder is one factor: an account with
+    // two-step sign-in goes on to its code.
+    if (owesSecondStep(data)) return goToSecondStep()
     handlers.current.onSignedIn(data)
   }, [])
 

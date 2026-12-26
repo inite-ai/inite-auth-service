@@ -261,16 +261,6 @@ export class IdentityController {
     return await this.mfaService.regenerateBackupCodes(userId, body.password);
   }
 
-  @Post('2fa/verify')
-  @UseGuards(JwtAuthGuard)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async verify2FA(
-    @CurrentUserId() userId: string,
-    @Body() body: TwoFactorCodeDto,
-  ) {
-    return await this.mfaService.verify2FA(userId, body.code);
-  }
-
   // ==================== Data Export & Account Deletion ====================
 
   @Get('export')

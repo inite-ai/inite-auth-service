@@ -31,6 +31,8 @@ export const PROBLEM_CODES = {
   /** An operator route that wants a recent passkey confirmation of this session. */
   passkey_step_up_required: { status: 403, summary: 'Passkey confirmation required' },
   signup_disabled: { status: 403, summary: 'Sign-up not available by this method' },
+  /** The account signs in with a second step, and this door has no page to ask for it on. */
+  second_factor_required: { status: 403, summary: 'Second step required' },
   not_found: { status: 404, summary: 'Not found' },
   method_not_allowed: { status: 405, summary: 'Method not allowed' },
   conflict: { status: 409, summary: 'Conflict' },
@@ -99,6 +101,7 @@ export const LEGACY_ERROR_CODES: Readonly<Record<string, ProblemCode>> = {
   challenge_failed: 'challenge_failed',
   challenge_unavailable: 'challenge_unavailable',
   passkey_step_up_required: 'passkey_step_up_required',
+  second_factor_required: 'second_factor_required',
   ip_flood: 'rate_limited',
   signin_rate_limited: 'rate_limited',
   email_change_limit: 'rate_limited',

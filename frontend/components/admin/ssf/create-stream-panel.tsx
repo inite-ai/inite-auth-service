@@ -7,6 +7,7 @@ import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { FieldLabel, TextField, ChipInput, Segmented, CheckRow } from '../form-controls'
 import { CAEP_EVENTS } from './events'
+import { failure } from '../failure'
 
 interface CreateForm {
   deliveryMethod: 'push' | 'poll'
@@ -87,7 +88,7 @@ export default function CreateStreamPanel({
       toast.success('Stream created')
       onCreated()
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to create stream')
+      toast.error(failure('Failed to create stream', err))
     } finally {
       setSaving(false)
     }

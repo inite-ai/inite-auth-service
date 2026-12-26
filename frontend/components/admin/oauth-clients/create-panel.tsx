@@ -14,6 +14,7 @@ import {
   buildAuthPayload,
   defaultAuthValue,
 } from './auth-method-field'
+import { failure } from '../failure'
 
 interface CreateForm {
   name: string
@@ -101,7 +102,7 @@ export function CreateClientPanel({
       toast.success('OAuth client created')
       onCreated(res.data.clientSecret)
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to create client')
+      toast.error(failure('Failed to create client', err))
     } finally {
       setSaving(false)
     }

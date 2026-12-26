@@ -10,6 +10,7 @@ import { RoleChips } from './shared'
 import { UsersTable } from './table'
 import { UserDetailsPanel } from './details-panel'
 import { UserEditPanel } from './edit-panel'
+import { failure } from '../failure'
 
 interface UsersSectionProps {
   accessToken: string
@@ -45,8 +46,8 @@ export default function UsersSection({ accessToken }: UsersSectionProps) {
         const res = await api.get(`/admin/users?page=${page}&limit=20`, config)
         setUsers(res.data.users)
         setPagination(res.data.pagination)
-      } catch {
-        toast.error('Failed to load users')
+      } catch (err) {
+        toast.error(failure('Failed to load users', err))
       } finally {
         setLoading(false)
       }
@@ -86,8 +87,8 @@ export default function UsersSection({ accessToken }: UsersSectionProps) {
     try {
       const res = await api.get(`/admin/users/${userId}`, config)
       setDetails(res.data as UserDetails)
-    } catch {
-      toast.error('Failed to load user details')
+    } catch (err) {
+      toast.error(failure('Failed to load user details', err))
     }
   }
 
@@ -99,8 +100,8 @@ export default function UsersSection({ accessToken }: UsersSectionProps) {
       setDeleteTarget(null)
       setDetails(null)
       loadUsers(pagination.page)
-    } catch {
-      toast.error('Failed to delete user')
+    } catch (err) {
+      toast.error(failure('Failed to delete user', err))
     }
   }
 
@@ -125,8 +126,8 @@ export default function UsersSection({ accessToken }: UsersSectionProps) {
       setRevokeTarget(null)
       setDetails(null)
       loadUsers(pagination.page)
-    } catch {
-      toast.error('Failed to revoke sessions')
+    } catch (err) {
+      toast.error(failure('Failed to revoke sessions', err))
     } finally {
       setRevoking(false)
     }

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { Sheet } from '@/components/ui'
 import { FieldLabel, TextField, ChipInput } from '../form-controls'
+import { failure } from '../failure'
 
 interface CreateForm {
   name: string
@@ -80,7 +81,7 @@ export default function CreateKeyPanel({
       toast.success('API key issued')
       onCreated(res.data.rawKey as string)
     } catch (err: any) {
-      toast.error(err.response?.data?.message ?? 'Failed to issue API key')
+      toast.error(failure('Failed to issue API key', err))
     } finally {
       setSaving(false)
     }

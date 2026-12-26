@@ -21,6 +21,7 @@ import { DetailsPanel } from './details-panel'
 import { RotateSecretPanel } from './rotate-panel'
 import { TestTokenPanel } from './test-token-panel'
 import { NewSecretDialog } from './new-secret-dialog'
+import { failure } from '../failure'
 
 interface OAuthClientsSectionProps {
   accessToken: string
@@ -58,8 +59,8 @@ export default function OAuthClientsSection({
     try {
       const res = await api.get('/admin/oauth-clients', config)
       setClients(res.data as OAuthClient[])
-    } catch {
-      toast.error('Failed to load OAuth clients')
+    } catch (err) {
+      toast.error(failure('Failed to load OAuth clients', err))
     } finally {
       setLoading(false)
     }
@@ -148,8 +149,8 @@ export default function OAuthClientsSection({
       setDetailsClient(null)
       setEditingClient(null)
       loadClients()
-    } catch {
-      toast.error('Failed to delete client')
+    } catch (err) {
+      toast.error(failure('Failed to delete client', err))
     }
   }
 

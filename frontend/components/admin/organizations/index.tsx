@@ -9,6 +9,7 @@ import { formatRelative } from '@/components/admin/form-controls'
 import type { Organization } from './types'
 import { CreateOrgPanel } from './create-panel'
 import { OrgDetailsPanel } from './details-panel'
+import { failure } from '../failure'
 
 interface OrganizationsSectionProps {
   accessToken: string
@@ -35,8 +36,8 @@ export default function OrganizationsSection({
     try {
       const res = await api.get('/admin/organizations', config)
       setOrgs(res.data as Organization[])
-    } catch {
-      toast.error('Failed to load organizations')
+    } catch (err) {
+      toast.error(failure('Failed to load organizations', err))
     } finally {
       setLoading(false)
     }
@@ -62,8 +63,8 @@ export default function OrganizationsSection({
       setDeleteConfirm(null)
       setDetailsOrg(null)
       loadOrgs()
-    } catch {
-      toast.error('Failed to delete organization')
+    } catch (err) {
+      toast.error(failure('Failed to delete organization', err))
     }
   }
 

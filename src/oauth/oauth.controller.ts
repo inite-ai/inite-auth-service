@@ -14,7 +14,7 @@ import { AuthFreshnessService, type FreshnessRequest } from './auth-freshness.se
 import { maxAgeSeconds } from './max-age';
 import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
 import { type LaneOrg } from './customer-lane';
-import { authorizeErrors } from './oauth-error.interceptor';
+import { authorizeErrors } from './authorize-error.interceptor';
 import { Access } from '../access/access.decorator';
 
 @ApiTags('oauth')

@@ -10,12 +10,15 @@ import { FederationState } from './contracts/federation-state';
 import { FederationResult } from './contracts/federation-result';
 import { FederationEmailConflictError } from './contracts/federation-email-conflict.error';
 import { FederationProviders } from './federation-providers.service';
+import { ProviderConfig } from './contracts/provider-config';
+import { carryOAuthParams } from './failed-sign-in';
 import { assertAccountActive } from '../../account/account-state';
 import { AccountStateService, requireAccountState } from '../../account/account-state.service';
 import { SignupPolicyService, type CreationChallenge } from '../../common/signup/signup-policy.service';
 import { TELEGRAM_PROVIDER } from '../telegram/contracts/telegram-provider';
 import { logAccountCreated, type SignupDoor } from '../../common/signup/account-created';
 import { refusal } from '../../common/problem/refusal';
+import { emailTaken, findUserByEmail, normaliseEmail } from '../../common/email-identity';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -112,13 +115,26 @@ export class FederationService {
       throw refusal(new UnauthorizedException('Invalid or expired state'), 'unauthenticated', 'state_mismatch');
     }
     const stateData: FederationState = JSON.parse(raw);
+    try {
+      return await this.completeCallback(cfg, query.code, stateData);
+    } catch (err) {
+      // The state is gone; a failure from here on still says which request it was for.
+      throw carryOAuthParams(err, stateData.oauthParams);
+    }
+  }
+
+  private async completeCallback(
+    cfg: ProviderConfig,
+    code: string,
+    stateData: FederationState,
+  ): Promise<FederationResult> {
     if (stateData.provider !== cfg.id) {
       throw refusal(new UnauthorizedException('State/provider mismatch'), 'unauthenticated', 'state_mismatch');
     }
 
     const endpoints = await this.providers.getEndpoints(cfg);
     const tokens = await this.providers.exchangeCode(cfg, endpoints, {
-      code: query.code,
+      code,
       codeVerifier: stateData.codeVerifier,
     });
     const profile = await this.providers.fetchProfile(cfg, endpoints, tokens);
@@ -187,10 +203,14 @@ export class FederationService {
     }
 
     const emailUser = profile.email
-      ? await this.prisma.user.findUnique({ where: { email: profile.email } })
+      ? await findUserByEmail(this.prisma, profile.email)
       : null;
 
     if (emailUser) return this.linkByEmail(emailUser, profile);
+    // Accounts that have the address in other spellings only: none is linked and no further one is made.
+    if (profile.email && profile.emailVerified && (await emailTaken(this.prisma, profile.email))) {
+      throw new FederationEmailConflictError(profile.email);
+    }
 
     return this.createFromProfile(profile, creation);
   }
@@ -298,7 +318,7 @@ export class FederationService {
 
   private snapshot(profile: NormalizedProfile) {
     return {
-      email: profile.email,
+      email: profile.email && normaliseEmail(profile.email),
       emailVerified: profile.emailVerified,
       displayName: profile.displayName,
       avatarUrl: profile.avatarUrl,

@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, buildAuthorizeUrl } from '@/lib/oauthHelpers'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import { Card, Button } from '@/components/ui'
 import { useT } from '@/lib/i18n'
 
@@ -23,6 +24,9 @@ function VerifyContent() {
   const verifyMagicLink = useCallback(async (token: string) => {
     try {
       const { data } = await api.post('/auth/email/verify', { token })
+      // Two-step sign-in: the link was the first step. The server keeps the
+      // /authorize request the link carried and hands it back after the code.
+      if (owesSecondStep(data)) return goToSecondStep()
       
       authStorage.save({
         accessToken: data.access_token,

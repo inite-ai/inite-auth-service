@@ -33,4 +33,14 @@ export interface CreateAuthorizationCodeInput {
   organization?: string;
   /** The customer-lane marker ('1'): only then does the hint make a customer. */
   customer?: string;
+  /**
+   * When the session behind this code was authenticated (`session.authAt`,
+   * epoch ms), or the sign-in moment on a path with no session. Stored on the
+   * code as the ID token's `auth_time`, and compared with what the request
+   * demanded (auth-freshness.service.ts). Unknown for a session older than
+   * the stamp: no `auth_time` then.
+   */
+  authAt?: number;
+  /** OIDC max_age of this request in seconds, when the caller has it. */
+  maxAge?: number;
 }

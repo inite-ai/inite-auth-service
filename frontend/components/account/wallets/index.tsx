@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { useT } from '@/lib/i18n'
 import { Button, Card, CardHeader, Badge, ConfirmDialog, CopyButton } from '@/components/ui'
 import { Row, EmptyState, formatRelativeDays } from '../shared'
-import { getChainIcon, formatAddress, getExplorerUrl } from './chains'
+import { getChainIcon, getChainLabel, formatAddress, getExplorerUrl } from './chains'
 import { useWalletLinking } from './use-wallet-linking'
 import { EvmWalletChooser } from '@/components/EvmWalletChooser'
 import type { LinkedWallet } from '../types'
@@ -106,7 +106,7 @@ export default function WalletsSection({
                   title={
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono">{formatAddress(wallet.address)}</span>
-                      <Badge variant="neutral">{wallet.chain}</Badge>
+                      <Badge variant="neutral">{getChainLabel(wallet.chain)}</Badge>
                       {wallet.isPrimary && (
                         <Badge variant="accent">{t('account.wallets.primary')}</Badge>
                       )}

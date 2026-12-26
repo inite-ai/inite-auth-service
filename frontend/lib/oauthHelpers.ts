@@ -34,6 +34,11 @@ export interface OAuthParams {
   organization?: string | null
   /** The customer-lane marker ('1'): a storefront's customer, passwordless only. */
   customer?: string | null
+  /**
+   * OIDC max_age (seconds): how recent the sign-in must be. Carried so the
+   * resumed request states it again; the server enforces it either way.
+   */
+  maxAge?: string | null
 }
 
 /**
@@ -71,6 +76,7 @@ const PASSTHROUGH: ReadonlyArray<readonly [string, keyof OAuthParams]> = [
   ['login_hint', 'loginHint'],
   ['organization', 'organization'],
   ['customer', 'customer'],
+  ['max_age', 'maxAge'],
 ]
 
 function applyPassthrough(url: URL, params: OAuthParams): void {
@@ -198,6 +204,7 @@ export async function requestConsent(accessToken: string, params: OAuthParams): 
     authorizationDetails: params.authorizationDetails ?? undefined,
     organization: params.organization ?? undefined,
     customer: params.customer === '1' ? '1' : undefined,
+    maxAge: params.maxAge ?? undefined,
   })
   if (!response.ok) return refusal(response)
   const data = await response.json()
@@ -249,6 +256,7 @@ export function extractOAuthParams(searchParams: Pick<URLSearchParams, 'get'>): 
     loginHint: searchParams.get('login_hint'),
     organization: searchParams.get('organization'),
     customer: searchParams.get('customer'),
+    maxAge: searchParams.get('max_age'),
   }
 }
 

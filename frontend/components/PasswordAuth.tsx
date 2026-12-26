@@ -19,6 +19,8 @@ import { useT } from '@/lib/i18n'
 import SignupSent from '@/components/SignupSent'
 import { useChallenge } from '@/components/Challenge'
 import { Input, Button, Card, CardHeader, FormError } from '@/components/ui'
+import { problemOfError } from '@/lib/problem'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 
 interface PasswordAuthProps {
   oauthParams: OAuthParams
@@ -82,6 +84,9 @@ export default function PasswordAuth({ oauthParams, initialMode = 'login' }: Pas
         setSentTo(email)
         return
       }
+
+      // Two-step sign-in: no token yet, the code is asked for on its own page.
+      if (owesSecondStep(data)) return goToSecondStep()
 
       toast.success(t('auth.password.success.login'))
 

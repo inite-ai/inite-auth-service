@@ -1,5 +1,6 @@
 import { ptSignin } from './signin/pt'
 import { ptReauth } from './reauth'
+import { ptSecondStep } from './second-step'
 import type { Dict } from './dictionary'
 import { ptAccount } from './account/pt'
 import { ptWallet } from './wallet/pt'
@@ -97,10 +98,15 @@ export const pt: Partial<Dict> = {
 
   // Social sign-in
   'auth.social.or': 'ou continue com',
+  'auth.social.error.samlNotConnected':
+    'Já existe uma conta com esse e-mail e ela não está conectada ao login da sua organização. Entre como você costuma entrar e depois conecte o login da sua organização na sua conta.',
   'auth.social.error.emailConflict':
     'Já existe uma conta com esse e-mail. Entre pelo método que você já usa e depois vincule este provedor nas configurações da conta.',
   'auth.social.error.failed': 'Não foi possível entrar com a rede social. Tente de novo.',
   'auth.social.error.telegram': 'Não foi possível entrar com o Telegram. Tente de novo.',
+  'auth.social.error.signupDisabled':
+    'No momento não é possível abrir contas novas por este meio. Se você já tem uma conta, entre como costuma entrar.',
+  'auth.social.error.signupLimited': 'Não é possível concluir agora. Tente mais tarde.',
 
   // OAuth consent screen
   'consent.header': 'Autorizar app',
@@ -260,6 +266,7 @@ export const pt: Partial<Dict> = {
   ...ptAccount,
   ...ptWallet,
   ...ptReauth,
+  ...ptSecondStep,
   ...ptMail,
   ...ptProblem,
 }

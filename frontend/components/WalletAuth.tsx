@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import { Button, Card, CardHeader, FormError } from '@/components/ui'
 import { discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { EvmWalletChooser } from '@/components/EvmWalletChooser'
@@ -81,6 +82,7 @@ export default function WalletAuth({ oauthParams }: WalletAuthProps) {
         { message, signature },
         { headers: challenge.headers() },
       )
+      if (owesSecondStep(data)) return goToSecondStep()
       toast.success(t('auth.otp.success'))
       authStorage.save({
         accessToken: data.access_token,

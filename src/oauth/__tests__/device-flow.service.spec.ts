@@ -227,7 +227,7 @@ describe('DeviceFlowService', () => {
       expect(result.status).toBe('approved');
       expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith({
         where: { id: 'd-1', status: 'pending' },
-        data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null },
+        data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null, authTime: null },
       });
     });
 
@@ -242,7 +242,23 @@ describe('DeviceFlowService', () => {
       await svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-1', passkeyAt });
       expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: passkeyAt },
+          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: passkeyAt, authTime: null },
+        }),
+      );
+    });
+
+    it('records when the approving session was authenticated, for the ID token auth_time', async () => {
+      prisma.deviceAuthorization.findUnique.mockResolvedValue({
+        id: 'd-1',
+        userCode: 'ABCD-EFGH',
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      const authAt = Date.now() - 90_000;
+      await svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-1', authAt });
+      expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null, authTime: new Date(authAt) },
         }),
       );
     });

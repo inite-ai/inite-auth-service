@@ -11,6 +11,7 @@ import { domainList, domainOrParentIn, emailDomain } from '../common/signup/disp
 import { registrableDomain } from '../common/signup/registrable-domain';
 import { ACCOUNT_STATE_SELECT, BANNED_HASH_PREFIX, isAccountDisabled } from './account-state';
 import { emailRequiredSince, VOUCHED_IDENTITY } from '../auth/email-required';
+import { findUserByEmail } from '../common/email-identity';
 
 /** The one name the removal of unverified accounts is logged under. */
 export const UNVERIFIED_PRUNE_EVENT = 'account.unverified.prune';
@@ -277,8 +278,7 @@ export class UnverifiedAccountsService {
    * an account was removed.
    */
   async removePending(email: string, reason: 'not_me' | 'displaced' = 'not_me'): Promise<boolean> {
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    const user = await findUserByEmail(this.prisma, email, {
       select: { id: true, did: true, emailVerified: true, ...ACCOUNT_STATE_SELECT },
     });
     if (!user || user.emailVerified || isAccountDisabled(user)) return false;

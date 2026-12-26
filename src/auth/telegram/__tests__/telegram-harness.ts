@@ -122,7 +122,7 @@ export function memoryPrisma() {
       ),
     },
     user: {
-      /** By id or DID (the link import); never by email, as the provider asserts none. */
+      /** By id or DID; never by email, as the provider asserts none. */
       findUnique: jest.fn(async ({ where }: { where: { id?: string; did?: string } }) => {
         const found = [...users.values()].find(
           (u) => (where.id && u.id === where.id) || (where.did && u.did === where.did),

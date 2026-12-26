@@ -24,6 +24,9 @@ import { SectionAnchor, SectionError } from '@/components/account/shared'
 import { useAccountData, type Loadable } from '@/components/account/use-account-data'
 import { AFTER_LOGIN_KEY } from '@/components/account/wallet-approve/use-site-approval'
 
+/** Only ever a path on this site, and only these pages. */
+const RESUMABLE = ['/account/wallet/approve?', '/verify-email?token=']
+
 export default function AccountPage() {
   const t = useT()
   const router = useRouter()
@@ -46,13 +49,14 @@ export default function AccountPage() {
 
   const currentUser = user.status === 'ready' ? user.data : null
 
-  // Back to a page that sent the person to sign in (the wallet approve page).
+  // Back to a page that sent the person to sign in: the wallet approve page,
+  // or the page of a mailed e-mail change link (app/verify-email).
   useEffect(() => {
     if (!token) return
     try {
       const next = sessionStorage.getItem(AFTER_LOGIN_KEY)
       sessionStorage.removeItem(AFTER_LOGIN_KEY)
-      if (next && next.startsWith('/account/wallet/approve?')) router.replace(next)
+      if (next && RESUMABLE.some((path) => next.startsWith(path))) router.replace(next)
     } catch {
       // storage off: nothing to resume
     }

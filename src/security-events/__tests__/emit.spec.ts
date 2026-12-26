@@ -286,7 +286,22 @@ describe('the security event emitter', () => {
         'step_up.refused': 120,
         'device.code_requested': 120,
         'device.refused': 120,
+        'token.refused': 120,
       });
+    });
+
+    it('a refused grant is held to its number only for what anybody can send', () => {
+      const refused = (reason: string) =>
+        inRequest(() => emitSecurityEvent({ event: 'token.refused', reason, clientId: 'c1' }));
+      for (let i = 0; i < 130; i += 1) refused('invalid_grant');
+      for (let i = 0; i < 10; i += 1) refused('invalid_request');
+      expect(captured.records).toHaveLength(120);
+      // A replayed code, a wrong verifier or a refused client takes more
+      // than a guess: every one is written, flood or not.
+      for (let i = 0; i < 130; i += 1) refused('code_replay');
+      for (let i = 0; i < 130; i += 1) refused('invalid_client');
+      expect(captured.records.filter((r) => r.reason === 'code_replay')).toHaveLength(130);
+      expect(captured.records.filter((r) => r.reason === 'invalid_client')).toHaveLength(130);
     });
   });
 

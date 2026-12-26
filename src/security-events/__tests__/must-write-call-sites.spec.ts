@@ -9,6 +9,7 @@ import {
   writtenEvents,
   type CapturedSecurityEvents,
 } from '../security-events.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * The changes that are written with their event (must-write.ts), at the
@@ -30,6 +31,7 @@ afterEach(() => captured.restore());
 
 function accountDb(user: Record<string, unknown>) {
   return withChangeTransaction({
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(async () => user),
       update: jest.fn(async () => user),
@@ -189,6 +191,7 @@ describe('client suspension', () => {
       oAuthClient: { findUnique: jest.fn(async () => client), update: jest.fn(async () => client), count: count(0) },
       refreshToken: { updateMany: count(4), findMany: jest.fn(async () => [{ userId: USER }]) },
       agent: { updateMany: count(1), findMany: jest.fn(async () => []) },
+      $queryRaw: emailLookup(),
       user: { findMany: jest.fn(async () => [{ did: 'did:key:u1' }]) },
       authorizationCode: { deleteMany: count(1) },
     });
@@ -228,6 +231,7 @@ describe('the partner role door', () => {
   function build() {
     const row = { id: USER, did: 'did:key:u1', metadata: { roles: ['user'] }, updatedAt: new Date(0) };
     const prisma = withChangeTransaction({
+      $queryRaw: emailLookup(),
       user: { findMany: jest.fn(async () => [row]), updateMany: count(1) },
     });
     const audit = auditMock();

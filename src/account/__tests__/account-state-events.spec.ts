@@ -1,3 +1,4 @@
+import { apiKeyTable } from '../../organizations/membership-end.test-fixture';
 import { withChangeTransaction } from '../../security-events/security-events.test-fixture';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -29,6 +30,7 @@ function accountPrisma(user: Record<string, unknown>) {
     refreshToken: { updateMany: jest.fn(async () => ({ count: 0 })) },
     magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     agent: { updateMany: jest.fn(async () => ({ count: 0 })) },
+    apiKey: apiKeyTable(),
   });
 }
 const redis = { set: async () => undefined, get: async () => null, del: async () => undefined };

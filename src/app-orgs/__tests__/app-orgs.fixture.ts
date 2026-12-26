@@ -1,3 +1,5 @@
+import { apiKeyTable, type KeyRow } from '../../organizations/membership-end.test-fixture';
+import type { SecurityEventRecord } from '../../security-events/catalogue';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OAuthAuditService } from '../../audit/oauth-audit.service';
@@ -11,7 +13,8 @@ import type { AppOrgsCaller } from '../app-orgs';
 /**
  * One in-memory store behind the real app-orgs services: organizations,
  * users, memberships, org roles and invites, with the unique slug, companyId
- * and tokenHash enforced the way Postgres does. API keys are never touched.
+ * and tokenHash enforced the way Postgres does, and the API keys issued for
+ * its people.
  */
 
 export type Org = { id: string; companyId: string; slug: string; name: string; metadata: unknown };
@@ -198,14 +201,8 @@ export function world(
   const members: Member[] = [];
   const roles: Role[] = [];
   const invites: Invite[] = [];
-  const forbidden = new Proxy(
-    {},
-    {
-      get: () => {
-        throw new Error('touched api keys');
-      },
-    },
-  );
+  const keys: KeyRow[] = [];
+  const events: SecurityEventRecord[] = [];
   const prisma: Record<string, unknown> = {
     organization: orgModel(orgs),
     user: {
@@ -217,11 +214,14 @@ export function world(
     membership: memberModel(members, orgs, users),
     orgRole: roleModel(roles),
     orgInvite: inviteModel(invites, orgs),
-    apiKey: forbidden,
+    apiKey: apiKeyTable(keys),
+    securityEvent: {
+      create: jest.fn(async ({ data }: { data: SecurityEventRecord }) => void events.push(data)),
+    },
     $queryRaw: jest.fn(async () => []),
   };
   // A transaction that throws leaves the store as it was, as Postgres rolls back.
-  const tables = [orgs, members, roles, invites] as unknown[][];
+  const tables = [orgs, members, roles, invites, keys, events] as unknown[][];
   prisma.$transaction = jest.fn(async (fn: (tx: unknown) => unknown): Promise<unknown> => {
     const before = tables.map((t) => t.map((row) => structuredClone(row)));
     try {
@@ -247,6 +247,8 @@ export function world(
     members,
     roles,
     invites,
+    keys,
+    events,
     audit,
     svc: {
       orgs: new AppOrgsService(core),

@@ -1,3 +1,4 @@
+import { apiKeyTable } from '../../organizations/membership-end.test-fixture';
 import { UnauthorizedException } from '@nestjs/common';
 import { AccountStateService } from '../../account/account-state.service';
 import { ClientSuspensionService } from '../../admin/client-suspension.service';
@@ -33,6 +34,7 @@ function account(user: Record<string, unknown>) {
     refreshToken: { updateMany: jest.fn(async () => ({ count: 2 })) },
     magicLink: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     agent: { updateMany: jest.fn(async () => ({ count: 1 })) },
+    apiKey: apiKeyTable(),
   });
   const redis = { set: jest.fn(async () => undefined), get: async () => null };
   const audit = {

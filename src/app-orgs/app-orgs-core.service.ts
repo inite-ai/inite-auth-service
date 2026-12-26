@@ -2,6 +2,8 @@ import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { SettingsService } from '../common/settings/settings.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { revokeMemberKeysIn } from '../organizations/membership-end';
+import type { SecurityEventActor, SecurityEventRecord } from '../security-events/catalogue';
 import { OAuthAuditService } from '../audit/oauth-audit.service';
 import {
   APP_ORGS_SCOPE,
@@ -173,17 +175,30 @@ export class AppOrgsCore {
     });
   }
 
-  /** Remove the person's membership, if any; never the last owner. */
-  async removeMembership(tx: Prisma.TransactionClient, orgId: string, userId: string) {
+  /**
+   * Remove the person's membership, if any; never the last owner. The keys
+   * issued for the person in the org are revoked with it; the answer is
+   * their events, to announce after the commit.
+   */
+  async removeMembership(
+    tx: Prisma.TransactionClient,
+    m: { orgId: string; userId: string; by: SecurityEventActor },
+  ): Promise<SecurityEventRecord[]> {
+    const { orgId, userId } = m;
     const where = { userId_organizationId: { userId, organizationId: orgId } };
     const existing = await tx.membership.findUnique({
       where,
       select: { role: true, status: true },
     });
-    if (!existing) return false;
+    if (!existing) return [];
     await this.keepAnOwner(tx, { orgId, userId }, existing);
     await tx.membership.delete({ where });
-    return true;
+    return revokeMemberKeysIn(tx, {
+      userId,
+      organizationId: orgId,
+      cause: 'member_removed',
+      actor: m.by,
+    });
   }
 
   /** Rule 7: leaving `existing` behind must leave another active owner. */

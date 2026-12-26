@@ -9,7 +9,10 @@ import api from '@/lib/api'
 import { walletConnectProjectId, discoverEvmWallets, type EvmWallet } from '@/lib/evm-wallets'
 import { useT } from '@/lib/i18n'
 
-/** EVM chain ids we can name; anything else links as generic ethereum. */
+/**
+ * Sent for servers older than the one that names the chain itself: a current
+ * server stores the chain its signed message names and does not read this.
+ */
 const CHAIN_BY_ID: Record<number, string> = { 137: 'polygon', 56: 'bsc' }
 
 export type LinkKind = 'evm' | 'ton'

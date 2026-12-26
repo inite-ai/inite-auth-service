@@ -85,6 +85,19 @@ export const esProblem: { readonly [K in keyof typeof enProblem]: string } = {
     'Este dispositivo no puede crear el tipo de llave de acceso que este sitio necesita (protegida con bloqueo de pantalla, PIN o biometría).',
   'passkey.browserUnsupported': 'Este navegador no admite llaves de acceso.',
 
+  'stepUp.title': 'Confirma que eres tú',
+  'stepUp.subtitle':
+    'Te enviamos por correo un código de seguridad de 6 dígitos. Introdúcelo para continuar.',
+  'stepUp.field': 'Código de 6 dígitos',
+  'stepUp.cta': 'Verificar y continuar',
+  'stepUp.cta.loading': 'Verificando…',
+  'stepUp.resend': 'Enviar el código de nuevo',
+  'stepUp.resend.loading': 'Enviando…',
+  'stepUp.sent': 'Código enviado. Revisa tu correo.',
+  'stepUp.sendFailed': 'No se pudo enviar el código. Revisa la conexión e inténtalo de nuevo.',
+  'stepUp.enterCode': 'Introduce el código de 6 dígitos',
+  'stepUp.verified': 'Confirmado',
+  'stepUp.invalid': 'El código es incorrecto o caducó. Pide uno nuevo.',
   'consent.error.generic': 'No se pudo completar el inicio de sesión en esta aplicación.',
   'consent.error.nothingGranted':
     'No se compartió nada con la aplicación. Inténtalo de nuevo o vuelve a la aplicación y empieza otra vez.',

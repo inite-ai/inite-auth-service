@@ -93,6 +93,18 @@ export const enProblem = {
   'passkey.browserUnsupported': 'This browser does not support passkeys.',
 
   // The consent page when the request was refused (app/consent/page.tsx).
+  'stepUp.title': 'Confirm it’s you',
+  'stepUp.subtitle': 'We emailed you a 6-digit security code. Enter it to continue.',
+  'stepUp.field': '6-digit code',
+  'stepUp.cta': 'Verify and continue',
+  'stepUp.cta.loading': 'Verifying…',
+  'stepUp.resend': 'Send the code again',
+  'stepUp.resend.loading': 'Sending…',
+  'stepUp.sent': 'Code sent. Check your email.',
+  'stepUp.sendFailed': 'Could not send a code. Check the connection and try again.',
+  'stepUp.enterCode': 'Enter the 6-digit code',
+  'stepUp.verified': 'Confirmed',
+  'stepUp.invalid': 'That code is wrong or has expired. Ask for a new one.',
   'consent.error.generic': 'The sign-in to this app could not be completed.',
   'consent.error.nothingGranted':
     'Nothing was shared with the app. You can try again, or go back to the app and start over.',

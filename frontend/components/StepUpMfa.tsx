@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
 import { Input, Button, Card, CardHeader } from '@/components/ui'
+import { useT } from '@/lib/i18n'
 
 interface StepUpMfaProps {
   oauthParams: OAuthParams
@@ -23,6 +24,7 @@ interface StepUpMfaProps {
  * flow (consent) or lands on the account page, mirroring the other methods.
  */
 export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
+  const t = useT()
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
@@ -42,9 +44,9 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
         { channel: 'email' },
         { headers: authHeader() },
       )
-      if (announce) toast.success('Code sent — check your email')
+      if (announce) toast.success(t('stepUp.sent'))
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Could not send a code')
+      toast.error(error.response?.data?.message || t('stepUp.sendFailed'))
     }
   }, [])
 
@@ -63,7 +65,7 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
   const verifyCode = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!/^\d{6}$/.test(code)) {
-      toast.error('Enter the 6-digit code')
+      toast.error(t('stepUp.enterCode'))
       return
     }
     setLoading(true)
@@ -73,14 +75,14 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
         { code },
         { headers: authHeader() },
       )
-      toast.success('Verified')
+      toast.success(t('stepUp.verified'))
       if (isOAuthFlow(oauthParams)) {
         window.location.href = buildConsentUrl(oauthParams)
       } else {
         router.push('/account')
       }
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Invalid or expired code')
+      toast.error(error.response?.data?.message || t('stepUp.invalid'))
     } finally {
       setLoading(false)
     }
@@ -91,14 +93,14 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
       <CardHeader
         icon={<ShieldCheck className="w-8 h-8 text-white" />}
         iconClassName="from-emerald-500 to-teal-600"
-        title="Confirm it’s you"
-        description="We emailed a 6-digit security code to raise your session’s assurance level."
+        title={t('stepUp.title')}
+        description={t('stepUp.subtitle')}
       />
 
       <form onSubmit={verifyCode} className="space-y-6">
         <Input
           type="text"
-          label="6-digit code"
+          label={t('stepUp.field')}
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           placeholder="123456"
@@ -113,7 +115,7 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
           disabled={code.length !== 6}
           icon={<ShieldCheck className="w-5 h-5" />}
         >
-          {loading ? 'Verifying…' : 'Verify & continue'}
+          {loading ? t('stepUp.cta.loading') : t('stepUp.cta')}
         </Button>
 
         <button
@@ -123,7 +125,7 @@ export default function StepUpMfa({ oauthParams }: StepUpMfaProps) {
           className="w-full inline-flex items-center justify-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
-          {resending ? 'Sending…' : 'Resend code'}
+          {resending ? t('stepUp.resend.loading') : t('stepUp.resend')}
         </button>
       </form>
     </Card>

@@ -159,7 +159,8 @@ describe('Telegram link tickets', () => {
 
   it('a Telegram user linked to another account moves to the one confirming now', async () => {
     const { webApp, controller, tg, existing, links } = make();
-    tg.db.users.set('acc-2', { id: 'acc-2', did: 'did:web:auth:acc-2', email: null, name: null });
+    // The account it leaves has an address, so it can still be signed in to.
+    tg.db.users.set('acc-2', { id: 'acc-2', did: 'did:web:auth:acc-2', email: 'two@x.io', name: null });
     const first = await ticketFor(webApp);
     await controller.link(person('acc-2'), { ticket: first.link_ticket });
 
@@ -185,6 +186,58 @@ describe('Telegram link tickets', () => {
     const moved = await controller.link(person(existing.id), { ticket });
     expect(moved.outcome).toBe('moved');
     expect(tg.db.identities[0]!.userId).toBe(existing.id);
+  });
+
+  describe('the last way into an account', () => {
+    const tgUser = {
+      id: '424242',
+      firstName: 'Ana',
+      lastName: null,
+      username: 'ana_s',
+      photoUrl: null,
+      languageCode: 'pt',
+      authDate: NOW,
+      hash: 'h',
+    };
+
+    /** An account whose only credential is the Telegram identity. */
+    async function telegramOnly() {
+      const made = make();
+      made.tg.db.users.set('acc-2', { id: 'acc-2', did: 'did:web:auth:acc-2', email: null, name: null });
+      const { link_ticket } = await ticketFor(made.webApp);
+      await made.controller.link(person('acc-2'), { ticket: link_ticket });
+      return made;
+    }
+
+    it('is not moved to another account', async () => {
+      const { controller, links, tg, existing } = await telegramOnly();
+      const ticket = await links.issueTicket(tgUser, tg.bots.byName('shop')!, 'inite-shop');
+
+      await expect(controller.link(person(existing.id), { ticket })).rejects.toBeInstanceOf(ConflictException);
+      expect(tg.db.identities[0]!.userId).toBe('acc-2');
+    });
+
+    it('is not unlinked; with another way in it is', async () => {
+      const { controller, tg } = await telegramOnly();
+
+      await expect(controller.unlink(person('acc-2'), {})).rejects.toBeInstanceOf(ConflictException);
+      await expect(controller.unlink(person('acc-2'), { telegram_id: '424242' })).rejects.toThrow(
+        'only way into the account',
+      );
+      expect(tg.db.identities).toHaveLength(1);
+
+      tg.db.users.get('acc-2')!.email = 'two@x.io';
+      expect(await controller.unlink(person('acc-2'), {})).toEqual({ removed: 1 });
+    });
+
+    it('a link that another request made first is a conflict, not a fault', async () => {
+      const { controller, links, tg, existing } = make();
+      const ticket = await links.issueTicket(tgUser, tg.bots.byName('shop')!, 'inite-shop');
+      tg.db.prisma.oAuthIdentity.create.mockRejectedValueOnce(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+      );
+      await expect(controller.link(person(existing.id), { ticket })).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   it('unlink takes Telegram off the account, and the next open is a ticket again', async () => {

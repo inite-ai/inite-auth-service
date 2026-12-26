@@ -24,6 +24,8 @@ export interface Call {
    * `null` sends none; a string is sent as it is.
    */
   challenge?: string | null;
+  /** Request headers a browser would send by itself (`accept-language`). */
+  headers?: Record<string, string>;
 }
 
 /** The doors that ask for a challenge token, and the action each is solved for (challenge.guard.ts). */
@@ -86,7 +88,7 @@ export class Visitor {
     for (const [k, v] of Object.entries(call.query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, v);
     }
-    const headers: Record<string, string> = { 'x-forwarded-for': this.ip };
+    const headers: Record<string, string> = { ...call.headers, 'x-forwarded-for': this.ip };
     if (this.cookies.size > 0) {
       headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     }

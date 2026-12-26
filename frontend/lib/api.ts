@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { authStorage } from './authStorage'
-import { translateIn } from './i18n/current'
+import { currentLocale, translateIn } from './i18n/current'
 import type { TKey } from './i18n/dictionary'
 import { contextOf, withShownMessage } from './problem-text'
 import { isReauthRequired, reauthDeclinedMessage, requestReauth } from './reauth'
@@ -17,6 +17,14 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
   withCredentials: true, // CRITICAL: Send and receive cookies for SSO
+})
+
+// The language on screen, said with every request: the server writes a mail
+// in it when the address has no account yet, and a new account starts with
+// it. `Accept-Language` is a header a page may set (Fetch: CORS-safelisted).
+api.interceptors.request.use((config) => {
+  if (typeof window !== 'undefined') config.headers.set('Accept-Language', currentLocale())
+  return config
 })
 
 type Retried = InternalAxiosRequestConfig & { reauthRetried?: boolean }

@@ -23,6 +23,8 @@ export interface AccountUser {
   bio?: string | null
   location?: string | null
   profession?: string | null
+  /** The language of the account's mail; null until one is known. */
+  locale?: string | null
   pendingEmailChange?: PendingEmailChange | null
   metadata?: { isAdmin?: boolean; isSuperadmin?: boolean; roles?: string[] } | null
   createdAt?: string

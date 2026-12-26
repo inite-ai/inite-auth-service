@@ -1,4 +1,5 @@
 import type { User } from '@prisma/client';
+import { asLocale, type Locale } from '../common/locale';
 import { readPendingEmailChange, type PendingEmailChange } from './pending-email-change';
 
 /**
@@ -21,6 +22,8 @@ export interface SelfProfile {
   bio: string | null;
   location: string | null;
   profession: string | null;
+  /** The language of the account's mail; null until one is known. */
+  locale: Locale | null;
   pendingEmailChange: PendingEmailChange | null;
   metadata: Record<string, unknown>;
   createdAt: Date;
@@ -49,6 +52,7 @@ export function selfProfile(user: User): SelfProfile {
     bio: user.bio,
     location: user.location,
     profession: user.profession,
+    locale: asLocale(user.locale),
     pendingEmailChange: readPendingEmailChange(user),
     metadata: selfMetadata(user.metadata),
     createdAt: user.createdAt,

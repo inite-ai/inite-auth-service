@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
-import { translate } from '@/lib/i18n/current'
+import { currentLocale, translate } from '@/lib/i18n/current'
+import { saveAccountLocale } from '@/lib/i18n/account-locale'
 import { problemTextOfError } from '@/lib/problem-text'
 import { asList } from './shared'
 import type { AccountUser, SecurityStatus, Passkey, LinkedWallet } from './types'
@@ -134,6 +135,10 @@ export function useAccountData() {
       router.push('/login')
       return
     }
+
+    // An account from before the language was kept (or opened where none was
+    // known) takes the one its owner is reading now. A stored choice is left alone.
+    if (user.status === 'fulfilled' && user.value.data?.locale == null) void saveAccountLocale(currentLocale())
 
     setState({
       user: toLoadable(user),

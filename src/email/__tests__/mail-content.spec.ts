@@ -5,6 +5,7 @@ import { EmailTransport } from '../email-transport.service';
 import { displayName, escapeHtml } from '../mail-text';
 import type { MailAdmission } from '../../common/mail-budget/mail-budget.service';
 import { openMailBudget, spentMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { mailLanguage } from '../mail-language.test-fixture';
 
 /**
  * What a mail may contain. The person who gets a mail is not always the
@@ -25,7 +26,7 @@ function build(proven: boolean) {
   };
   const budget = openMailBudget(proven);
   const notMe = { issue: jest.fn(async () => 'not-me-token') };
-  return { service: new EmailService(config as never, transport, budget, notMe as never), sent, budget };
+  return { service: new EmailService(config as never, transport, budget, notMe as never, mailLanguage()), sent, budget };
 }
 
 const admission = (proven: boolean): MailAdmission => ({ to: 'someone@mailbox.example', door: 'register', proven });
@@ -126,7 +127,7 @@ describe('a notice asks the budget like any other mail', () => {
     const config = { get: (_k: string, fallback?: string) => fallback };
     const transport = new EmailTransport(config as never);
     const sendEmail = jest.spyOn(transport, 'sendEmail');
-    const service = new EmailService(config as never, transport, spentMailBudget(), {} as never);
+    const service = new EmailService(config as never, transport, spentMailBudget(), {} as never, mailLanguage());
     await expect(service.sendAccountLocked({ email: 'a@mailbox.example' }, new Date())).resolves.toBe(false);
     await expect(service.sendFailedLoginThreshold({ email: 'a@mailbox.example' }, 5)).resolves.toBe(false);
     await expect(service.sendNewDeviceLogin({ email: 'a@mailbox.example' })).resolves.toBe(false);

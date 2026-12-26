@@ -6,6 +6,8 @@ import { MailBudgetService, type MailAdmission } from '../common/mail-budget/mai
 import { NotMeLinkService } from '../common/mail-budget/not-me-link.service';
 import { displayName } from './mail-text';
 import * as mails from './notice-mails';
+import { MailLanguageService } from './mail-language.service';
+import type { MailTexts } from './i18n';
 
 interface Recipient {
   email: string;
@@ -16,6 +18,10 @@ interface Recipient {
  * Per-message email helpers (welcome, magic-link, OTP, security notices…).
  * The SMTP transport + Handlebars engine live in EmailTransport; these methods
  * build the per-template context and delegate the actual send.
+ *
+ * Every mail is written in the recipient's language: the account's own when
+ * the address has an account, else the language of the request that asked
+ * for the mail, else English (mail-language.service.ts).
  *
  * Two rules hold for every mail (src/common/mail-budget):
  *  - a mail that carries a link or a code is sent only with a MailAdmission,
@@ -33,6 +39,7 @@ export class EmailService {
     private readonly transport: EmailTransport,
     private readonly budget: MailBudgetService,
     private readonly notMe: NotMeLinkService,
+    private readonly language: MailLanguageService,
   ) {}
 
   /** SMTP reachability probe (used by the health check). */
@@ -50,6 +57,11 @@ export class EmailService {
       url: this.frontend(),
       supportEmail: this.configService.get<string>('SUPPORT_EMAIL', 'support@example.com'),
     };
+  }
+
+  /** The sentences for a mail to this address that answers what the person at this request did. */
+  private texts(to: string): Promise<MailTexts> {
+    return this.language.textsFor(to, { fromRequest: true });
   }
 
   /** The name a mail under this admission may print, or undefined. */
@@ -74,20 +86,24 @@ export class EmailService {
   async sendWelcome(user: Recipient): Promise<boolean> {
     const admission = await this.budget.admit({ to: user.email, door: 'welcome' });
     if (!admission?.proven) return false;
+    const t = await this.texts(admission.to);
     const context = EMAIL_TEMPLATES.welcome.getContext({
+      t,
       user: { email: admission.to, name: this.nameFor(admission, user.name) },
       app: this.app(),
     });
     return await this.transport.sendTemplatedEmail({
       templateName: 'welcome-layout',
       to: admission.to,
-      subject: '[INITE] Welcome — your account has been created',
+      subject: t.welcome.subject,
       context,
     });
   }
 
   async sendMagicLink(admission: MailAdmission, magicLink: string, name?: string): Promise<boolean> {
+    const t = await this.texts(admission.to);
     const context = EMAIL_TEMPLATES.magicLink.getContext({
+      t,
       user: { email: admission.to, name: this.nameFor(admission, name) },
       magicLink,
       app: this.app(),
@@ -96,7 +112,7 @@ export class EmailService {
     return await this.transport.sendTemplatedEmail({
       templateName: 'magic-link-layout',
       to: admission.to,
-      subject: '[INITE] Your sign-in link',
+      subject: t.magicLink.subject,
       context,
     });
   }
@@ -111,7 +127,9 @@ export class EmailService {
     code: string,
     opts: { ttlMinutes: number; name?: string } = { ttlMinutes: 10 },
   ): Promise<boolean> {
-    const mail = mails.otpMail(code, opts.ttlMinutes, {
+    const mail = mails.otpMail(await this.texts(admission.to), {
+      code,
+      ttlMinutes: opts.ttlMinutes,
       name: this.nameFor(admission, opts.name) ?? null,
       notMeUrl: await this.notMeUrl(admission),
     });
@@ -119,7 +137,9 @@ export class EmailService {
   }
 
   async sendPasswordReset(admission: MailAdmission, resetUrl: string, name?: string): Promise<boolean> {
+    const t = await this.texts(admission.to);
     const context = EMAIL_TEMPLATES.passwordReset.getContext({
+      t,
       user: { email: admission.to, name: this.nameFor(admission, name) },
       resetUrl,
       app: this.app(),
@@ -127,7 +147,7 @@ export class EmailService {
     return await this.transport.sendTemplatedEmail({
       templateName: 'password-reset-layout',
       to: admission.to,
-      subject: '[INITE] Reset your password',
+      subject: t.passwordReset.subject,
       context,
     });
   }
@@ -135,7 +155,7 @@ export class EmailService {
   async sendEmailVerification(admission: MailAdmission, verificationLink: string): Promise<boolean> {
     return await this.transport.sendEmail({
       to: admission.to,
-      ...mails.verificationMail(verificationLink, await this.notMeUrl(admission)),
+      ...mails.verificationMail(await this.texts(admission.to), verificationLink, await this.notMeUrl(admission)),
     });
   }
 
@@ -143,7 +163,11 @@ export class EmailService {
   async sendEmailChangeVerification(admission: MailAdmission, verificationLink: string): Promise<boolean> {
     return await this.transport.sendEmail({
       to: admission.to,
-      ...mails.emailChangeVerificationMail(verificationLink, await this.notMeUrl(admission)),
+      ...mails.emailChangeVerificationMail(
+        await this.texts(admission.to),
+        verificationLink,
+        await this.notMeUrl(admission),
+      ),
     });
   }
 
@@ -154,25 +178,38 @@ export class EmailService {
   async sendAlreadyRegistered(email: string): Promise<boolean> {
     const admission = await this.budget.admit({ to: email, door: 'register-existing', limitProven: true });
     if (!admission?.proven) return false;
-    return await this.transport.sendEmail({ to: admission.to, ...mails.alreadyRegisteredMail(this.frontend()) });
+    return await this.transport.sendEmail({
+      to: admission.to,
+      ...mails.alreadyRegisteredMail(await this.texts(admission.to), this.frontend()),
+    });
   }
 
   /**
    * A notice to the account's own address. The account may never have
    * proven it, so a notice asks the budget like any other mail; to a proven
    * address it is always sent.
+   *
+   * `byOwner` false: somebody else may have caused the notice, and the
+   * language of their request is not taken for it.
    */
-  private async notice(user: Recipient, build: (name: string | null) => mails.Mail): Promise<boolean> {
+  private async notice(
+    user: Recipient,
+    build: (t: MailTexts, name: string | null) => mails.Mail,
+    byOwner = true,
+  ): Promise<boolean> {
     const admission = await this.budget.admit({ to: user.email, door: 'notice' });
     if (!admission) return false;
-    const mail = build(this.nameFor(admission, user.name) ?? null);
+    const t = await this.language.textsFor(admission.to, { fromRequest: byOwner });
+    const mail = build(t, this.nameFor(admission, user.name) ?? null);
     return await this.transport.sendEmail({ to: admission.to, ...mail });
   }
 
   async sendNewDeviceLogin(user: Recipient, deviceInfo?: string): Promise<boolean> {
     const admission = await this.budget.admit({ to: user.email, door: 'notice' });
     if (!admission) return false;
+    const t = await this.texts(admission.to);
     const context = EMAIL_TEMPLATES.newDeviceLogin.getContext({
+      t,
       user: { email: admission.to, name: this.nameFor(admission, user.name) },
       app: this.app(),
       deviceInfo,
@@ -180,24 +217,26 @@ export class EmailService {
     return await this.transport.sendTemplatedEmail({
       templateName: 'new-device-layout',
       to: admission.to,
-      subject: '[INITE] Sign-in from new device',
+      subject: t.newDevice.subject,
       context,
     });
   }
 
   /** Security: tell the address being replaced (notice-mails.ts). */
   sendEmailChangeNotice(oldEmail: string, newEmail: string, stage: 'requested' | 'completed'): Promise<boolean> {
-    return this.notice({ email: oldEmail }, () => mails.emailChangeNoticeMail(newEmail, stage, this.frontend()));
+    return this.notice({ email: oldEmail }, (t) =>
+      mails.emailChangeNoticeMail(t, { newEmail, stage, frontend: this.frontend() }),
+    );
   }
 
   /** Security: a passkey was added to or removed from the account. */
   sendPasskeyChanged(user: Recipient, change: 'added' | 'removed'): Promise<boolean> {
-    return this.notice(user, (name) => mails.passkeyChangedMail(name, change, this.frontend()));
+    return this.notice(user, (t, name) => mails.passkeyChangedMail(t, { name, change, frontend: this.frontend() }));
   }
 
   /** Security: notify on password change. */
   sendPasswordChanged(user: Recipient): Promise<boolean> {
-    return this.notice(user, (name) => mails.passwordChangedMail(name, this.frontend()));
+    return this.notice(user, (t, name) => mails.passwordChangedMail(t, { name, frontend: this.frontend() }));
   }
 
   /**
@@ -206,7 +245,11 @@ export class EmailService {
    * password, enable 2FA) before the next attempt actually succeeds.
    */
   sendFailedLoginThreshold(user: Recipient, attemptCount: number): Promise<boolean> {
-    return this.notice(user, (name) => mails.failedLoginThresholdMail(name, attemptCount, this.frontend()));
+    return this.notice(
+      user,
+      (t, name) => mails.failedLoginThresholdMail(t, { name, attemptCount, frontend: this.frontend() }),
+      false,
+    );
   }
 
   /**
@@ -215,7 +258,11 @@ export class EmailService {
    * unlock path (password reset) without contacting support.
    */
   sendAccountLocked(user: Recipient, lockedUntil: Date): Promise<boolean> {
-    return this.notice(user, (name) => mails.accountLockedMail(name, lockedUntil, this.frontend()));
+    return this.notice(
+      user,
+      (t, name) => mails.accountLockedMail(t, { name, lockedUntil, frontend: this.frontend() }),
+      false,
+    );
   }
 
   /**
@@ -223,8 +270,8 @@ export class EmailService {
    * their account for the first time.
    */
   sendOAuthConsentGranted(user: Recipient, clientName: string, scopes: string[]): Promise<boolean> {
-    return this.notice(user, (name) =>
-      mails.consentGrantedMail(name, { clientName, scopes }, this.frontend()),
+    return this.notice(user, (t, name) =>
+      mails.consentGrantedMail(t, { name, clientName, scopes, frontend: this.frontend() }),
     );
   }
 }

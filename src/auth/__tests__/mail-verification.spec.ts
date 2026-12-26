@@ -18,6 +18,7 @@ import { EmailService } from '../../email/email.service';
 import { EmailTransport, TRANSACTIONAL_HEADERS } from '../../email/email-transport.service';
 import { htmlToText } from '../../email/mail-text';
 import { emailLookup } from '../../common/email-identity.test-fixture';
+import { mailLanguage } from '../../email/mail-language.test-fixture';
 
 let log: jest.SpyInstance;
 let warn: jest.SpyInstance;
@@ -461,7 +462,7 @@ describe('what a mail to an unproven address carries', () => {
       sendMail: async (mail: { html: string; text: string; headers: unknown }) => (sent.push(mail), { messageId: 'm' }),
     };
     const notMe = { issue: jest.fn(async () => 'NOTME') };
-    const service = new EmailService(config as never, transport, openMailBudget(proven), notMe as never);
+    const service = new EmailService(config as never, transport, openMailBudget(proven), notMe as never, mailLanguage());
     return { service, sent, admission: { to: 'a@mailbox.example', door: 'register' as const, proven } };
   }
 

@@ -128,13 +128,21 @@ export class ClientAuthService {
    * its secret, or by its id alone when it is public.
    */
   async authenticateCaller(body: ClientAuthBody, audiences: string[]): Promise<OAuthClient> {
-    if (body.client_assertion) return this.authenticate({ body, audiences });
+    const viaAssertion = await this.tryAssertion(body, audiences);
+    if (viaAssertion) return viaAssertion;
     const client = await this.registry.validateClientWithSecret(body.client_id ?? '', body.client_secret ?? '');
     // No downgrade, as at the token endpoint: a key client does not get in with a secret.
     if (client.tokenEndpointAuthMethod === 'private_key_jwt') {
       throw new UnauthorizedException('client must authenticate with private_key_jwt');
     }
     return client;
+  }
+
+  /** The client its assertion proves, or null when the request carries none: the caller then goes on to the secret. */
+  private async tryAssertion(body: ClientAuthBody, audiences: string[]): Promise<OAuthClient | null> {
+    return typeof body.client_assertion === 'string' && body.client_assertion.length > 0
+      ? this.authenticate({ body, audiences })
+      : null;
   }
 
   /** Acceptable `aud` values for an assertion sent to the PAR endpoint. */

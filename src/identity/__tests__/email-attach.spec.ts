@@ -14,6 +14,7 @@ import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
 } from '../../security-events/security-events.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * An account created by wallet or Telegram adds its first e-mail address.
@@ -44,6 +45,7 @@ function build(
 ) {
   const account = opts.account ?? ACCOUNT;
   const prisma = {
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(async (args: { where: { id?: string; email?: string } }) =>
         args.where.id ? account : (opts.taken ?? null),
@@ -192,6 +194,7 @@ describe('asking for a link to a first address', () => {
 describe('requests waiting at one domain make room for a newer one', () => {
   function unverified(older: Array<{ id: string }>, env: Record<string, string> = {}) {
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findMany: jest.fn(async () => older),
         updateMany: jest.fn(async () => ({ count: older.length })),
@@ -228,6 +231,7 @@ describe('the mailed link adds the address', () => {
       pendingEmailExpires: new Date(Date.now() + 60_000),
     };
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         findFirst: jest.fn(async () => null),
         findUnique: jest.fn(async () => pending),
@@ -301,6 +305,7 @@ describe('accounts that never add an address', () => {
   const NOW = new Date('2026-12-10T00:00:00Z');
   function unverified(env: Record<string, string>) {
     const prisma = {
+      $queryRaw: emailLookup(),
       user: {
         count: jest.fn(async () => 4),
         findMany: jest.fn(async () => [{ id: 'a' }, { id: 'b' }]),

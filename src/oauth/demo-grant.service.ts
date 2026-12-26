@@ -12,6 +12,7 @@ import { ConsentService } from './consent.service';
 import { TokenRequestBody } from './dto/oauth-requests';
 import { AuditCtx } from './token-support';
 import { TokenMintService } from '../tokens/token-mint.service';
+import { findUserByEmail } from '../common/email-identity';
 import {
   DemoRefused,
   DEMO_ISSUED_TOKEN_TYPE,
@@ -155,8 +156,7 @@ export class DemoGrantService {
    * a membership row that says more is refused, not issued.
    */
   private async demoUser(persona: DemoPersona): Promise<{ user: User; org: Organization; role: string }> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: persona.email },
+    const user = await findUserByEmail(this.prisma, persona.email, {
       include: {
         memberships: {
           where: { organizationId: DEMO_ORG_ID, status: 'active' },

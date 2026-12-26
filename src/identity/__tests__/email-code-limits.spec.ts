@@ -9,6 +9,7 @@ import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
 } from '../../security-events/security-events.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 type Row = Record<string, unknown> & { id: string };
 const yieldOnce = () => new Promise<void>((r) => setImmediate(r));
@@ -35,6 +36,7 @@ function build(settings: Record<string, string | undefined> = {}, account: Parti
     return true;
   };
   const prisma = {
+    $queryRaw: emailLookup(),
     user: {
       findUnique: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
         await yieldOnce();

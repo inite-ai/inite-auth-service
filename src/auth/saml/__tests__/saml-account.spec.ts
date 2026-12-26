@@ -2,6 +2,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { SamlAccountService } from '../saml-account.service';
 import { SamlAdminController } from '../saml-admin.controller';
 import { SuperadminGuard } from '../../guards/superadmin.guard';
+import { emailLookup } from '../../../common/email-identity.test-fixture';
 
 /**
  * A SAML connection belongs to one tenant: it signs in and links members of
@@ -33,6 +34,7 @@ describe('a tenant SAML connection reaches its own tenant only', () => {
         update: jest.fn(async () => ({})),
         create: jest.fn(async () => ({})),
       },
+      $queryRaw: emailLookup(),
       user: { findUnique: jest.fn(async () => opts.byEmail ?? null), update: jest.fn() },
       membership: { findUnique: jest.fn(async () => opts.membership ?? null), create: jest.fn(async () => ({})) },
     };

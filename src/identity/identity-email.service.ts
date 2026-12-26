@@ -14,6 +14,7 @@ import { EmailCodeLimitsService } from './email-code-limits.service';
 import { emitSecurityEvent } from '../security-events/emit';
 import { refusal } from '../common/problem/refusal';
 import { noteAttempt } from '../security-events/attempt';
+import { emailTaken, emailToStore, normaliseEmail } from '../common/email-identity';
 
 const NO_PENDING_CHANGE = {
   pendingEmail: null,
@@ -91,7 +92,7 @@ export class IdentityEmailService {
 
     await this.signupPolicy.assertMayRegister(newEmail, 'email-change');
 
-    const existingUser = await this.prisma.user.findUnique({ where: { email: newEmail } });
+    const existingUser = await emailTaken(this.prisma, newEmail);
     if (existingUser) {
       // An account with no address yet is answered as at its own step
       // (email-attach.service.ts): not told whose the address is.
@@ -117,7 +118,7 @@ export class IdentityEmailService {
     await this.prisma.user.update({
       where: { id: userId },
       data: {
-        pendingEmail: newEmail,
+        pendingEmail: normaliseEmail(newEmail),
         pendingEmailTokenHash: mailedTokenHash(token),
         pendingEmailExpires: expires,
       },
@@ -365,10 +366,11 @@ export class IdentityEmailService {
     try {
       // Conditional on the hash, so a link completes one change once; the
       // unique index on `email` refuses an address registered in between.
+      const email = await emailToStore(this.prisma, user.pendingEmail, user);
       const { count } = await this.prisma.user.updateMany({
         where: { id: user.id, pendingEmailTokenHash: tokenHash },
         data: {
-          email: user.pendingEmail,
+          email,
           emailVerified: true,
           ...NO_PENDING_CHANGE,
           // A reset link mailed to the old address dies with it.

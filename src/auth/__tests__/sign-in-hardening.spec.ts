@@ -5,6 +5,7 @@ import { OtpService } from '../otp/otp.service';
 import { PasskeyNoticeService } from '../passkey-notice.service';
 import { TelegramLinkService } from '../telegram/telegram-link.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 describe('step-up: two factors are two classes of factor', () => {
   const stepUp = new StepUpService();
@@ -21,7 +22,7 @@ describe('step-up: two factors are two classes of factor', () => {
 
   it('an SMS step-up code is not sent to a number the caller supplies', async () => {
     const sms = { enabled: true, send: jest.fn(async () => true) };
-    const prisma = { user: { findUnique: async () => ({ email: 'a@example.com', name: null }) } };
+    const prisma = { $queryRaw: emailLookup(), user: { findUnique: async () => ({ email: 'a@example.com', name: null }) } };
     const otp = new OtpService(prisma as never, {} as never, {} as never, {} as never, sms as never, {} as never, undefined, openMailBudget());
     await expect(otp.requestMfaCode('u1', 'sms', '+14155550123')).rejects.toThrow('no verified phone number');
     expect(sms.send).not.toHaveBeenCalled();
@@ -53,6 +54,7 @@ describe('federation', () => {
     const identity = { createIdentity: jest.fn(async () => ({ id: 'n', did: 'd', email: null, name: null })) };
     const prisma = {
       oAuthIdentity: { findUnique: async () => null, create: jest.fn(async () => ({})) },
+      $queryRaw: emailLookup(),
       user: { findUnique: async () => null, update: jest.fn() },
     };
     const federation = new FederationService(prisma as never, {} as never, identity as never, {} as never);
@@ -70,7 +72,7 @@ describe('a passkey added or removed is audited and mailed', () => {
   it.each(['added', 'removed'] as const)('%s', async (change) => {
     const audit = { record: jest.fn(async () => undefined) };
     const email = { sendPasskeyChanged: jest.fn(async () => true) };
-    const prisma = { user: { findUnique: async () => ({ did: 'did:key:u', email: 'a@example.com', name: null }) } };
+    const prisma = { $queryRaw: emailLookup(), user: { findUnique: async () => ({ did: 'did:key:u', email: 'a@example.com', name: null }) } };
     await new PasskeyNoticeService(prisma as never, email as never, audit as never).changed('u1', change, 'pk1');
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ event: `passkey.${change}`, sub: 'did:key:u', metadata: { userId: 'u1', passkeyId: 'pk1' } }),
@@ -87,6 +89,7 @@ describe('Telegram import door', () => {
       'did:key:user': { id: 'u', metadata: null, disabledAt: null },
     };
     const prisma = {
+      $queryRaw: emailLookup(),
       user: { findUnique: async ({ where }: { where: { did: string } }) => rows[where.did] ?? null },
       oAuthIdentity: { findUnique: async () => null, create: jest.fn(async () => ({})) },
     };

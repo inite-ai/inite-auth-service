@@ -12,6 +12,7 @@ import { AccountStateService, requireAccountState } from '../account/account-sta
 import { mailedTokenHash } from '../identity/pending-email-change';
 import { refusal } from '../common/problem/refusal';
 import { noteAttempt } from '../security-events/attempt';
+import { findUserByEmail, normaliseEmail } from '../common/email-identity';
 
 @Injectable()
 export class MagicLinkService {
@@ -37,12 +38,12 @@ export class MagicLinkService {
     const expiresAt = new Date();
     expiresAt.setMinutes(expiresAt.getMinutes() + 15);
 
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    const existingUser = await findUserByEmail(this.prisma, email);
 
     await this.prisma.magicLink.create({
       data: {
         token: mailedTokenHash(token),
-        email,
+        email: normaliseEmail(email),
         userId: existingUser?.id,
         purpose,
         expiresAt,

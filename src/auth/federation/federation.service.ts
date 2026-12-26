@@ -16,6 +16,7 @@ import { SignupPolicyService, type CreationChallenge } from '../../common/signup
 import { TELEGRAM_PROVIDER } from '../telegram/contracts/telegram-provider';
 import { logAccountCreated, type SignupDoor } from '../../common/signup/account-created';
 import { refusal } from '../../common/problem/refusal';
+import { emailTaken, findUserByEmail, normaliseEmail } from '../../common/email-identity';
 
 const STATE_TTL_SECONDS = 600; // 10 min to complete the round-trip
 const STATE_KEY = (state: string) => `federation:state:${state}`;
@@ -187,10 +188,14 @@ export class FederationService {
     }
 
     const emailUser = profile.email
-      ? await this.prisma.user.findUnique({ where: { email: profile.email } })
+      ? await findUserByEmail(this.prisma, profile.email)
       : null;
 
     if (emailUser) return this.linkByEmail(emailUser, profile);
+    // Accounts that have the address in other spellings only: none is linked and no further one is made.
+    if (profile.email && profile.emailVerified && (await emailTaken(this.prisma, profile.email))) {
+      throw new FederationEmailConflictError(profile.email);
+    }
 
     return this.createFromProfile(profile, creation);
   }
@@ -298,7 +303,7 @@ export class FederationService {
 
   private snapshot(profile: NormalizedProfile) {
     return {
-      email: profile.email,
+      email: profile.email && normaliseEmail(profile.email),
       emailVerified: profile.emailVerified,
       displayName: profile.displayName,
       avatarUrl: profile.avatarUrl,

@@ -1,5 +1,6 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { refusal } from '../common/problem/refusal';
+import { tokenRefusal } from '../security-events/token-refusal';
 
 /**
  * Whether an account may be used at all.
@@ -72,10 +73,13 @@ export const accountDisabled = (): UnauthorizedException =>
 
 /** RFC 6749 §5.2, at the token endpoint: nothing a disabled account holds is a grant. */
 export const accountDisabledNoGrant = (): BadRequestException =>
-  new BadRequestException({
-    error: 'invalid_grant',
-    error_description: 'The grant is no longer valid',
-  });
+  tokenRefusal(
+    new BadRequestException({
+      error: 'invalid_grant',
+      error_description: 'The grant is no longer valid',
+    }),
+    { reason: 'account_disabled' },
+  );
 
 /** Throws on a row that is disabled. The row must carry ACCOUNT_STATE_SELECT. */
 export function assertAccountActive(user: AccountStateRow | null | undefined): void {

@@ -12,6 +12,8 @@ import { ConsentService } from './consent.service';
 import { TokenRequestBody } from './dto/oauth-requests';
 import { AuditCtx } from './token-support';
 import { TokenMintService } from '../tokens/token-mint.service';
+import { findUserByEmail } from '../common/email-identity';
+import { DemoGrantBudget } from './demo-grant-budget.service';
 import {
   DemoRefused,
   DEMO_ISSUED_TOKEN_TYPE,
@@ -82,6 +84,8 @@ export class DemoGrantService {
     // Optional: unit fixtures build this service without it, and it then
     // mints over the JwtService it was given (TokenMintService.over).
     @Optional() tokenMint?: TokenMintService,
+    // Optional for the same reason; without it only the address is limited.
+    @Optional() private readonly budget?: DemoGrantBudget,
   ) {
     this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
   }
@@ -89,6 +93,8 @@ export class DemoGrantService {
   async issue(input: DemoGrantInput): Promise<DemoTokenResponse> {
     const { client, ctx } = input;
     const named = demoPersonaKey(input.body.subject_token);
+    // The client has authenticated: its own budget is counted from here.
+    await this.budget?.spend(client.clientId);
     try {
       const { persona, scopes } = this.assertAllowed(client, named);
       const user = await this.demoUser(persona);
@@ -155,8 +161,7 @@ export class DemoGrantService {
    * a membership row that says more is refused, not issued.
    */
   private async demoUser(persona: DemoPersona): Promise<{ user: User; org: Organization; role: string }> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: persona.email },
+    const user = await findUserByEmail(this.prisma, persona.email, {
       include: {
         memberships: {
           where: { organizationId: DEMO_ORG_ID, status: 'active' },

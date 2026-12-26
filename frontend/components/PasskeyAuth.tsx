@@ -10,6 +10,7 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, isOAuthFlow, buildConsentUrl } from '@/lib/oauthHelpers'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import { passkeyFailureMessage } from '@/lib/passkey-messages'
 import { usePasskeySignIn } from '@/components/passkey/use-passkey-sign-in'
 import { validateEmail } from '@/lib/validation'
@@ -115,6 +116,9 @@ export default function PasskeyAuth({ oauthParams, initialMode = 'login' }: Pass
       // Proves the address, creates the account if there is none, and starts
       // the session — the same call the email-code sign-in makes.
       const { data } = await api.post('/auth/otp/verify', { email, code })
+      // The address belongs to an account with two-step sign-in: it signs in
+      // first, and adds a passkey from its account page.
+      if (owesSecondStep(data)) return goToSecondStep()
       signedInToken.current = data.access_token
       authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
     } catch (error: any) {

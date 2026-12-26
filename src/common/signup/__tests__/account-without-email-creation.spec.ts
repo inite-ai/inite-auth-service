@@ -12,6 +12,7 @@ import {
   captureSecurityEvents,
   type CapturedSecurityEvents,
 } from '../../../security-events/security-events.test-fixture';
+import { emailLookup } from '../../email-identity.test-fixture';
 
 /**
  * A first sign-in by wallet or Telegram creates an account with no e-mail
@@ -222,6 +223,7 @@ describe('a first sign-in through a provider or Telegram', () => {
   function federation(policy: SignupPolicyService) {
     const prisma = {
       oAuthIdentity: { findUnique: jest.fn(async () => null), create: jest.fn(async () => ({})) },
+      $queryRaw: emailLookup(),
       user: { findUnique: jest.fn(async () => null), update: jest.fn(async () => user) },
     };
     const identity = { createIdentity: jest.fn(async () => user) };

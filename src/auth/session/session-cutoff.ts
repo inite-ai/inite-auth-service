@@ -31,6 +31,20 @@ export async function cutSessions(
   await redis.set(KEY(userId), String(at), CUTOFF_TTL_SECONDS);
 }
 
+/**
+ * When the account's sessions were last ended, in ms, or null. Throws when
+ * the store cannot be read: the caller decides what an unknown cutoff means.
+ */
+export async function sessionCutoff(
+  redis: Pick<CutoffStore, 'get'>,
+  userId: string,
+): Promise<number | null> {
+  const raw = await redis.get(KEY(userId));
+  if (raw === null) return null;
+  const cutoff = Number(raw);
+  return Number.isFinite(cutoff) ? cutoff : Number.POSITIVE_INFINITY;
+}
+
 /** The stamp every session-binding path writes next to `userId`. */
 export function stampSession(session: { authAt?: number }): void {
   session.authAt = Date.now();

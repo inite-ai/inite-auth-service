@@ -14,7 +14,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { WalletAuthService } from './wallet-auth.service';
 import { AuthService } from '../auth.service';
-import { establishSession } from '../session/establish-session';
+import { completeFirstFactor } from '../session/first-factor';
 import { SiweChallengeDto } from './dto/siwe-challenge.dto';
 import { SiweVerifyDto } from './dto/siwe-verify.dto';
 import { Access } from '../../access/access.decorator';
@@ -78,11 +78,16 @@ export class WalletAuthController {
       route: 'POST /v1/auth/wallet/siwe/verify',
     });
 
-    await establishSession(req, res, {
+    const step = await completeFirstFactor(req, res, {
       sessionSecret: this.sessionSecret,
       userId: user.id,
       amr: ['siwe'],
+      door: 'wallet',
     });
+    if (step.pending) {
+      res.json(step.answer);
+      return;
+    }
     const accessToken = this.authService.generateTokenForUser(user);
 
     res.json({

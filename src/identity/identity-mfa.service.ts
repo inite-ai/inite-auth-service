@@ -8,13 +8,23 @@ import * as bcrypt from 'bcryptjs';
 import * as speakeasy from 'speakeasy';
 import * as QRCode from 'qrcode';
 import { refusal } from '../common/problem/refusal';
+import { SecondFactorService } from './second-factor.service';
+
+/** One after another with the asynchronous hash, which yields between rounds: ten synchronous ones held every other request. */
+async function hashBackupCodes(codes: string[]): Promise<string[]> {
+  const hashes: string[] = [];
+  for (const code of codes) hashes.push(await bcrypt.hash(code, 10));
+  return hashes;
+}
 
 @Injectable()
 export class IdentityMfaService {
+  // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
     private readonly prisma: PrismaService,
     private readonly identityService: IdentityService,
     private readonly fieldCrypto: FieldCrypto,
+    private readonly secondFactor: SecondFactorService,
   ) {}
 
   /**
@@ -51,7 +61,7 @@ export class IdentityMfaService {
       passkeysCount: user.passkeys.length,
       walletsCount: user.wallets.length,
       emailVerified: user.emailVerified,
-      // Codes are consumed one-per-use by verify2FA. Surfacing the count
+      // Codes are consumed one per use (second-factor.service.ts). Surfacing the count
       // lets the UI warn before the user runs out and locks themselves out.
       backupCodesRemaining: countBackupCodes(user.metadata),
     };
@@ -84,7 +94,7 @@ export class IdentityMfaService {
     }
 
     const backupCodes = generateBackupCodes();
-    await this.storeBackupCodes(userId, backupCodes.map((c) => bcrypt.hashSync(c, 10)));
+    await this.storeBackupCodes(userId, await hashBackupCodes(backupCodes));
 
     return { backupCodes };
   }
@@ -136,16 +146,9 @@ export class IdentityMfaService {
       throw new BadRequestException('2FA is already enabled');
     }
 
-    const verified = speakeasy.totp.verify({
-      secret: this.fieldCrypto.decrypt(user.twoFactorSecret),
-      encoding: 'base32',
-      token: code,
-      window: 2,
-    });
-
-    if (!verified) {
-      throw refusal(new BadRequestException('Invalid verification code'), 'invalid_code', 'second_factor_failed');
-    }
+    // Counted per account and taken once, as at sign-in: the code that turns
+    // two-factor on does not also complete a sign-in.
+    await this.secondFactor.verifyAuthenticator(userId, user.twoFactorSecret, code);
 
     const backupCodes = generateBackupCodes();
 
@@ -153,7 +156,7 @@ export class IdentityMfaService {
       where: { id: userId },
       data: { twoFactorEnabled: true },
     });
-    await this.storeBackupCodes(userId, backupCodes.map((c) => bcrypt.hashSync(c, 10)));
+    await this.storeBackupCodes(userId, await hashBackupCodes(backupCodes));
 
     return { success: true, backupCodes };
   }
@@ -182,16 +185,7 @@ export class IdentityMfaService {
       }
     }
 
-    const verified = speakeasy.totp.verify({
-      secret: this.fieldCrypto.decrypt(user.twoFactorSecret!),
-      encoding: 'base32',
-      token: code,
-      window: 2,
-    });
-
-    if (!verified) {
-      throw refusal(new BadRequestException('Invalid 2FA code'), 'invalid_code', 'second_factor_failed');
-    }
+    await this.secondFactor.verifyAuthenticator(userId, user.twoFactorSecret!, code);
 
     // Drop the recovery codes with the factor. Leaving the hashes behind
     // meant a later re-enable silently inherited the old set, and the codes
@@ -201,48 +195,9 @@ export class IdentityMfaService {
       data: { twoFactorEnabled: false, twoFactorSecret: null },
     });
     await this.storeBackupCodes(userId, []);
+    await this.secondFactor.forget(userId);
 
     return { success: true };
-  }
-
-  /**
-   * Verify 2FA code during login
-   */
-  async verify2FA(userId: string, code: string): Promise<{ verified: boolean }> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true, twoFactorSecret: true, twoFactorEnabled: true, metadata: true },
-    });
-
-    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
-      throw new BadRequestException('2FA is not enabled for this user');
-    }
-
-    const verified = speakeasy.totp.verify({
-      secret: this.fieldCrypto.decrypt(user.twoFactorSecret),
-      encoding: 'base32',
-      token: code,
-      window: 2,
-    });
-
-    if (verified) {
-      await this.reencryptIfLegacy(userId, user.twoFactorSecret);
-      return { verified: true };
-    }
-
-    const meta = user.metadata as Record<string, unknown> | null;
-    const rawCodes = meta?.['backupCodes'];
-    const backupCodes: string[] = Array.isArray(rawCodes) ? rawCodes : [];
-    for (let i = 0; i < backupCodes.length; i++) {
-      const hashed = backupCodes[i];
-      if (hashed && bcrypt.compareSync(code.toUpperCase(), hashed)) {
-        backupCodes.splice(i, 1);
-        await this.storeBackupCodes(userId, backupCodes);
-        return { verified: true };
-      }
-    }
-
-    throw refusal(new BadRequestException('Invalid verification code'), 'invalid_code', 'second_factor_failed');
   }
 
   /**
@@ -251,18 +206,5 @@ export class IdentityMfaService {
    */
   private async storeBackupCodes(userId: string, hashes: string[]): Promise<void> {
     await setAccountMetadataKey(this.prisma, userId, { key: 'backupCodes', value: hashes });
-  }
-
-  /**
-   * Lazy at-rest migration: a legacy plaintext 2FA secret gets re-written
-   * encrypted the first time the user successfully verifies. No-op once the
-   * value is already in the v1 envelope format.
-   */
-  private async reencryptIfLegacy(userId: string, stored: string): Promise<void> {
-    if (FieldCrypto.isEncrypted(stored)) return;
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { twoFactorSecret: this.fieldCrypto.encrypt(stored) },
-    });
   }
 }

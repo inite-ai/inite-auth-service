@@ -14,6 +14,7 @@ import { useChallenge } from '@/components/Challenge'
 import { useCooldown } from '@/lib/use-cooldown'
 import { useT } from '@/lib/i18n'
 import { problemOfError } from '@/lib/problem'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 
 interface OtpAuthProps {
   oauthParams: OAuthParams
@@ -73,6 +74,7 @@ export default function OtpAuth({ oauthParams }: OtpAuthProps) {
     setError(null)
     try {
       const { data } = await api.post('/auth/otp/verify', { email, code })
+      if (owesSecondStep(data)) return goToSecondStep()
       toast.success(t('auth.otp.success'))
       authStorage.save({
         accessToken: data.access_token,

@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { assertResourceAllowed, assertResourceNamed } from './resource-registry';
 import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
+import { authTimeOf } from './code-authn';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628).
@@ -187,6 +188,8 @@ export class DeviceFlowService {
     userId: string;
     /** When the approving session's last passkey ceremony completed, if any. */
     passkeyAt?: Date | null;
+    /** When the approving session was authenticated (`session.authAt`, epoch ms), if known. */
+    authAt?: number;
   }): Promise<DeviceAuthorization> {
     // The account checks of the authorization endpoint: a demo persona, a
     // disabled account and a password account with an unverified address
@@ -205,7 +208,12 @@ export class DeviceFlowService {
     }
     // Only a code that is still pending is approved: a decision made in
     // another tab between the read above and this write stands.
-    const approval = { status: 'approved', userId: opts.userId, passkeyAuthAt: opts.passkeyAt ?? null };
+    const approval = {
+      status: 'approved',
+      userId: opts.userId,
+      passkeyAuthAt: opts.passkeyAt ?? null,
+      authTime: authTimeOf(opts.authAt),
+    };
     const { count } = await this.prisma.deviceAuthorization.updateMany({
       where: { id: row.id, status: 'pending' },
       data: approval,

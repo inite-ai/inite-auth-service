@@ -124,7 +124,7 @@ function productOf(clientId: string): string {
 
 /** The address of a client's own persona: `nurse.health@demo.invalid`. */
 export function demoPersonaEmail(clientId: string, key: string): string {
-  return `${key}.${productOf(clientId)}@${DEMO_EMAIL_DOMAIN}`;
+  return `${key}.${productOf(clientId)}@${DEMO_EMAIL_DOMAIN}`.toLowerCase();
 }
 
 /** A declaration's entry as the persona the grant issues for (rules 3 and 4). */

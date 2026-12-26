@@ -1,7 +1,34 @@
 import { Wallet } from 'lucide-react'
 
+/**
+ * A wallet's chain as stored: a CAIP-2 id (`eip155:8453`) for EVM wallets
+ * linked since the server began naming the chain itself, a bare name
+ * (`ethereum`, `polygon`, `bsc`) for older ones, `ton` for TON.
+ */
+const NAME_BY_CAIP2: Record<string, string> = {
+  'eip155:1': 'ethereum',
+  'eip155:56': 'bsc',
+  'eip155:137': 'polygon',
+  'eip155:8453': 'base',
+}
+const LABEL_BY_NAME: Record<string, string> = {
+  ethereum: 'Ethereum',
+  polygon: 'Polygon',
+  bsc: 'BNB Chain',
+  base: 'Base',
+  ton: 'TON',
+}
+
+const chainName = (chain: string) => {
+  const stored = chain.toLowerCase()
+  return NAME_BY_CAIP2[stored] ?? stored
+}
+
+/** The name to show; a chain we cannot name is shown as stored. */
+export const getChainLabel = (chain: string) => LABEL_BY_NAME[chainName(chain)] ?? chain
+
 export const getChainIcon = (chain: string) => {
-  switch (chain.toLowerCase()) {
+  switch (chainName(chain)) {
     case 'ethereum':
       return (
         <svg className="h-4 w-4" viewBox="0 0 256 417" fill="currentColor">
@@ -39,7 +66,7 @@ export const formatAddress = (address: string) => {
 }
 
 export const getExplorerUrl = (address: string, chain: string) => {
-  switch (chain.toLowerCase()) {
+  switch (chainName(chain)) {
     case 'ethereum':
       return `https://etherscan.io/address/${address}`
     case 'polygon':
@@ -48,6 +75,8 @@ export const getExplorerUrl = (address: string, chain: string) => {
       return `https://tonscan.org/address/${address}`
     case 'bsc':
       return `https://bscscan.com/address/${address}`
+    case 'base':
+      return `https://basescan.org/address/${address}`
     default:
       return null
   }

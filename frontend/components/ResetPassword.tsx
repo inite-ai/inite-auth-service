@@ -8,6 +8,7 @@ import api from '@/lib/api'
 import { authStorage } from '@/lib/authStorage'
 import { afterSignInPath } from '@/lib/return-to'
 import { OAuthParams, buildAuthorizeUrl, buildLoginUrl, buildPassthroughHref } from '@/lib/oauthHelpers'
+import { goToSecondStep, owesSecondStep } from '@/lib/secondStep'
 import { validateEmail, validatePassword } from '@/lib/validation'
 import { useChallenge } from '@/components/Challenge'
 import { useT } from '@/lib/i18n'
@@ -138,6 +139,9 @@ export function SetPasswordForm({ token, oauthParams }: { token: string; oauthPa
     setError(null)
     try {
       const { data } = await api.post('/auth/password/reset', { token, password })
+      // The password is changed. An account with two-step sign-in is signed
+      // in only after its code.
+      if (owesSecondStep(data)) return goToSecondStep()
       authStorage.save({ accessToken: data.access_token, userId: data.user?.id })
       toast.success(t('auth.reset.set.success'))
 

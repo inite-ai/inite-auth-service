@@ -46,8 +46,8 @@ export class ScimUsersService {
     const org = await this.resolveOrg(companyId);
     const email = this.requireUserName(body);
 
-    const user =
-      (await this.identity.getIdentityByEmail(email)) ?? (await this.provision(email, body));
+    const found = await this.identity.getIdentityByEmail(email);
+    const user = found ?? (await this.provision(email, body));
 
     const existing = await this.findMembership(org.id, user.id);
     if (existing && existing.status === 'active') {
@@ -66,6 +66,8 @@ export class ScimUsersService {
             role: 'member',
             status: 'active',
             externalId: body.externalId ?? null,
+            // Only an account this directory opened; one that existed is the person's own.
+            provisionedAt: found ? null : new Date(),
           },
         });
 

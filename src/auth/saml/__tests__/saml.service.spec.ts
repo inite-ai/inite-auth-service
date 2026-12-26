@@ -5,10 +5,11 @@ import { SamlAdminService, SamlConnectionView } from '../saml-admin.service';
 import { ResolvedSamlConnection } from '../saml-connection.store';
 import { SELF_SIGNED_CERT_PEM } from '../../../oauth/__tests__/mtls-certs.fixture';
 import { fakeSettings } from '../../../common/settings/settings.test-fixture';
+import { sharedRedis } from './saml-idp';
 
 function serviceWith(env: Record<string, string>): SamlService {
   const config = { get: (k: string) => env[k] } as unknown as ConfigService;
-  return new SamlService(config, fakeSettings(env));
+  return new SamlService(config, fakeSettings(env), sharedRedis());
 }
 
 const connection: ResolvedSamlConnection = {

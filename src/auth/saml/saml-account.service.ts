@@ -14,9 +14,14 @@ import { emailTaken, findUserByEmail, normaliseEmail } from '../../common/email-
  * A connection belongs to one tenant and carries that tenant's certificate,
  * so what it asserts is the tenant's word and reaches the tenant's people
  * only:
- *  - an account already linked to this connection, or one whose address the
- *    assertion names, is signed in only while it is an active member of the
- *    connection's organisation;
+ *  - an account already linked to this connection is signed in while it is
+ *    an active member of the connection's organisation;
+ *  - an account the assertion names only by its address is signed in and
+ *    linked only if the organisation itself opened it (this door, or its
+ *    SCIM directory: `Membership.provisionedAt`). Membership alone is not
+ *    enough: an organisation can add anybody's account as a member, and the
+ *    owner of that account never agreed to be signed in by its identity
+ *    provider. Such an account is refused and stays unlinked;
  *  - a platform operator is never signed in or linked this way;
  *  - an address the assertion names for the first time opens a new account
  *    that is a member of the organisation. Its address is NOT marked
@@ -54,7 +59,8 @@ export class SamlAccountService {
       ? await findUserByEmail(this.prisma, profile.email)
       : null;
     if (byEmail) {
-      await this.assertTenantAccount(byEmail, org.id);
+      const membership = await this.assertTenantAccount(byEmail, org.id);
+      if (!membership.provisionedAt) throw notConnected();
       await this.link(byEmail.id, profile);
       return { id: byEmail.id };
     }
@@ -67,7 +73,13 @@ export class SamlAccountService {
     );
     logAccountCreated({ door: 'saml', userId: user.id, contactProven: Boolean(profile.email) });
     await this.prisma.membership.create({
-      data: { userId: user.id, organizationId: org.id, role: 'member', status: 'active' },
+      data: {
+        userId: user.id,
+        organizationId: org.id,
+        role: 'member',
+        status: 'active',
+        provisionedAt: new Date(),
+      },
     });
     await this.link(user.id, profile);
     return { id: user.id };
@@ -76,16 +88,17 @@ export class SamlAccountService {
   private async assertTenantAccount(
     user: Parameters<typeof assertAccountActive>[0] & { id: string; metadata?: unknown },
     organizationId: string,
-  ): Promise<void> {
+  ): Promise<{ provisionedAt: Date | null }> {
     assertAccountActive(user);
     // Any admin scope, platform-wide or scoped: neither is reached by a tenant's assertion.
     if (resolveAdminScope({ metadata: user.metadata as Record<string, unknown> | null }))
       throw refused();
     const membership = await this.prisma.membership.findUnique({
       where: { userId_organizationId: { userId: user.id, organizationId } },
-      select: { status: true },
+      select: { status: true, provisionedAt: true },
     });
     if (membership?.status !== 'active') throw refused();
+    return membership;
   }
 
   private async link(userId: string, profile: NormalizedProfile): Promise<void> {
@@ -99,6 +112,16 @@ export class SamlAccountService {
     });
   }
 }
+
+/** The reason of the refusal the login page answers with its own wording. */
+export const SAML_NOT_CONNECTED = 'identity_not_linked';
+
+const notConnected = (): ForbiddenException =>
+  refusal(
+    new ForbiddenException("This account is not connected to the organisation's sign-in"),
+    'forbidden',
+    SAML_NOT_CONNECTED,
+  );
 
 const refused = (): ForbiddenException =>
   refusal(new ForbiddenException('This account cannot sign in through this connection'), 'forbidden');

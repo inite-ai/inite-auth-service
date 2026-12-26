@@ -113,10 +113,11 @@ const redirectDoors: Record<string, Door> = {
     const connection = { slug: 'acme' };
     const store = { findEnabledBySlug: jest.fn().mockResolvedValue(connection) };
     const saml = {
-      validate: jest.fn().mockResolvedValue({}),
+      validate: jest.fn().mockResolvedValue({ profile: {}, requestId: 'request-1' }),
       toNormalizedProfile: jest.fn().mockReturnValue({}),
     };
     const accounts = { resolve: jest.fn().mockResolvedValue({ id: user.id }) };
+    Object.assign(b.req, { cookies: { '__Host-inite.saml': 'request-1' } });
     await new SamlController(store as never, saml as never, accounts as never, config as never).acs(
       'acme',
       { SAMLResponse: 'x', RelayState: '/login?client_id=app' },

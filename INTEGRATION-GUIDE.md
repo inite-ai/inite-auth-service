@@ -848,6 +848,7 @@ describes every member and every code, and is what `type` points at.
 | `challenge_failed` | 403 | Challenge not passed |
 | `passkey_step_up_required` | 403 | Passkey confirmation required |
 | `signup_disabled` | 403 | Sign-up not available by this method |
+| `second_factor_required` | 403 | Second step required |
 | `not_found` | 404 | Not found |
 | `method_not_allowed` | 405 | Method not allowed |
 | `conflict` | 409 | Conflict |

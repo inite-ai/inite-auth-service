@@ -81,6 +81,7 @@ describe('a change of address', () => {
     const mail = {
       sendEmailChangeVerification: jest.fn(async () => true),
       sendEmailChangeNotice: jest.fn(async () => true),
+      sendAlreadyRegistered: jest.fn(async () => true),
     };
     const service = new IdentityEmailService(
       prisma as never,
@@ -107,27 +108,31 @@ describe('a change of address', () => {
   });
 
   it.each(SPELLINGS)(
-    'to an address stored as %s, asked as %s, is refused as taken',
+    'to an address stored as %s, asked as %s, gets no link: the address is taken',
     async (stored, asked) => {
-      const { service, table } = build([me, { email: stored }]);
-      await expect(service.requestEmailChange('u1', asked, '')).rejects.toThrow(
-        'Email is already in use',
-      );
-      expect(table.rows[0]?.pendingEmail).toBeUndefined();
+      const { service, table, mail } = build([me, { email: stored }]);
+      await service.requestEmailChange('u1', asked, '');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(table.rows[0]?.pendingEmailTokenHash).toBeNull();
+      expect(mail.sendEmailChangeVerification).not.toHaveBeenCalled();
     },
   );
 
-  it('to a third spelling of two twins is refused as taken', async () => {
-    const { service } = build([me, ...TWINS]);
-    await expect(service.requestEmailChange('u1', 'user@example.com', '')).rejects.toThrow(
-      'Email is already in use',
-    );
+  it('to a third spelling of two twins gets no link: the address is taken', async () => {
+    const { service, table, mail } = build([me, ...TWINS]);
+    await service.requestEmailChange('u1', 'user@example.com', '');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(table.rows[0]?.pendingEmailTokenHash).toBeNull();
+    expect(mail.sendEmailChangeVerification).not.toHaveBeenCalled();
   });
 
-  it('to a free address waits in lower case', async () => {
-    const { service, table } = build([me]);
+  it('to a free address waits in lower case, with a link', async () => {
+    const { service, table, mail } = build([me]);
     await service.requestEmailChange('u1', 'New@Example.COM', '');
+    await new Promise((resolve) => setImmediate(resolve));
     expect(table.rows[0]?.pendingEmail).toBe('new@example.com');
+    expect(table.rows[0]?.pendingEmailTokenHash).toEqual(expect.any(String));
+    expect(mail.sendEmailChangeVerification).toHaveBeenCalledTimes(1);
   });
 
   it('completes in lower case, and not onto an address another account took in another case meanwhile', async () => {
@@ -140,7 +145,7 @@ describe('a change of address', () => {
       async ({ where }: { where: Record<string, unknown> }) =>
         where.pendingEmailTokenHash ? (free.table.rows[0] ?? null) : null,
     );
-    await free.service.verifyEmail('tok');
+    await free.service.verifyEmail('tok', { sessionUserId: 'u1' });
     expect(free.table.rows[0]?.email).toBe('new@example.com');
 
     const taken = build([
@@ -151,7 +156,9 @@ describe('a change of address', () => {
       async ({ where }: { where: Record<string, unknown> }) =>
         where.pendingEmailTokenHash ? (taken.table.rows[0] ?? null) : null,
     );
-    await expect(taken.service.verifyEmail('tok')).rejects.toThrow('Email is already in use');
+    await expect(taken.service.verifyEmail('tok', { sessionUserId: 'u1' })).rejects.toThrow(
+      'Email is already in use',
+    );
     expect(taken.table.rows[0]?.email).toBe('me@example.com');
   });
 });

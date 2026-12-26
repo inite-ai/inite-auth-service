@@ -160,8 +160,9 @@ export class IdentityController {
     @CurrentUserId() userId: string,
     @Body() body: ChangeEmailDto,
   ) {
+    // One answer, whether a link was mailed or not (IdentityEmailService.requestEmailChange).
     await this.emailService.requestEmailChange(userId, body.newEmail, body.password);
-    return { success: true, message: 'Verification email sent to new address' };
+    return { success: true, message: 'If the address can be used, a verification link was sent to it' };
   }
 
   @Post('email/resend-verification')
@@ -259,16 +260,6 @@ export class IdentityController {
     @Body() body: RegenerateBackupCodesDto,
   ) {
     return await this.mfaService.regenerateBackupCodes(userId, body.password);
-  }
-
-  @Post('2fa/verify')
-  @UseGuards(JwtAuthGuard)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async verify2FA(
-    @CurrentUserId() userId: string,
-    @Body() body: TwoFactorCodeDto,
-  ) {
-    return await this.mfaService.verify2FA(userId, body.code);
   }
 
   // ==================== Data Export & Account Deletion ====================

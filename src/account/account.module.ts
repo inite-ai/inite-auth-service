@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { AccountStateService } from './account-state.service';
 import { UnverifiedAccountsService } from './unverified-accounts.service';
 import { EmailRequirementService } from './email-requirement.service';
+import { TwoFactorResetService } from './two-factor-reset.service';
 
 /**
  * Global so the sign-in, identity and admin modules end an account's access
@@ -9,7 +10,12 @@ import { EmailRequirementService } from './email-requirement.service';
  */
 @Global()
 @Module({
-  providers: [AccountStateService, UnverifiedAccountsService, EmailRequirementService],
-  exports: [AccountStateService, UnverifiedAccountsService],
+  providers: [
+    AccountStateService,
+    UnverifiedAccountsService,
+    EmailRequirementService,
+    TwoFactorResetService,
+  ],
+  exports: [AccountStateService, UnverifiedAccountsService, TwoFactorResetService],
 })
 export class AccountModule {}

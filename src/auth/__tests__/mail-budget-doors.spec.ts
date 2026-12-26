@@ -141,8 +141,21 @@ describe('over the budget a door answers as usual, sends nothing and changes not
     expect(email.sendEmailVerification).not.toHaveBeenCalled();
   });
 
-  it('e-mail change: nothing is parked and neither address is mailed', async () => {
+  it('e-mail change: no link is made or mailed, and the account reads its request as any other', async () => {
     const { service, prisma, email } = identityEmail(spentMailBudget(), { id: 'u1', email: 'old@mailbox.example', passwordHash: null });
+    await expect(service.requestEmailChange('u1', 'new@mailbox.example', '')).resolves.toBeUndefined();
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { pendingEmail: 'new@mailbox.example', pendingEmailTokenHash: null, pendingEmailExpires: expect.any(Date) },
+    });
+    expect(email.sendEmailChangeVerification).not.toHaveBeenCalled();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(email.sendEmailChangeNotice).toHaveBeenCalledWith('old@mailbox.example', 'new@mailbox.example', 'requested');
+  });
+
+  it('a first address asked for at the change door: nothing is parked and nothing is mailed', async () => {
+    const { service, prisma, email } = identityEmail(spentMailBudget(), { id: 'u1', email: null, passwordHash: null });
     await expect(service.requestEmailChange('u1', 'new@mailbox.example', '')).resolves.toBeUndefined();
     expect(prisma.user.update).not.toHaveBeenCalled();
     expect(email.sendEmailChangeVerification).not.toHaveBeenCalled();

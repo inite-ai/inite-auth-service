@@ -271,6 +271,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return members.map((member, i) => ({ member, seq: seqs[i]!, value: values[i] ?? null }));
   }
 
+  /** The stored value of `member` in a change list, or null. */
+  async changeValue(keys: { values: string }, member: string): Promise<string | null> {
+    return this.client.hget(keys.values, member);
+  }
+
   /** Whether the change list holds `member`. */
   async changeHas(keys: { values: string }, member: string): Promise<boolean> {
     return (await this.client.hexists(keys.values, member)) === 1;

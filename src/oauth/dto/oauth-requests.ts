@@ -45,6 +45,12 @@ export interface AuthorizeQuery {
    * storefront signs one of the org's customers in; staff logins omit it.
    */
   customer?: string;
+  /**
+   * OIDC Core §3.1.2.1 — the longest since the person last authenticated, in
+   * seconds. A string in a query, a JSON number in a request object or a
+   * pushed body (max-age.ts).
+   */
+  max_age?: string | number;
 }
 
 /** Authorize params after PAR (request_uri) resolution, normalized to camelCase. */
@@ -71,6 +77,8 @@ export interface ResolvedAuthorizeParams {
   organization?: string;
   /** The customer-lane marker, '1' when sent; see customer-lane.ts. */
   customer?: string;
+  /** OIDC max_age as it travels, checked by maxAgeSeconds (max-age.ts). */
+  maxAge?: string;
 }
 
 export interface TokenRequestBody {

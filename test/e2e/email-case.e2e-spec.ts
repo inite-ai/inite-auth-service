@@ -10,18 +10,17 @@ import { Visitor } from './support/http';
 afterAll(closeDb);
 
 const MIGRATION = readFileSync(
-  resolve(__dirname, '../../prisma/migrations/0050_email_lower_case/migration.sql'),
+  resolve(__dirname, '../../prisma/migrations/0051_email_lower_index/migration.sql'),
   'utf8',
 );
-/** The migration's statements, one by one: a prepared statement carries one command. */
+/** The migration's statements: a prepared statement carries one command. */
 const STATEMENTS = MIGRATION.split('\n')
   .filter((line) => !line.trimStart().startsWith('--'))
   .join('\n')
   .split(';')
   .map((s) => s.trim())
   .filter(Boolean);
-const LOWER_CASE = STATEMENTS.find((s) => s.startsWith('UPDATE')) ?? '';
-const INDEX = STATEMENTS.find((s) => s.startsWith('CREATE INDEX')) ?? '';
+const INDEX = STATEMENTS[0] ?? '';
 
 /** A row written as a release before this rule wrote it: the address exactly as given. */
 async function stored(email: string, over: { emailVerified?: boolean } = {}) {
@@ -36,45 +35,19 @@ async function stored(email: string, over: { emailVerified?: boolean } = {}) {
 const emailOf = async (id: string) => (await db().user.findUniqueOrThrow({ where: { id } })).email;
 
 /**
- * Migration 0050 lower-cases the addresses stored with capitals, except
- * where two accounts differ by case only: those rows are not touched.
+ * Migration 0051 adds the index a look-up in any case reads. It rewrites no
+ * address: the rows stored with capitals stay as they are in this release.
  */
-describe('migration 0050: addresses stored with capitals', () => {
-  it('is two statements: the update and the index', () => {
-    expect(STATEMENTS).toHaveLength(2);
-    expect(LOWER_CASE).toContain('"users"');
+describe('migration 0051: the index on the lower-cased address', () => {
+  it('is one statement, the index, and running it again changes nothing', async () => {
+    expect(STATEMENTS).toHaveLength(1);
     expect(INDEX).toContain('IF NOT EXISTS');
-  });
+    expect(MIGRATION).not.toMatch(/^\s*UPDATE/m);
 
-  it('lower-cases an address nobody else has, leaves twins and everything else alone, and matches nothing on a second run', async () => {
     const d = `${unique()}.mig.e2e.test`;
-    const capital = await stored(`Some.One@${d.toUpperCase()}`);
-    const lower = await stored(`plain@${d}`);
-    const twinA = await stored(`Pair@${d}`);
-    const twinB = await stored(`PAIR@${d}`);
-    const twinLower = await stored(`both@${d}`);
-    const twinUpper = await stored(`Both@${d}`);
-    const wildcard = await stored(`A_B%@${d}`);
-    const notATwin = await stored(`aXbc@${d}`);
-    const noAddress = await db().user.create({
-      data: { did: `did:key:z${randomBytes(16).toString('hex')}` },
-    });
-
-    const touched = await db().$executeRawUnsafe(LOWER_CASE);
-    const again = await db().$executeRawUnsafe(LOWER_CASE);
+    const capital = await stored(`Some.One@${d}`);
     await db().$executeRawUnsafe(INDEX);
-
-    expect(touched).toBeGreaterThanOrEqual(3);
-    expect(again).toBe(0);
-    expect(await emailOf(capital.id)).toBe(`some.one@${d}`);
-    expect(await emailOf(lower.id)).toBe(`plain@${d}`);
-    expect(await emailOf(twinA.id)).toBe(`Pair@${d}`);
-    expect(await emailOf(twinB.id)).toBe(`PAIR@${d}`);
-    expect(await emailOf(twinLower.id)).toBe(`both@${d}`);
-    expect(await emailOf(twinUpper.id)).toBe(`Both@${d}`);
-    expect(await emailOf(wildcard.id)).toBe(`a_b%@${d}`);
-    expect(await emailOf(notATwin.id)).toBe(`axbc@${d}`);
-    expect(await emailOf(noAddress.id)).toBeNull();
+    expect(await emailOf(capital.id)).toBe(`Some.One@${d}`);
   });
 
   it('left the index a look-up in any case reads, and no unique one on the lower-cased address', async () => {

@@ -162,7 +162,7 @@ describe('mailed e-mail verification codes are limited per account', () => {
     const { service, row, lastToken } = build();
     await service.requestEmailChange('u', 'new@example.com', '');
     const right = lastToken();
-    const answers = await Promise.allSettled(Array.from({ length: 10 }, () => service.verifyEmail(right)));
+    const answers = await Promise.allSettled(Array.from({ length: 10 }, () => service.verifyEmail(right, { sessionUserId: 'u' })));
     expect(answers.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
     expect(row).toMatchObject({ email: 'new@example.com', emailVerified: true });
     expect(named('email.verified')).toHaveLength(1);
@@ -233,7 +233,7 @@ describe('mailed e-mail verification codes are limited per account', () => {
     const { service, lastToken } = build();
     await service.requestEmailChange('u', 'new@example.com', '');
     await expect(service.verifyEmail('wrong', { sessionUserId: 'u' })).rejects.toThrow();
-    await service.verifyEmail(lastToken());
+    await service.verifyEmail(lastToken(), { sessionUserId: 'u' });
     const text = events.lines.join('\n');
     expect(text).not.toContain('example.com');
     expect(text).not.toContain(lastToken());

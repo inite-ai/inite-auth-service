@@ -52,11 +52,13 @@ isSuperadmin flag only"), and a later release stops reading the flag.
 An e-mail address names one account in whatever case it is typed: every
 sign-in method finds `User@Example.com` and `user@example.com` as the same
 account, a sign-up or a change of address onto another spelling of a taken
-address is answered as for a taken address, and addresses are stored in
-lower case (migration `0050` lower-cased the ones stored before).
+address is answered as for a taken address, and every address written from
+this release on is stored in lower case. An address stored with capitals
+before it stays as it is, and is found in any case, until a later migration
+lower-cases it.
 
 Accounts made before this rule may share an address in two spellings.
-Nothing merges them and the migration leaves them as they are: each still
+Nothing merges or rewrites them: each still
 signs in by its own exact spelling, and any other spelling of that address
 signs in to neither (unless one of the two is stored in lower case: that
 one answers to every other spelling). To see them:

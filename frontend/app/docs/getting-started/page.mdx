@@ -58,7 +58,7 @@ Ask an INITE admin to add `https://your-domain.com` to the relevant client, or d
 </script>
 ```
 
-All public auth endpoints (`/v1/auth/password/login`, `/v1/auth/password/register`, `/v1/auth/email/send-magic-link`, `/v1/auth/passkey/authentication/verify`) return `{ access_token, user }` JSON **and** set a session cookie. Use whichever fits your trust model.
+All public auth endpoints (`/v1/auth/password/login`, `/v1/auth/password/register`, `/v1/auth/email/send-magic-link`, `/v1/auth/passkey/authentication/verify`) return `{ access_token, user }` JSON **and** set a session cookie. Use whichever fits your trust model. For an account with two-step sign-in (an authenticator app) a sign-in endpoint answers `{ "mfa_required": true }` instead, with no token: the code is asked for on the hosted page `/login/second-step`, so send that person through the hosted sign-in (`/authorize`).
 
 ## 2. @inite/auth-sdk
 

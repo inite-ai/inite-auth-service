@@ -9,6 +9,7 @@ import { OAuthClientRegistryService } from '../oauth-client-registry.service';
 import { TokenGrantService } from '../token-grant.service';
 import { TokenEndpointThrottlerGuard } from '../token-throttler.guard';
 import { TokenController } from '../token.controller';
+import { captureSecurityEvents } from '../../security-events/security-events.test-fixture';
 
 describe('OAuth token HTTP response (RFC 6749 section 5)', () => {
   let app: INestApplication;
@@ -24,7 +25,10 @@ describe('OAuth token HTTP response (RFC 6749 section 5)', () => {
         },
         { provide: OAuthClientRegistryService, useValue: { validateGrantType: jest.fn() } },
         { provide: OAuthAuditService, useValue: { record: jest.fn() } },
-        { provide: MetricsService, useValue: { tokenLatency: { startTimer: () => jest.fn() } } },
+        {
+          provide: MetricsService,
+          useValue: { tokenLatency: { startTimer: () => jest.fn() }, tokenFailures: { inc: jest.fn() } },
+        },
         { provide: TokenGrantService, useValue: { grantRefreshToken: refresh } },
       ],
     })
@@ -61,6 +65,15 @@ describe('OAuth token HTTP response (RFC 6749 section 5)', () => {
   it('preserves invalid_grant without returning a token on denied refresh', async () => {
     const denial = { error: 'invalid_grant', error_description: 'Expired' };
     refresh.mockRejectedValueOnce(new BadRequestException(denial));
-    await post().expect(400, denial);
+    const events = captureSecurityEvents();
+    try {
+      await post().expect(400, denial);
+      // The refusal is recorded beside the answer, not in it.
+      expect(events.records).toEqual([
+        expect.objectContaining({ event: 'token.refused', reason: 'invalid_grant', clientId: 'test' }),
+      ]);
+    } finally {
+      events.restore();
+    }
   });
 });

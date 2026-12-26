@@ -191,8 +191,9 @@ export function emailChangeVerificationMail(link: string, notMeUrl?: string): Ma
         <p>If that was you, confirm the change:</p>
         <p><a href="${href}" style="${BUTTON}">Confirm Email Change</a></p>
         <p>Or copy this link: <a href="${href}">${href}</a></p>
+        <p>The link completes the change only in a browser that is signed in to that account. Opened anywhere else, it asks you to sign in to the account first.</p>
         <p>This link will expire in 24 hours.</p>
-        <p>If you didn't request this change, you can safely ignore this email: nothing changes without the link.</p>${notMeBlock(notMeUrl)}
+        <p>If you didn't request this change, you can safely ignore this email: nothing changes unless the link is confirmed from that account.</p>${notMeBlock(notMeUrl)}
       `,
   };
 }

@@ -9,6 +9,7 @@ import { OAuthRevocationController } from '../oauth-revocation.controller';
 import { OAuthSessionController } from '../oauth-session.controller';
 import { OAuthUserinfoController } from '../oauth-userinfo.controller';
 import { StepUpService } from '../step-up.service';
+import { freshnessInMemory } from './auth-freshness.fixture';
 
 /** The controllers that share what used to be one: the property holds over all of them. */
 const SESSION_SIDE_CONTROLLERS = [
@@ -78,6 +79,7 @@ function setup(opts: { consented?: string[]; client?: typeof THIRD_PARTY } = {})
     consent,
     new ConsentTicketService(redis as never),
     stepUp,
+    freshnessInMemory().freshness,
   );
   return { controller, prisma, oauth, redis, consent, registry, stepUp };
 }

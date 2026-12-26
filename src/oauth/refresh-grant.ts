@@ -196,7 +196,9 @@ export class RefreshGrant {
       nonce: token.nonce ?? undefined,
       // The passkey ceremony's time rides along, so the operator rule can
       // tell when it has aged out (operator-grant.ts).
-      authnContext: { amr: token.amr ?? [], passkeyAt: token.passkeyAuthAt },
+      // So does the time of the sign-in: a refreshed ID token states the
+      // same `auth_time`, never the time of the refresh (OIDC Core §12.2).
+      authnContext: { amr: token.amr ?? [], passkeyAt: token.passkeyAuthAt, authTime: token.authTime },
       // RFC 8707: a token bound to a resource stays bound after rotation.
       audience: bounds.resource,
       // RFC 9396: carry the grant across rotation.

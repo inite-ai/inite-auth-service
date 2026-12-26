@@ -54,9 +54,11 @@ export interface GenerateTokensInput {
   /**
    * How the grant was authenticated. `passkeyAt` is when its last passkey
    * ceremony completed: the operator rule reads it (operator-grant.ts) and
-   * the refresh token carries it across rotation.
+   * the refresh token carries it across rotation. `authTime` is when the
+   * session behind the grant was authenticated: the ID token's `auth_time`
+   * (OIDC Core §2), the same after every rotation, absent when unknown.
    */
-  authnContext?: { amr?: string[]; acr?: string; passkeyAt?: Date | null };
+  authnContext?: { amr?: string[]; acr?: string; passkeyAt?: Date | null; authTime?: Date | null };
   /**
    * RFC 8707 resource-bound audience for the ACCESS token. When set, the
    * access token's `aud` becomes this value instead of the clientId. The
@@ -307,6 +309,7 @@ export class OAuthTokenIssuerService implements OnApplicationBootstrap {
       nonce: nonce ?? null,
       amr: authnContext.amr ?? [],
       passkeyAuthAt: authnContext.passkeyAt ?? null,
+      authTime: authnContext.authTime ?? null,
       ...currentDeviceMetadata(), // ip, userAgent
       lastUsedAt: new Date(),
       // RFC 8707: persist the bound resource so rotation keeps the audience.

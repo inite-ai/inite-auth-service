@@ -23,6 +23,7 @@ import { AuthorizeQuery } from './dto/oauth-requests';
 import { normalizeLoginHint } from './login-hint';
 import { normalizeCustomerMarker, normalizeOrganizationHint } from './customer-lane';
 import { Access } from '../access/access.decorator';
+import { maxAgeParam, maxAgeSeconds } from './max-age';
 
 
 /**
@@ -78,6 +79,9 @@ export class OAuthRequestController {
     const p = body.request
       ? { ...body, ...(await this.resolveRequestObject(body.request, clientId)) }
       : body;
+    // Refused here, where the client can read the answer, not at /authorize.
+    const maxAge = maxAgeParam(p.max_age);
+    maxAgeSeconds(maxAge);
 
     return {
       request_uri: (
@@ -100,6 +104,7 @@ export class OAuthRequestController {
           loginHint: normalizeLoginHint(p.login_hint),
           organization: normalizeOrganizationHint(p.organization),
           customer: normalizeCustomerMarker(p.customer),
+          maxAge,
         })
       ).requestUri,
       expires_in: 60,

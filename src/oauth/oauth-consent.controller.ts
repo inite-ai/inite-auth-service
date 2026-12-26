@@ -20,6 +20,8 @@ import { OAuthService } from './oauth.service';
 import { StepUpService } from './step-up.service';
 import { Access } from '../access/access.decorator';
 import { emitSecurityEvent } from '../security-events/emit';
+import { AuthFreshnessService, staleAuthentication } from './auth-freshness.service';
+import { maxAgeSeconds } from './max-age';
 
 /** RFC 6749 §4.1.2 answers, built here so the page never assembles a redirect itself. */
 function answerUrl(redirectUri: string, params: Record<string, string | undefined>): string {
@@ -57,6 +59,7 @@ export class OAuthConsentController {
     private readonly consent: ConsentService,
     private readonly tickets: ConsentTicketService,
     private readonly stepUp: StepUpService,
+    private readonly freshness: AuthFreshnessService,
   ) {
     this.logger.setContext('OAuthConsentController');
   }
@@ -76,6 +79,16 @@ export class OAuthConsentController {
     // /authorize, which runs the step-up.
     const { amr } = sessionAuthn(req.session);
     this.stepUp.assertSatisfied(amr, p.acrValues);
+    // And recent enough (OIDC prompt=login / max_age): what GET /authorize
+    // was asked for this PKCE challenge holds here whatever the page sends,
+    // and a max_age the page does send is kept from now on. Refused the same
+    // way, so the page restarts at /authorize, which shows the sign-in.
+    const maxAge = maxAgeSeconds(p.maxAge);
+    const fresh = await this.freshness.demand(
+      { clientId: client.clientId, codeChallenge: p.codeChallenge, maxAge },
+      req.session?.authAt,
+    );
+    if (!fresh) throw staleAuthentication();
 
     const ticketRequest: ConsentTicketRequest = {
       clientId: client.clientId,
@@ -90,6 +103,7 @@ export class OAuthConsentController {
       authorizationDetails: p.authorizationDetails,
       organization: p.organization,
       customer: p.customer,
+      maxAge,
     };
     const pending = await this.consent.pending({
       userId: holder.userId,
@@ -195,6 +209,10 @@ export class OAuthConsentController {
       acrValues: this.stepUp.achievedAcr(amr) ?? r.acrValues,
       amr,
       passkeyAt,
+      // The ID token's auth_time; the valve refuses a session that is older
+      // than the request for this challenge allows, at the decision too.
+      authAt: req.session?.authAt,
+      maxAge: r.maxAge,
       resource: r.resource,
       authorizationDetails: r.authorizationDetails,
       organization: r.organization,

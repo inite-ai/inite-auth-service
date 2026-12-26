@@ -24,6 +24,8 @@ export const OAUTH_PASSTHROUGH = [
   // /login screen a failed round-trip lands on is still prefilled.
   'ui_locales',
   'login_hint',
+  // OIDC max_age: the resumed /authorize holds the new session to it.
+  'max_age',
 ] as const;
 
 /** The passthrough subset of a query, strings only. */

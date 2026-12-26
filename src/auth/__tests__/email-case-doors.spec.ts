@@ -189,6 +189,49 @@ describe('a sign-in link is stored for the account the address has', () => {
   });
 });
 
+describe('a sign-in link mailed before the address had an account', () => {
+  function build(seed: Array<Partial<StoredUser>>, linkEmail: string) {
+    const table = usersTable(seed);
+    const link = {
+      id: 'l1',
+      token: 'h',
+      email: linkEmail,
+      userId: null,
+      purpose: 'register',
+      oauthParams: null,
+      requesterHash: null,
+    };
+    const magicLink = {
+      updateMany: jest.fn(async () => ({ count: 1 })),
+      findUnique: jest.fn(async () => link),
+    };
+    const service = new MagicLinkService(
+      { ...table.prisma, magicLink } as never,
+      identityOver(table),
+      fakeSignupPolicy(),
+    );
+    return { service, table };
+  }
+
+  it.each(SPELLINGS)(
+    'signs in to the account made meanwhile as %s, the link having been asked as %s',
+    async (stored, asked) => {
+      const { service, table } = build([{ email: stored }], asked);
+      await expect(service.verifyMagicLink('tok')).resolves.toMatchObject({
+        user: { id: 'u1' },
+        isNewUser: false,
+      });
+      expect(table.rows).toHaveLength(1);
+    },
+  );
+
+  it('twins: a link for a third spelling signs in to neither and creates nothing', async () => {
+    const { service, table } = build(TWINS, THIRD);
+    await expect(service.verifyMagicLink('tok')).rejects.toThrow('User not found');
+    expect(table.rows).toHaveLength(2);
+  });
+});
+
 describe('the e-mail code signs in to the account the address has', () => {
   function build(seed: Array<Partial<StoredUser>>) {
     const table = usersTable(seed);

@@ -103,7 +103,7 @@ export class MagicLinkService {
    * in to that account, as a link asked for after the sign-up would have.
    */
   private async accountMadeMeanwhile(email: string): Promise<User> {
-    const found = await this.prisma.user.findUnique({ where: { email } });
+    const found = await findUserByEmail(this.prisma, email);
     if (!found) throw refusal(new BadRequestException('User not found'), 'invalid_request');
     noteAttempt({ userId: found.id });
     assertAccountActive(found);

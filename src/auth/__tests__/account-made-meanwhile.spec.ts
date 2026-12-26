@@ -1,6 +1,7 @@
 import { MagicLinkService } from '../magic-link.service';
 import { OtpService } from '../otp/otp.service';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { emailLookup } from '../../common/email-identity.test-fixture';
 
 /**
  * An address with no account asks for a link or a code, and gets an account
@@ -30,6 +31,7 @@ describe('a sign-in link for an address that got an account meanwhile', () => {
     let made = false;
     const prisma = {
       // Nobody has the address until the sign-up that wins the race writes it.
+      $queryRaw: emailLookup(),
       user: { findUnique: jest.fn(async () => (made ? existing : null)) },
       magicLink: {
         create: jest.fn(
@@ -102,7 +104,7 @@ describe('an e-mail code for an address that got an account meanwhile', () => {
     };
     let made = false;
     // Nobody has the address until the sign-up that wins the race writes it.
-    const prisma = { user: { findUnique: jest.fn(async () => (made ? existing : null)) } };
+    const prisma = { $queryRaw: emailLookup(), user: { findUnique: jest.fn(async () => (made ? existing : null)) } };
     const identity = {
       createIdentity: jest.fn(async () => {
         made = true;

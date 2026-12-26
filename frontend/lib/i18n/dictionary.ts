@@ -3,6 +3,7 @@ import { enSecondStep } from './second-step'
 import { enAccount } from './account/en'
 import { enWallet } from './wallet/en'
 import { enMail } from './mail/en'
+import { enProblem } from './problem/en'
 
 /**
  * Translation dictionary type and the English source-of-truth.
@@ -91,7 +92,7 @@ export const en = {
   'auth.otp.success': 'Signed in',
   'auth.otp.error.send': 'Could not send a code',
   'auth.otp.error.format': 'Enter the 6-digit code',
-  'auth.otp.error.invalid': 'Invalid or expired code',
+  'auth.otp.error.invalid': 'That code is wrong or has expired. Check it, or send a new one.',
 
   // Social sign-in
   'auth.social.or': 'or continue with',
@@ -265,6 +266,7 @@ export const en = {
   ...enReauth,
   ...enSecondStep,
   ...enMail,
+  ...enProblem,
 } as const
 
 /**

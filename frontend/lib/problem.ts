@@ -56,15 +56,3 @@ export function problemOfError(error: unknown): Problem {
   const e = error as { response?: { data?: unknown }; body?: unknown } | null
   return problemOf(e?.response?.data ?? e?.body)
 }
-
-/**
- * Components written before problem documents show `data.message`. Until
- * each reads `problemOf`, the client fills that member in from `detail` when
- * the server no longer sends it, so one place decides what is shown.
- */
-export function withShownMessage(data: unknown): void {
-  if (typeof data !== 'object' || data === null) return
-  const body = data as Body
-  const { detail, title } = problemOf(body)
-  if (body.message === undefined && (detail ?? title)) body.message = detail ?? title
-}

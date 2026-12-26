@@ -24,6 +24,7 @@ import { fakeSettings } from '../../common/settings/settings.test-fixture';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { fakeSignupPolicy } from '../../common/signup/signup-policy.test-fixture';
 import { openMailBudget } from '../../common/mail-budget/mail-budget.test-fixture';
+import { freshnessInMemory } from './auth-freshness.fixture';
 
 /**
  * The customer lane (customer-lane.ts): a storefront's customers sign in
@@ -621,6 +622,7 @@ describe('customer lane: /authorize', () => {
       new AuthorizeRequestResolver(s.oauth, registry as never, {} as never, {} as never),
       stepUp as never,
       consent as never,
+      freshnessInMemory().freshness,
     );
     return { c, createAuthorizationCode };
   }

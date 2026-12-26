@@ -28,4 +28,6 @@ export interface OAuthParamsDto {
   organization?: string;
   /** The customer-lane marker ('1'). */
   customer?: string;
+  /** OIDC max_age in seconds, as it travels. */
+  maxAge?: string;
 }

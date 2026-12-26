@@ -51,6 +51,18 @@ describe('phase-2b DTOs accept real frontend payloads', () => {
     expect(Object.keys(dto.oauthParams ?? {})).toHaveLength(13);
   });
 
+  it('SendMagicLinkDto — max_age travels with the continuation, and may be absent (null)', () => {
+    const sent = check(SendMagicLinkDto, {
+      email: 'a@b.com',
+      oauthParams: { clientId: 'c', redirectUri: 'https://rp/cb', maxAge: '300' },
+    });
+    expect(sent.oauthParams).toMatchObject({ maxAge: '300' });
+    check(SendMagicLinkDto, {
+      email: 'a@b.com',
+      oauthParams: { clientId: 'c', redirectUri: 'https://rp/cb', maxAge: null },
+    });
+  });
+
   it('SendMagicLinkDto — embed form (top-level clientId, no oauthParams)', () => {
     check(SendMagicLinkDto, { email: 'a@b.com', clientId: 'embed-client' });
   });

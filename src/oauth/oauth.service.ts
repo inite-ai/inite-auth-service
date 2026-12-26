@@ -27,6 +27,8 @@ import { refuseGrantFor } from './grant-valves';
 import { SettingsService } from '../common/settings/settings.service';
 import type { IssuedTokens } from './token-support';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
+import { AuthFreshnessService } from './auth-freshness.service';
+import { authTimeOf, codeAuthnContext } from './code-authn';
 
 export interface ExchangeAuthorizationCodeInput {
   code: string;
@@ -58,6 +60,7 @@ export class OAuthService {
     @Optional() private readonly clients?: OAuthClientRegistryService,
     // Optional: without it a replayed code revokes refresh tokens only.
     @Optional() private readonly revocations?: RevocationFeedService,
+    @Optional() private readonly freshness?: AuthFreshnessService,
   ) {}
 
   /**
@@ -121,10 +124,13 @@ export class OAuthService {
     // Telegram) hands a code to a demo persona, a disabled account or a
     // password account with an unverified address (grant-valves.ts).
     await refuseGrantFor(this.prisma, this.settings, input.userId);
+    // OIDC prompt=login / max_age, the single valve again: a session older
+    // than the request for this PKCE challenge allows gets no code, whichever
+    // endpoint asks and whatever the page sent (auth-freshness.service.ts).
+    await this.freshness?.assertFresh(input, input.authAt);
     const code = crypto.randomBytes(32).toString('base64url');
 
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 10);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     // Resolve companyId from the client row so the auth-code row
     // carries the tenant scope. A separate query keeps this cheap
@@ -170,11 +176,10 @@ export class OAuthService {
         nonce: input.nonce ?? null,
         acrValues: input.acrValues ?? null,
         resource: input.resource ?? null,
-        authorizationDetails: details
-          ? (details as unknown as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
+        authorizationDetails: details ? (details as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
         amr: input.amr ?? [],
         passkeyAuthAt: input.passkeyAt ?? null,
+        authTime: authTimeOf(input.authAt),
         expiresAt,
         used: false,
       },
@@ -276,11 +281,7 @@ export class OAuthService {
       tenant: authCode.companyId,
       nonce: authCode.nonce ?? undefined,
       audience,
-      authnContext: {
-        amr: authCode.amr ?? [],
-        acr: authCode.acrValues ?? undefined,
-        passkeyAt: authCode.passkeyAuthAt,
-      },
+      authnContext: codeAuthnContext(authCode),
       // RFC 9396: forward the grant captured on the code into the token.
       authorizationDetails:
         (authCode.authorizationDetails as AuthorizationDetail[] | null) ?? undefined,

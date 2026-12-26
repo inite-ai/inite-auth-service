@@ -26,6 +26,7 @@ import { StepUpService } from './step-up.service';
 import { TokenEndpointThrottlerGuard } from './token-throttler.guard';
 import { BackchannelLogoutService } from './backchannel-logout.service';
 import { ParService } from './par.service';
+import { AuthFreshnessService } from './auth-freshness.service';
 import { DeviceFlowService } from './device-flow.service';
 import { SystemClientsSeeder } from './system-clients.seeder';
 import { AgentsService } from './agents.service';
@@ -81,6 +82,7 @@ import { DeviceRequestGuard } from './device-request-guard.service';
     DemoGrantBudget,
     BackchannelLogoutService,
     ParService,
+    AuthFreshnessService,
     DeviceFlowService,
     SystemClientsSeeder,
     ConsentService,

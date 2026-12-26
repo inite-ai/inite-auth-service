@@ -45,6 +45,8 @@ export interface ParPayload {
   organization?: string;
   /** The customer-lane marker ('1'). */
   customer?: string;
+  /** OIDC max_age as it travels (max-age.ts). */
+  maxAge?: string;
 }
 
 @Injectable()

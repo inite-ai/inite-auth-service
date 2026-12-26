@@ -87,6 +87,9 @@ export class TelegramWebAppService {
       nonce: body.nonce,
       acrValues: this.stepUp.achievedAcr(TELEGRAM_AMR),
       amr: TELEGRAM_AMR,
+      // There is no session here: the sign-in is this verification of the
+      // Mini App's signed data, and its moment is the ID token's auth_time.
+      authAt: Date.now(),
       resource: body.resource,
     });
     return { code, ...(body.state ? { state: body.state } : {}), is_new_user: isNewUser };

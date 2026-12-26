@@ -68,6 +68,7 @@ const INTERNAL_REASONS = [
   'document_unreachable',
   'document_invalid',
   'name_reserved',
+  'auth_method_downgrade',
   'daily_cap',
   'other',
 ] as const;

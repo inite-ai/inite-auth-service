@@ -6,6 +6,7 @@ import type { Request } from 'express';
 import { OAuthClientRegistryService } from './oauth-client-registry.service';
 import { ClientAssertionService, CLIENT_ASSERTION_TYPE } from './client-assertion.service';
 import { MtlsService } from './mtls.service';
+import { isMetadataDocumentClientId } from './client-id-url';
 
 /** The client-authentication fields read off a token / PAR request body. */
 export interface ClientAuthBody {
@@ -50,6 +51,9 @@ export class ClientAuthService {
         assertion: client_assertion,
         clientIdHint: client_id,
         audiences: input.audiences,
+        // A client_id URL is read through the registry: the mode, the host
+        // lists and the document's own lifetime apply at this door too.
+        lookup: (id) => (isMetadataDocumentClientId(id) ? this.registry.validateClient(id) : Promise.resolve(null)),
       });
     }
 

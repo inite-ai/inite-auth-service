@@ -96,8 +96,12 @@ describe('what a document may claim', () => {
     expect(() => rowFromDocument(id, { ...good, client_id: 'https://evil.example/client.json' })).toThrow(MetadataDocumentError);
   });
 
-  it('refuses a confidential client', () => {
-    expect(() => rowFromDocument(id, { ...good, token_endpoint_auth_method: 'client_secret_post' })).toThrow(/public clients/);
+  it('refuses a client that would authenticate with a secret', () => {
+    expect(() => rowFromDocument(id, { ...good, token_endpoint_auth_method: 'client_secret_post' })).toThrow(/shared secret/);
+  });
+
+  it('marks the row as made from a document: the mark, not the shape of the row, says so later', () => {
+    expect(rowFromDocument(id, good)).toMatchObject({ metadataDocument: true });
   });
 
   it.each([[[]], [['javascript:alert(1)']], [['http://app.example.com/cb']], [['https://app.example.com/cb#frag']]])(
@@ -319,7 +323,7 @@ describe('fetching the document', () => {
       const docs = documents(prisma, local(), { DCR_DAILY_CAP: '3' });
       await expect(docs.persist(id())).rejects.toThrow(/too many new clients/);
       expect(rows.size).toBe(0);
-      rows.set(id(), { clientId: id(), name: 'Old', isPublic: true, tokenEndpointAuthMethod: 'none' });
+      rows.set(id(), { clientId: id(), name: 'Old', isPublic: true, tokenEndpointAuthMethod: 'none', metadataDocument: true });
       const other = documents(prisma, local(), { DCR_DAILY_CAP: '3' });
       await other.resolve(id());
       expect(rows.get(id())).toMatchObject({ name: 'Local' });

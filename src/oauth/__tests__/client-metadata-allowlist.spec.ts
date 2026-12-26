@@ -365,6 +365,7 @@ describe('a client_id URL, by mode', () => {
         name: 'Stored Before',
         isPublic: true,
         tokenEndpointAuthMethod: 'none',
+        metadataDocument: true,
         active: true,
         redirectUris: ['https://other.test/cb'],
       });

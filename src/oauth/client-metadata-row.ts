@@ -1,31 +1,30 @@
 import type { OAuthClient } from '@prisma/client';
 import { dcrSupportedScopes } from './oauth-scopes.registry';
 import { MetadataDocumentError } from './contracts/metadata-document.error';
+import { type AuthMetadata, authOf } from './client-metadata-auth';
 
 /**
  * What a Client ID Metadata Document may claim (client-metadata-document.ts),
- * bounded the way open DCR is: a public client (PKCE, no secret),
- * authorization_code and refresh_token only, the DCR scope allow-list, never
- * first-party.
+ * bounded the way open DCR is: a public client (PKCE, no secret) or one that
+ * authenticates with its own key (client-metadata-auth.ts), authorization_code
+ * and refresh_token only, the DCR scope allow-list, never first-party.
  */
 
 const MAX_REDIRECT_URIS = 10;
 const ALLOWED_GRANTS = ['authorization_code', 'refresh_token'];
 const DEFAULT_SCOPES = ['openid', 'profile', 'email'];
 
-export interface ClientMetadata {
+export interface ClientMetadata extends AuthMetadata {
   client_id?: unknown;
   client_name?: unknown;
   client_uri?: unknown;
   logo_uri?: unknown;
   redirect_uris?: unknown;
   grant_types?: unknown;
+  response_types?: unknown;
   scope?: unknown;
-  token_endpoint_auth_method?: unknown;
   policy_uri?: unknown;
   tos_uri?: unknown;
-  client_secret?: unknown;
-  client_secret_expires_at?: unknown;
 }
 
 const strings = (v: unknown): string[] =>
@@ -45,18 +44,10 @@ function validRedirect(uri: string): boolean {
   }
 }
 
+/** Draft §4: the document names the URL it was read from, compared as the strings they are. */
 function checkIdentity(clientId: string, doc: ClientMetadata): void {
   if (doc.client_id !== clientId)
     throw new MetadataDocumentError('client_id in the document does not match its URL');
-  const method = doc.token_endpoint_auth_method ?? 'none';
-  if (method !== 'none')
-    throw new MetadataDocumentError(
-      'only public clients (token_endpoint_auth_method "none") may use a metadata document',
-    );
-  // §4.1: there is no way to share a secret through a public document.
-  if (doc.client_secret !== undefined || doc.client_secret_expires_at !== undefined) {
-    throw new MetadataDocumentError('a metadata document must not carry client_secret');
-  }
 }
 
 function redirectsOf(doc: ClientMetadata): string[] {
@@ -77,6 +68,18 @@ function grantsOf(doc: ClientMetadata): string[] {
   return [...new Set(grants)];
 }
 
+/**
+ * Draft §6: what the document declares and this server does must meet. The
+ * authorization endpoint answers `code` only; a document that lists response
+ * types and not that one is refused. One that lists none means `code`
+ * (RFC 7591 §2).
+ */
+function checkResponseTypes(doc: ClientMetadata): void {
+  if (doc.response_types === undefined) return;
+  if (!strings(doc.response_types).includes('code'))
+    throw new MetadataDocumentError('response_types must include code');
+}
+
 /** Only what open registration may ask for (oauth-scopes.registry.ts). */
 function scopesOf(doc: ClientMetadata): string[] {
   const supported = new Set(dcrSupportedScopes());
@@ -95,13 +98,19 @@ function nameOf(doc: ClientMetadata): string {
 /** The row a checked document becomes. Throws MetadataDocumentError with the reason. */
 export function rowFromDocument(clientId: string, doc: ClientMetadata) {
   checkIdentity(clientId, doc);
+  checkResponseTypes(doc);
+  const auth = authOf(doc);
   return {
     name: nameOf(doc),
     redirectUris: redirectsOf(doc),
     allowedGrants: grantsOf(doc),
     allowedScopes: scopesOf(doc),
-    isPublic: true,
-    tokenEndpointAuthMethod: 'none',
+    // Public only when the document declares no key method (client-metadata-auth.ts).
+    isPublic: auth.method === 'none',
+    tokenEndpointAuthMethod: auth.method as string,
+    jwks: auth.jwks,
+    jwksUri: auth.jwksUri,
+    metadataDocument: true,
     active: true,
     firstParty: false,
     logoUrl: httpsOrNull(doc.logo_uri),
@@ -126,15 +135,13 @@ export function unstoredClient(
   return {
     id: '00000000-0000-0000-0000-000000000000',
     clientId,
-    // No secret exists: a public client authenticates by PKCE.
+    // No secret exists: the client authenticates by PKCE, or with its own key.
     clientSecretHash: '',
     previousSecretHash: null,
     previousSecretExpiresAt: null,
     companyId: null,
     allowedAudiences: [],
     customClaims: null,
-    jwks: null,
-    jwksUri: null,
     requestObjectSigningAlg: null,
     tlsClientAuthSubjectDn: null,
     machineOperator: false,

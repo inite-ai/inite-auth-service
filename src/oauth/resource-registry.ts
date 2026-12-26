@@ -1,6 +1,6 @@
 import { deploymentSetting } from '../common/deployment-config';
 import { BadRequestException } from '@nestjs/common';
-import { isDynamicClientId, isSelfRegisteredClientId } from './oauth-scopes.registry';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 
 /**
  * Which RFC 8707 resources an unrestricted client may bind a token to.
@@ -103,7 +103,7 @@ export interface ResourceBoundClient {
  */
 export function needsRegisteredResource(client: ResourceBoundClient): boolean {
   if ((client.allowedAudiences ?? []).length > 0) return false;
-  return isDynamicClientId(client.clientId) || client.isPublic === true;
+  return isSelfRegisteredClientId(client.clientId) || client.isPublic === true;
 }
 
 /**

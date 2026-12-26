@@ -170,13 +170,15 @@ export class ConsentService {
     assertId(userId, 'userId');
     const rows = await this.prisma.oAuthConsent.findMany({
       where: { userId },
-      include: { client: { select: { name: true, logoUrl: true } } },
+      include: { client: { select: { clientId: true, name: true, logoUrl: true, firstParty: true } } },
       orderBy: { updatedAt: 'desc' },
     });
     return rows.map((r) => ({
       clientId: r.clientId,
       name: r.client.name,
-      logoUrl: r.client.logoUrl,
+      // Only an application of this deployment's own shows its image: the
+      // page never loads one from a host a third party chose.
+      logoUrl: ConsentService.isFirstParty(r.client) ? r.client.logoUrl : null,
       scopes: r.scopes,
       grantedAt: r.createdAt,
       updatedAt: r.updatedAt,

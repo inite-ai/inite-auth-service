@@ -224,7 +224,8 @@ export class OAuthClientRegistryService {
     if (!clientSecret) {
       const client = await this.validateClient(clientId);
       if (!client.isPublic) {
-        throw new UnauthorizedException('client_secret is required');
+        const byKey = client.tokenEndpointAuthMethod === 'private_key_jwt';
+        throw new UnauthorizedException(byKey ? 'client must authenticate with private_key_jwt' : 'client_secret is required');
       }
       return client;
     }

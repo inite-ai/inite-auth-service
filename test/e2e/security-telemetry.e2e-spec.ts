@@ -173,7 +173,11 @@ describe('attempts on an account are recorded with their target', () => {
       actorUserId: person.userId,
       actorClientId: clientId,
     });
-    expect(replay!.details).toMatchObject({ grant: 'authorization_code', familyRevoked: true });
+    expect(replay!.details).toMatchObject({
+      grant: 'authorization_code',
+      familyRevoked: true,
+      accessTokensEnded: true,
+    });
     // One row for the refused request, whatever the event.
     expect(await db().securityEvent.count({ where: { requestId: replay!.requestId as string } })).toBe(1);
   });

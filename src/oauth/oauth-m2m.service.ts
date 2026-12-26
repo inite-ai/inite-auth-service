@@ -17,8 +17,8 @@ import { exchangeableScopes } from './admin-scopes';
 import { exchangeableWithoutOrganisation } from './scope-entitlement';
 import { operatorSubject } from './operator-grant';
 import { PrismaService } from '../prisma/prisma.service';
-import { accountDisabledNoGrant, refuseDisabledAccount } from '../account/account-state';
 import { TokenMintService } from '../tokens/token-mint.service';
+import { ExchangePartyService } from './exchange-party.service';
 
 /** RFC 8693 token-type identifiers we accept/issue for Token Exchange. */
 const TOKEN_TYPE_ACCESS = 'urn:ietf:params:oauth:token-type:access_token';
@@ -36,6 +36,7 @@ export interface ClientCredentialsTokenInput {
 @Injectable()
 export class OAuthM2mService {
   private readonly tokenMint: TokenMintService;
+  private readonly parties: ExchangePartyService;
 
   // eslint-disable-next-line max-params -- NestJS DI constructor (per-parameter injection, not a call API)
   constructor(
@@ -43,25 +44,16 @@ export class OAuthM2mService {
     configService: ConfigService,
     private readonly jwksService: JwksService,
     private readonly settings: SettingsService,
-    @Optional() private readonly prisma?: PrismaService,
+    @Optional() prisma?: PrismaService,
     // Optional: unit fixtures build this service without it, and it then
     // mints over the JwtService it was given (TokenMintService.over).
     @Optional() tokenMint?: TokenMintService,
+    // Optional for the same reason: without it the account checks run over
+    // the database alone, and nothing is known of ended sessions.
+    @Optional() parties?: ExchangePartyService,
   ) {
     this.tokenMint = tokenMint ?? TokenMintService.over({ jwt: jwtService, config: configService, settings });
-  }
-
-  /** A person's token is exchanged only while the person has an account. */
-  private async assertSubjectAccount(subject: Record<string, unknown>): Promise<void> {
-    const userId = subject.userId;
-    if (typeof userId !== 'string' || !this.prisma) return;
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
-    if (!user) {
-      throw new BadRequestException({
-        error: 'invalid_grant',
-        error_description: 'subject_token names no account',
-      });
-    }
+    this.parties = parties ?? new ExchangePartyService(prisma, settings);
   }
 
   /**
@@ -159,17 +151,12 @@ export class OAuthM2mService {
     // The operator claim crosses the exchange only on a fresh passkey
     // ceremony stated by the subject token (operator-grant.ts).
     const verified = this.verifyExchangeToken(input.subjectToken);
-    // Issued to this client, not itself an exchange, and its person still
-    // has an account (exchange-subject.ts).
+    // Issued to this client and not itself an exchange (exchange-subject.ts);
+    // its person still has an account that may hold a token, and nothing
+    // ended its access since it was signed (exchange-party.service.ts).
     assertExchangeableSubject(verified, client.clientId);
-    await this.assertSubjectAccount(verified);
+    await this.parties.assertStanding(verified, 'subject_token');
     const { subject, ttlCap } = operatorSubject(this.settings, verified);
-    // A token of an account disabled since it was issued is not exchanged.
-    if (this.prisma && typeof subject.userId === 'string') {
-      await refuseDisabledAccount(this.prisma, subject.userId).catch(() => {
-        throw accountDisabledNoGrant();
-      });
-    }
     // A person's token passes admin-level scopes on only if it says the
     // person administers its org or the platform (admin-scopes.ts).
     // Nor does a person's token that names no organisation pass a product
@@ -195,7 +182,9 @@ export class OAuthM2mService {
     let actor: Record<string, unknown> | undefined;
     if (input.actorToken) {
       const actorClaims = this.verifyExchangeToken(input.actorToken);
+      // The same kind of token, and the same account checks, as the subject.
       assertOwnActor(actorClaims, client.clientId);
+      await this.parties.assertStanding(actorClaims, 'actor_token');
       actor = actorClaims;
     }
 

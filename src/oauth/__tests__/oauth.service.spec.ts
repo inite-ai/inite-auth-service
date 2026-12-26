@@ -692,6 +692,7 @@ describe('OAuthService', () => {
         redirectUri: 'https://app.example.com/callback',
         scope: 'openid', nonce: null, acrValues: null, amr: [],
         codeChallenge: null, resource, user,
+        used: true, expiresAt: new Date(Date.now() + 60_000),
       });
       mockPrisma.oAuthClient.findUnique.mockResolvedValue({
         allowedAudiences, companyId: null,

@@ -120,6 +120,10 @@ function recordRefusal(userId: string, at: 'authorization' | 'token'): void {
   });
 }
 
+/** The token endpoint's answer to an account that is held (RFC 8628 §3.5 names `access_denied` there). */
+export const emailMissingNoToken = (): BadRequestException =>
+  new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION });
+
 /** RFC 6749 §4.1.2.1: no code, consent or device approval for this account yet. */
 export async function refuseAuthorizationWithoutEmail(
   prisma: TenantIdentityLookup,
@@ -140,8 +144,9 @@ export async function refuseTokenWithoutEmail(
   if (!(await heldWithoutEmail(prisma, settings, user))) return;
   recordRefusal(user!.id!, 'token');
   // Its event is the one above: the token endpoint writes no second one.
-  throw tokenRefusal(
-    new BadRequestException({ error: 'access_denied', error_description: DESCRIPTION }),
-    { reason: EMAIL_MISSING_REASON, userId: user!.id!, recorded: true },
-  );
+  throw tokenRefusal(emailMissingNoToken(), {
+    reason: EMAIL_MISSING_REASON,
+    userId: user!.id!,
+    recorded: true,
+  });
 }

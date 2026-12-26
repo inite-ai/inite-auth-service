@@ -230,7 +230,7 @@ describe('a refused user grant is one token.refused event', () => {
           actorKind: 'person',
           actorUserId: USER,
           actorClientId: CLIENT,
-          details: { grant: 'authorization_code', familyRevoked: true },
+          details: { grant: 'authorization_code', familyRevoked: true, accessTokensEnded: false },
         }),
       ]);
       expect(t.prisma.refreshToken.updateMany).toHaveBeenCalledWith(

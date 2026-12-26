@@ -14,13 +14,21 @@
  * introspection callers are already authenticated confidential clients).
  */
 
-import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { ApiKey } from '@prisma/client';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Optional } from '@nestjs/common';
+import { ApiKey, User } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { supportedScopes } from './oauth-scopes.registry';
-import { ACCOUNT_STATE_SELECT, isAccountDisabled } from '../account/account-state';
+import {
+  ACCOUNT_STATE_SELECT,
+  isAccountDisabled,
+  type AccountStateRow,
+} from '../account/account-state';
 import { isAdminLevelScope, PLATFORM_SCOPES } from './admin-scopes';
+import { SettingsService } from '../common/settings/settings.service';
+import { refusal } from '../common/problem/refusal';
+import { heldWithoutEmail } from '../auth/email-required';
+import { hasUnverifiedPasswordEmail, verifiedEmailRequired } from '../auth/verified-email';
 
 const KEY_PREFIX = 'ik_';
 /** Chars of the raw key kept in clear for operator display ("ik_a1b2c3"). */
@@ -43,6 +51,8 @@ export interface IssueApiKeyInput {
   policyNames?: string[];
   /** Optional owner user (UUID) — introspection then answers sub=user.did. */
   userId?: string;
+  /** The person issuing the key, when a person does (the admin API's operator). */
+  issuedByUserId?: string;
   expiresAt?: Date;
 }
 
@@ -62,7 +72,12 @@ function toPublicRow(key: ApiKey): Omit<ApiKey, 'keyHash'> {
 
 @Injectable()
 export class ApiKeysService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Optional: unit fixtures build this service over the database alone; the
+    // verified-address rule is then on, as it is by default.
+    @Optional() private readonly settings?: SettingsService,
+  ) {}
 
   /** Issue a key. The raw value is in the response and never retrievable again. */
   async issue(
@@ -75,21 +90,11 @@ export class ApiKeysService {
     if (!organization) {
       throw new BadRequestException(`Unknown companyId "${input.companyId}"`);
     }
-    // Resolve the owner up front — a dangling userId would otherwise
-    // surface as an FK violation (500) instead of a clean 400.
-    if (input.userId) {
-      const user = await this.prisma.user.findUnique({ where: { id: input.userId } });
-      if (!user) throw new BadRequestException(`Unknown userId "${input.userId}"`);
-      // Introspection answers `sub` = this person inside this tenant, so the
-      // person has to be one of the tenant's own, and usable.
-      const membership = await this.prisma.membership.findUnique({
-        where: { userId_organizationId: { userId: input.userId, organizationId: organization.id } },
-        select: { status: true },
-      });
-      if (membership?.status !== 'active' || isAccountDisabled(user)) {
-        throw new BadRequestException('userId must be an active member of the organization');
-      }
+    if (input.issuedByUserId) {
+      const issuer = await this.prisma.user.findUnique({ where: { id: input.issuedByUserId } });
+      await this.refuseHeld(issuer, 'An API key is issued once your e-mail address is verified');
     }
+    if (input.userId) await this.assertOwner(input.userId, organization.id);
     // Admin-level and platform scopes are a platform operator's to hand out.
     const elevated = input.scopes.filter((s) => isAdminLevelScope(s) || PLATFORM_SCOPES.includes(s));
     if (elevated.length > 0 && !input.byPlatformOperator) {
@@ -160,9 +165,8 @@ export class ApiKeysService {
       include: { organization: true, user: { select: { did: true, ...ACCOUNT_STATE_SELECT } } },
     });
     if (!key || key.revoked) return null;
-    // A key issued for a person is as good as that person's account.
-    if (isAccountDisabled(key.user)) return null;
     if (key.expiresAt && key.expiresAt < new Date()) return null;
+    if (!(await this.ownerStands(key))) return null;
 
     this.touchLastUsed(key.id);
     return {
@@ -179,6 +183,58 @@ export class ApiKeysService {
       iat: Math.floor(key.createdAt.getTime() / 1000),
       ...(key.expiresAt ? { exp: Math.floor(key.expiresAt.getTime() / 1000) } : {}),
     };
+  }
+
+  /**
+   * Resolve the owner up front — a dangling userId would otherwise surface
+   * as an FK violation (500) instead of a clean 400. Introspection answers
+   * `sub` = this person inside this tenant, so the person has to be one of
+   * the tenant's own, and usable.
+   */
+  private async assertOwner(userId: string, organizationId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new BadRequestException(`Unknown userId "${userId}"`);
+    if (isAccountDisabled(user) || !(await this.isActiveMember(userId, organizationId))) {
+      throw new BadRequestException('userId must be an active member of the organization');
+    }
+    await this.refuseHeld(user, 'userId must have a verified e-mail address');
+  }
+
+  /**
+   * A key issued for a person is as good as that person's account, and as
+   * that person's place in the tenant: the answer says `sub` = this person
+   * inside this organisation, which holds only while they are an active
+   * member of it. Asked on every use, so whichever way the membership ended
+   * (removed, suspended by SCIM, the organisation's own API) the key stops
+   * with it, and works again if the person is taken back.
+   */
+  private async ownerStands(key: {
+    userId: string | null;
+    organizationId: string;
+    user: AccountStateRow | null;
+  }): Promise<boolean> {
+    if (isAccountDisabled(key.user)) return false;
+    return !key.userId || this.isActiveMember(key.userId, key.organizationId);
+  }
+
+  private async isActiveMember(userId: string, organizationId: string): Promise<boolean> {
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId_organizationId: { userId, organizationId } },
+      select: { status: true },
+    });
+    return membership?.status === 'active';
+  }
+
+  /**
+   * An account under the e-mail hold gets no token (verified-email.ts,
+   * email-required.ts), and so no key either, which would be a token that
+   * does not expire: neither as the key's owner nor as the one issuing it.
+   */
+  private async refuseHeld(user: User | null, message: string): Promise<void> {
+    const unverified = verifiedEmailRequired(this.settings) && hasUnverifiedPasswordEmail(user);
+    if (unverified || (await heldWithoutEmail(this.prisma, this.settings, user))) {
+      throw refusal(new BadRequestException(message), 'email_unverified');
+    }
   }
 
   private assertIssueInput(input: IssueApiKeyInput): void {

@@ -299,8 +299,6 @@ describe('no account-triggered flow rewrites users.metadata', () => {
       $executeRaw: jest.fn(async () => 1),
     };
     const crypt = { decrypt: (v: string) => v, encrypt: (v: string) => v };
-    const mfa = new IdentityMfaService(prisma as never, {} as never, crypt as never);
-
     const redis = {
       get: jest.fn(async () => null),
       set: jest.fn(async () => undefined),
@@ -309,6 +307,7 @@ describe('no account-triggered flow rewrites users.metadata', () => {
       incrWithTtl: jest.fn(async () => 1),
     };
     const secondFactor = new SecondFactorService(prisma as never, redis as never, crypt as never);
+    const mfa = new IdentityMfaService(prisma as never, {} as never, crypt as never, secondFactor);
 
     await mfa.enable2FA('u', code());
     const { backupCodes } = await mfa.regenerateBackupCodes('u', '');

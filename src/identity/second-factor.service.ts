@@ -6,7 +6,7 @@ import { RedisService } from '../common/redis.service';
 import { FieldCrypto } from '../common/field-crypto';
 import { refusal } from '../common/problem/refusal';
 import { emitSecurityEvent } from '../security-events/emit';
-import { secondFactorKey } from './second-factor-keys';
+import { secondFactorKey, secondFactorKeys } from './second-factor-keys';
 import { removeBackupCodeHash } from './user-metadata';
 
 /** What was proven: a code of the authenticator app, or one of the printed recovery codes. */
@@ -72,22 +72,60 @@ export class SecondFactorService {
     if (!user?.twoFactorEnabled) {
       throw new BadRequestException('2FA is not enabled for this user');
     }
-    const hold = await this.takeTry(userId);
-
     const presented = code.replace(/[\s-]/g, '').toUpperCase();
-    let method: SecondFactorMethod | null = null;
-    if (TOTP_SHAPE.test(presented) && user.twoFactorSecret) {
-      method = (await this.acceptTotp(userId, user.twoFactorSecret, presented)) ? 'totp' : null;
-    } else if (BACKUP_SHAPE.test(presented)) {
-      method = (await this.consumeBackupCode(userId, user.metadata, presented))
-        ? 'backup-code'
-        : null;
-    }
+    return this.counted(userId, async () => {
+      if (TOTP_SHAPE.test(presented) && user.twoFactorSecret) {
+        return (await this.acceptTotp(userId, user.twoFactorSecret, presented)) ? 'totp' : null;
+      }
+      if (BACKUP_SHAPE.test(presented)) {
+        return (await this.consumeBackupCode(userId, user.metadata, presented))
+          ? 'backup-code'
+          : null;
+      }
+      return null;
+    });
+  }
+
+  /**
+   * A code of the authenticator whose secret is `stored`, and nothing else:
+   * for turning two-factor on, when the secret is not yet the account's
+   * factor, and for turning it off. Counted and remembered as in `verify`.
+   */
+  async verifyAuthenticator(userId: string, stored: string, code: string): Promise<void> {
+    const presented = code.replace(/\s/g, '');
+    await this.counted(userId, async () =>
+      TOTP_SHAPE.test(presented) && (await this.acceptTotp(userId, stored, presented))
+        ? 'totp'
+        : null,
+    );
+  }
+
+  /**
+   * The factor is gone: nothing counted or remembered against it is held
+   * against the one enrolled next, the steps a code may still fall in
+   * included.
+   */
+  async forget(userId: string): Promise<void> {
+    const now = Math.floor(Date.now() / 1000 / STEP_SECONDS);
+    const steps = Array.from({ length: 2 * STEP_WINDOW + 3 }, (_, i) => now - STEP_WINDOW - 1 + i);
+    const keys = [
+      ...secondFactorKeys(userId),
+      ...steps.map((s) => `${this.key('step', userId)}:${s}`),
+    ];
+    for (const key of keys) await this.redis.del(key);
+  }
+
+  /** Counts the try, has `look` read the code, and ends the count when it was right. */
+  private async counted(
+    userId: string,
+    look: () => Promise<SecondFactorMethod | null>,
+  ): Promise<SecondFactorMethod> {
+    const hold = await this.takeTry(userId);
+    const method = await look();
     if (!method) {
       if (hold) this.recordHold(userId, hold);
       throw wrongCode();
     }
-
     await this.redis.del(this.key('tries', userId));
     await this.redis.del(this.key('held', userId));
     return method;

@@ -429,8 +429,10 @@ Every door goes through one function, `completeFirstFactor`
 completes no sign-in.
 
 The code is checked in one place (`src/identity/second-factor.service.ts`),
-at sign-in and for a confirmation inside a session
-(`POST /v1/auth/identity/2fa/verify`, which raises the session's `amr`):
+at sign-in, for a confirmation inside a session
+(`POST /v1/auth/identity/2fa/verify`, which raises the session's `amr`), and
+when two-factor is turned on or off on the account page, so the code that
+turns it on does not also complete a sign-in:
 
 - An authenticator code is accepted once. The time step it belongs to is
   remembered per account; a code of that step or an earlier one is refused.

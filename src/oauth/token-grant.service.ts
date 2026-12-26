@@ -61,7 +61,8 @@ export class TokenGrantService {
 
   async grantAuthorizationCode(input: GrantWithRequestInput) {
     const { body, client, ctx } = input;
-    const { code, redirect_uri: redirectUri, client_id: clientId, code_verifier: codeVerifier } = body;
+    const { code, redirect_uri: redirectUri, code_verifier: codeVerifier } = body;
+    const clientId = client.clientId;
     if (!code) throw new BadRequestException('code is required');
     if (!redirectUri) throw new BadRequestException('redirect_uri is required');
     if (!codeVerifier) throw new BadRequestException('code_verifier is required (PKCE)');
@@ -70,7 +71,9 @@ export class TokenGrantService {
 
     const tokens = await this.oauthService.exchangeAuthorizationCode({
       code,
-      clientId: clientId as string,
+      // The client that authenticated, not the name the body repeats: a client
+      // that proves itself with an assertion may leave `client_id` out.
+      clientId: client.clientId,
       redirectUri,
       codeVerifier,
       dpopJkt,
@@ -93,12 +96,12 @@ export class TokenGrantService {
 
   async grantRefreshToken(input: GrantWithRequestInput) {
     const { req, body, client, ctx } = input;
-    const clientId = body.client_id;
+    const clientId = client.clientId;
     if (!body.refresh_token) throw new BadRequestException('refresh_token is required');
     const proof = await this.dpop.tokenRequestProof(req, { client, ctx, grantType: 'refresh_token' });
 
     const tokens = await this.tokenIssuer.refreshAccessToken(
-      body.refresh_token, clientId as string, client, proof,
+      body.refresh_token, client.clientId, client, proof,
     );
 
     this.metrics.tokensIssued.inc({ grant_type: 'refresh_token' });
@@ -117,15 +120,14 @@ export class TokenGrantService {
   }
 
   async grantDeviceCode(input: GrantWithRequestInput) {
-    const { req, body, client, ctx } = input;
-    const clientId = body.client_id;
+    const { req, client, ctx } = input;
     const deviceCode = (req.body as { device_code?: string }).device_code;
     if (!deviceCode) throw new BadRequestException('device_code is required');
     const dpopJkt = await this.newBindingKey(input, DeviceFlowService.GRANT_TYPE);
 
     const approved = await this.deviceFlow.pollForApproval({
       deviceCode,
-      clientId: clientId as string,
+      clientId: client.clientId,
     });
 
     const user = await this.oauthService.findUserById(approved.userId!);
@@ -133,7 +135,7 @@ export class TokenGrantService {
 
     const tokens = await this.tokenIssuer.generateTokens({
       user,
-      clientId: clientId as string,
+      clientId: client.clientId,
       // The same rule as authorization_code: the client's own allowedScopes
       // plus the OIDC baseline (oauth-scopes.registry.ts).
       scope: permittedScopes(client, approved.scope).join(' '),

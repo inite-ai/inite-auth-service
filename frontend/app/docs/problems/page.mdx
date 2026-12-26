@@ -43,7 +43,7 @@ Every error of the API outside `/v1/oauth/` and `/scim/v2/` is an [RFC 9457](htt
 
 ## The members that were there before
 
-`statusCode`, `message` and `error` are still sent, with the values they always had, while clients move to the members above. They are temporary: the operator of a deployment can stop sending them (runtime setting `PROBLEM_LEGACY_MEMBERS`), so read `status`, `detail` and `code` instead. A word a refusal carried in `error` (`password_breached`, `insufficient_user_authentication`, `challenge_failed`, `passkey_step_up_required`) is its `code` too; `email_not_verified` is `email_unverified`. Anything else a refusal carried (`max_age`, `retry_after`) stays. What a client has to tolerate is the content type: `application/problem+json` where it was `application/json`. The body parses as JSON as before.
+`statusCode`, `message` and `error` are still sent, with the values they always had, while clients move to the members above. They are temporary: the operator of a deployment can stop sending them (runtime setting `PROBLEM_LEGACY_MEMBERS`), so read `status`, `detail` and `code` instead. A word a refusal carried in `error` (`password_breached`, `insufficient_user_authentication`, `challenge_failed`, `passkey_step_up_required`, `second_factor_required`) is its `code` too; `email_not_verified` is `email_unverified`. Anything else a refusal carried (`max_age`, `retry_after`) stays. What a client has to tolerate is the content type: `application/problem+json` where it was `application/json`. The body parses as JSON as before.
 
 ## Where two cases look the same
 
@@ -120,6 +120,10 @@ The organisation routes (`/v1/app-orgs`, `/v1/customer-lane/orgs`) answer with f
 <h3 id="signup_disabled"><code>signup_disabled</code></h3>
 
 **Sign-up not available by this method** · usual status 403. New accounts are not created by this sign-in method. Sign in to an existing account, or register another way.
+
+<h3 id="second_factor_required"><code>second_factor_required</code></h3>
+
+**Second step required** · usual status 403. The account signs in with a second step (an authenticator code), and this door has no page to ask for it on. Send the person through the hosted sign-in (`/authorize`), where the second step is shown.
 
 <h3 id="not_found"><code>not_found</code></h3>
 

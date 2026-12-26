@@ -11,7 +11,8 @@ describe('DeviceFlowService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
-      delete: jest.Mock;
+      updateMany: jest.Mock;
+      deleteMany: jest.Mock;
     };
     user: { findUnique: jest.Mock };
   };
@@ -37,7 +38,8 @@ describe('DeviceFlowService', () => {
             id: where.id,
           }),
         ),
-        delete: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       user: { findUnique: jest.fn().mockResolvedValue({ email: 'a@example.com', metadata: null }) },
     };
@@ -172,7 +174,30 @@ describe('DeviceFlowService', () => {
         clientId: 'tv-app',
       });
       expect(row.userId).toBe('user-1');
-      expect(prisma.deviceAuthorization.delete).toHaveBeenCalled();
+      expect(prisma.deviceAuthorization.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'd-1', status: 'approved' },
+      });
+    });
+
+    it('of two polls that read the approved row, the one that does not take it gets invalid_grant', async () => {
+      prisma.deviceAuthorization.findUnique.mockResolvedValue({
+        id: 'd-1',
+        deviceCodeHash: 'h',
+        clientId: 'tv-app',
+        status: 'approved',
+        userId: 'user-1',
+        expiresAt: futureDate(),
+        lastPolledAt: null,
+        interval: 5,
+      });
+      prisma.deviceAuthorization.deleteMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+      const polls = await Promise.allSettled([
+        svc.pollForApproval({ deviceCode: 'w', clientId: 'tv-app' }),
+        svc.pollForApproval({ deviceCode: 'w', clientId: 'tv-app' }),
+      ]);
+      expect(polls.map((p) => p.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const lost = polls.find((p) => p.status === 'rejected') as PromiseRejectedResult;
+      expect(lost.reason).toMatchObject({ response: { error: 'invalid_grant' } });
     });
 
     it('rejects when clientId on the row does not match the polling client', async () => {
@@ -200,11 +225,10 @@ describe('DeviceFlowService', () => {
         userId: 'u-1',
       });
       expect(result.status).toBe('approved');
-      expect(prisma.deviceAuthorization.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null },
-        }),
-      );
+      expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith({
+        where: { id: 'd-1', status: 'pending' },
+        data: { status: 'approved', userId: 'u-1', passkeyAuthAt: null },
+      });
     });
 
     it('records the approving session passkey ceremony on the row (issue #363)', async () => {
@@ -216,7 +240,7 @@ describe('DeviceFlowService', () => {
       });
       const passkeyAt = new Date(Date.now() - 5_000);
       await svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-1', passkeyAt });
-      expect(prisma.deviceAuthorization.update).toHaveBeenCalledWith(
+      expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { status: 'approved', userId: 'u-1', passkeyAuthAt: passkeyAt },
         }),
@@ -237,7 +261,29 @@ describe('DeviceFlowService', () => {
       await expect(svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-demo' })).rejects.toMatchObject({
         response: { error: 'access_denied' },
       });
-      expect(prisma.deviceAuthorization.update).not.toHaveBeenCalled();
+      expect(prisma.deviceAuthorization.updateMany).not.toHaveBeenCalled();
+    });
+
+    const pending = () => ({
+      id: 'd-1',
+      userCode: 'ABCD-EFGH',
+      status: 'pending',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    it('a decision made between the read and the write stands: a late approval is refused', async () => {
+      prisma.deviceAuthorization.findUnique.mockResolvedValue(pending());
+      prisma.deviceAuthorization.updateMany.mockResolvedValue({ count: 0 });
+      await expect(svc.approve({ userCode: 'ABCD-EFGH', userId: 'u-1' })).rejects.toThrow('no longer pending');
+    });
+
+    it('a denial writes only over a pending code', async () => {
+      prisma.deviceAuthorization.findUnique.mockResolvedValue(pending());
+      await svc.deny('ABCD-EFGH');
+      expect(prisma.deviceAuthorization.updateMany).toHaveBeenCalledWith({
+        where: { id: 'd-1', status: 'pending' },
+        data: { status: 'denied' },
+      });
     });
 
     it('throws for non-existent user_code', async () => {

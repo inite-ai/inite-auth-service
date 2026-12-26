@@ -31,6 +31,7 @@ import {
 } from './passkey-errors';
 import { noteAttempt } from '../security-events/attempt';
 import { refusal } from '../common/problem/refusal';
+import { hasWayInWithout } from '../account/ways-in';
 
 // WebAuthn challenge replay protection: server-issued challenges are stored
 // in Redis with a 5-minute TTL and consumed atomically (getDel) on verify.
@@ -409,24 +410,8 @@ export class PasskeyService {
 
     if (!passkey) throw passkeyNotFound();
 
-    if (!(await this.hasAnotherWayIn(userId))) throw lastSignInMethod();
+    if (!(await hasWayInWithout(this.prisma, userId, { passkeys: 1 }))) throw lastSignInMethod();
 
     await this.prisma.passkey.delete({ where: { id: passkeyId } });
-  }
-
-  /** Whether the account can be reached without the one passkey about to go. */
-  private async hasAnotherWayIn(userId: string): Promise<boolean> {
-    const owner = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        email: true,
-        passwordHash: true,
-        _count: { select: { passkeys: true, wallets: true, oauthIdentities: true } },
-      },
-    });
-    if (!owner) return false;
-    if (owner.email || owner.passwordHash) return true;
-    const { passkeys, wallets, oauthIdentities } = owner._count;
-    return passkeys > 1 || wallets > 0 || oauthIdentities > 0;
   }
 }

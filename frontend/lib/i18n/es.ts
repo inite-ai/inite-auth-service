@@ -3,6 +3,7 @@ import type { Dict } from './dictionary'
 import { esAccount } from './account/es'
 import { esWallet } from './wallet/es'
 import { esMail } from './mail/es'
+import { esProblem } from './problem/es'
 
 /**
  * Spanish (neutral Latin American) translation. Keys missing from this
@@ -92,7 +93,7 @@ export const es: Partial<Dict> = {
   'auth.otp.success': 'Sesión iniciada',
   'auth.otp.error.send': 'No pudimos enviar el código',
   'auth.otp.error.format': 'Ingresa el código de 6 dígitos',
-  'auth.otp.error.invalid': 'El código no es válido o ya venció',
+  'auth.otp.error.invalid': 'El código es incorrecto o caducó. Revísalo o envía uno nuevo.',
 
   // Social sign-in
   'auth.social.or': 'o continúa con',
@@ -156,6 +157,11 @@ export const es: Partial<Dict> = {
   'device.permissions': 'Si lo apruebas, podrá:',
   'device.resource': 'Solo para usar en {resource}',
   'device.deny': 'Rechazar',
+  'device.unverified': 'Aplicación no verificada: INITE no ha comprobado quién la gestiona',
+  'device.requestedFrom': 'Solicitado desde la dirección {address}',
+  'device.warning':
+    'Aprueba solo si lo iniciaste tú, ahora mismo, en tu propio dispositivo. Quien te haya enviado este enlace o código obtendrá acceso a tu cuenta si lo apruebas.',
+  'device.confirm': 'Lo inicié en mi propio dispositivo y el código que muestra es {code}',
   'device.approve': 'Aprobar',
   'device.approved.title': 'Dispositivo aprobado',
   'device.approved.body': 'Puedes cerrar esta pestaña. El dispositivo terminará de iniciar sesión en breve.',
@@ -253,4 +259,5 @@ export const es: Partial<Dict> = {
   ...esWallet,
   ...esReauth,
   ...esMail,
+  ...esProblem,
 }

@@ -3,6 +3,7 @@ import type { Dict } from './dictionary'
 import { ptAccount } from './account/pt'
 import { ptWallet } from './wallet/pt'
 import { ptMail } from './mail/pt'
+import { ptProblem } from './problem/pt'
 
 /**
  * Brazilian Portuguese (pt-BR) translation. Keys missing from this file
@@ -91,7 +92,7 @@ export const pt: Partial<Dict> = {
   'auth.otp.success': 'Você entrou',
   'auth.otp.error.send': 'Não foi possível enviar o código',
   'auth.otp.error.format': 'Digite o código de 6 dígitos',
-  'auth.otp.error.invalid': 'Código inválido ou expirado',
+  'auth.otp.error.invalid': 'O código está errado ou expirou. Confira ou envie um novo.',
 
   // Social sign-in
   'auth.social.or': 'ou continue com',
@@ -155,6 +156,12 @@ export const pt: Partial<Dict> = {
   'device.permissions': 'Se você aprovar, ele poderá:',
   'device.resource': 'Somente para uso em {resource}',
   'device.deny': 'Recusar',
+  'device.unverified': 'Aplicativo não verificado: a INITE não conferiu quem o opera',
+  'device.requestedFrom': 'Solicitado a partir do endereço {address}',
+  'device.warning':
+    'Aprove somente se foi você quem iniciou isto, agora há pouco, no seu próprio dispositivo. Quem enviou este link ou código terá acesso à sua conta se você aprovar.',
+  'device.confirm':
+    'Eu iniciei isto no meu próprio dispositivo e o código mostrado nele é {code}',
   'device.approve': 'Aprovar',
   'device.approved.title': 'Dispositivo aprovado',
   'device.approved.body': 'Pode fechar esta aba. O dispositivo vai concluir o acesso em instantes.',
@@ -252,4 +259,5 @@ export const pt: Partial<Dict> = {
   ...ptWallet,
   ...ptReauth,
   ...ptMail,
+  ...ptProblem,
 }

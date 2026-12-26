@@ -2,6 +2,7 @@
  * OAuth flow helpers
  * Centralized OAuth redirect and code generation logic
  */
+import { contextOf, problemText } from './problem-text'
 
 export interface OAuthParams {
   clientId?: string | null
@@ -172,8 +173,9 @@ async function refusal(response: Response): Promise<ConsentAnswer> {
   const error = await response.json().catch(() => ({}))
   if (error.error === 'login_required') return { kind: 'login' }
   if (error.error === 'insufficient_user_authentication') return { kind: 'step-up' }
-  const message = error.error_description || error.message
-  throw new ConsentError(typeof message === 'string' ? message : 'Failed to process authorization')
+  // Said in the language of the page (lib/problem-text.ts); the page has its
+  // own words for an answer that says nothing.
+  throw new ConsentError(problemText(error, contextOf(response.status, response.headers, error)) ?? '')
 }
 
 /**

@@ -10,9 +10,7 @@ import {
 } from 'react'
 import type { ReactNode } from 'react'
 import { en, type Dict, type TKey } from './dictionary'
-import { ru } from './ru'
-import { pt } from './pt'
-import { es } from './es'
+import { DICTS, setCurrentLocale, translateIn, type LocaleCode } from './current'
 
 /**
  * Self-contained i18n provider. No external dependency — small enough
@@ -31,16 +29,16 @@ import { es } from './es'
  * 3. That's it — the switcher and provider pick it up automatically.
  */
 
-export type LocaleCode = 'en' | 'ru' | 'pt' | 'es'
+export type { LocaleCode } from './current'
 
 export const LOCALES: Record<
   LocaleCode,
   { label: string; flag: string; dict: Partial<Dict> }
 > = {
-  en: { label: 'English', flag: '🇺🇸', dict: en },
-  ru: { label: 'Русский', flag: '🇷🇺', dict: ru },
-  pt: { label: 'Português', flag: '🇧🇷', dict: pt },
-  es: { label: 'Español', flag: '🇲🇽', dict: es },
+  en: { label: 'English', flag: '🇺🇸', dict: DICTS.en },
+  ru: { label: 'Русский', flag: '🇷🇺', dict: DICTS.ru },
+  pt: { label: 'Português', flag: '🇧🇷', dict: DICTS.pt },
+  es: { label: 'Español', flag: '🇲🇽', dict: DICTS.es },
 }
 
 const COOKIE = 'inite.locale'
@@ -116,16 +114,6 @@ function detectInitial(): LocaleCode {
   return pickLocale(browser) ?? 'en'
 }
 
-function interpolate(
-  template: string,
-  vars?: Record<string, string | number>,
-): string {
-  if (!vars) return template
-  return template.replace(/\{(\w+)\}/g, (_, key) =>
-    key in vars ? String(vars[key]) : `{${key}}`,
-  )
-}
-
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<LocaleCode>('en')
 
@@ -134,20 +122,27 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // marketing surface; we'll wire SSR cookie reading when we ship
   // server components that need translated strings.
   useEffect(() => {
-    setLocaleState(detectInitial())
+    const detected = detectInitial()
+    // At once, not a render later: a request a page sent while mounting may
+    // be refused before the next render, and its text is in this language.
+    setCurrentLocale(detected)
+    setLocaleState(detected)
   }, [])
 
+  // What is said outside a component (lib/problem-text.ts) and what a screen
+  // reader pronounces follow the same choice.
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
   const setLocale = useCallback((code: LocaleCode) => {
+    setCurrentLocale(code)
     setLocaleState(code)
     writeCookie(code)
   }, [])
 
   const t = useCallback(
-    (key: TKey, vars?: Record<string, string | number>): string => {
-      const dict = LOCALES[locale]?.dict ?? {}
-      const raw = (dict as Partial<Dict>)[key] ?? en[key]
-      return interpolate(raw, vars)
-    },
+    (key: TKey, vars?: Record<string, string | number>): string => translateIn(locale, key, vars),
     [locale],
   )
 

@@ -3,6 +3,7 @@ import type { Dict } from './dictionary'
 import { ruAccount } from './account/ru'
 import { ruWallet } from './wallet/ru'
 import { ruMail } from './mail/ru'
+import { ruProblem } from './problem/ru'
 
 /**
  * Russian translation. Keys missing from this file fall back to
@@ -84,7 +85,7 @@ export const ru: Partial<Dict> = {
   'auth.otp.success': 'Вы вошли',
   'auth.otp.error.send': 'Не удалось отправить код',
   'auth.otp.error.format': 'Введите 6-значный код',
-  'auth.otp.error.invalid': 'Код неверный или истёк',
+  'auth.otp.error.invalid': 'Код неверный или устарел. Проверьте его или отправьте новый.',
 
   'auth.social.or': 'или войдите через',
   'auth.social.error.emailConflict':
@@ -146,6 +147,11 @@ export const ru: Partial<Dict> = {
   'device.permissions': 'Если разрешить, оно сможет:',
   'device.resource': 'Только для {resource}',
   'device.deny': 'Отклонить',
+  'device.unverified': 'Непроверенное приложение: INITE не проверял, кто им управляет',
+  'device.requestedFrom': 'Запрос пришёл с адреса {address}',
+  'device.warning':
+    'Подтверждайте, только если вы сами начали это только что на своём устройстве. Если ссылку или код вам кто-то прислал, после подтверждения он получит доступ к вашему аккаунту.',
+  'device.confirm': 'Я начал это на своём устройстве, и код на нём — {code}',
   'device.approve': 'Разрешить',
   'device.approved.title': 'Вход разрешён',
   'device.approved.body': 'Вкладку можно закрыть. Устройство скоро завершит вход.',
@@ -239,4 +245,5 @@ export const ru: Partial<Dict> = {
   ...ruWallet,
   ...ruReauth,
   ...ruMail,
+  ...ruProblem,
 }

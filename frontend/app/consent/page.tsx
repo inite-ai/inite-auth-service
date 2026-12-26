@@ -72,7 +72,7 @@ function ConsentContent() {
           window.location.replace(`/attach-email${window.location.search}`)
           return
         }
-        setError(err.message || 'Failed to process authorization')
+        setError(err.message || t('consent.error.generic'))
       }
 
       try {
@@ -121,7 +121,7 @@ function ConsentContent() {
       }
       follow(await decideConsent(token, screen.ticket, decision), oauthParams)
     } catch (err: any) {
-      setError(err.message || 'Failed to process authorization')
+      setError(err.message || t('consent.error.generic'))
     } finally {
       setLoading(false)
     }
@@ -137,18 +137,25 @@ function ConsentContent() {
 
   // Error state
   if (error) {
+    // Nothing was granted. The ways on: ask again, or as somebody else.
     return (
-      <div className="min-h-screen bg-[var(--bg)] p-4">
+      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4">
         <Card className="max-w-md w-full text-center">
-          <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <XCircle className="w-16 h-16 text-red-500 mx-auto mb-4" aria-hidden="true" />
           <h1 className="text-xl font-bold text-red-600 mb-2">{t('consent.error.title')}</h1>
-          <p className="text-gray-600 dark:text-gray-400">{error}</p>
+          <p role="alert" className="text-gray-600 dark:text-gray-400">{error}</p>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{t('consent.error.nothingGranted')}</p>
+          <div className="mt-6 flex flex-col gap-3">
+            <Button onClick={() => window.location.reload()}>{t('consent.error.retry')}</Button>
+            <Button variant="secondary" onClick={handleSwitchAccount}>
+              {t('consent.switchAccount')}
+            </Button>
+          </div>
         </Card>
       </div>
     )
   }
 
-  // Loading state: nothing to press until the server has answered.
   if (!user || !oauthParams || !screen) {
     return (
       <div className="min-h-screen bg-[var(--bg)]">

@@ -49,7 +49,12 @@ export function groupTwins<T extends { email: string; createdAt: Date }>(rows: T
   return [...byAddress.entries()]
     .filter(([, group]) => group.length > 1)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([, group]) => [...group].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()));
+    .map(([, group]) =>
+      // Oldest first; two made in the same instant keep one order from run to run.
+      [...group].sort(
+        (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.email < b.email ? -1 : 1),
+      ),
+    );
 }
 
 /** Reads only: no row is written by this module. */

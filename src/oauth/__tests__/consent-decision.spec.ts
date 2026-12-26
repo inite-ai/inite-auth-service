@@ -176,6 +176,28 @@ describe('the consent decision is made by the server', () => {
     });
   });
 
+  it('asks and remembers for the resource the request names (RFC 8707), and for no other', async () => {
+    const RESOURCE = 'https://brain.inite.ai/mcp';
+    const { controller, prisma } = setup({ client: { ...THIRD_PARTY, allowedAudiences: [RESOURCE] } as typeof THIRD_PARTY });
+    const resources = { findUnique: jest.fn(async () => null), upsert: jest.fn() };
+    Object.assign(prisma, { oAuthConsentResource: resources });
+    prisma.oAuthConsent.upsert.mockResolvedValue({ id: 'consent-1' } as never);
+
+    const answer = (await controller.request(browser(), { ...ASK, resource: RESOURCE })) as { ticket: string };
+    // The question was put for that resource.
+    expect(prisma.oAuthConsent.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({ select: { resources: { where: { resourceUri: RESOURCE }, select: { scopes: true } } } }),
+    );
+    await controller.decision(browser(), { ticket: answer.ticket, decision: 'approve' });
+    expect(resources.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: { consentId: 'consent-1', resourceUri: RESOURCE, scopes: ['openid'] } }),
+    );
+    // The application's own row is made sure of and given no scope: nothing is approved for a request without a resource.
+    expect(prisma.oAuthConsent.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: { userId: 'u1', clientId: 'partner-app', scopes: [] } }),
+    );
+  });
+
   it('records a consent and returns the code redirect only for an approval that carries the ticket', async () => {
     const { controller, prisma, oauth } = setup();
     const { ticket } = (await controller.request(browser(), ASK)) as { ticket: string };

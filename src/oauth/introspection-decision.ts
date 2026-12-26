@@ -2,6 +2,7 @@ import { carriesDemoClaim } from '../auth/demo-boundary';
 import { audienceIncludes, CLIENT_TOKEN_USE, SESSION_TOKEN_USE } from '../auth/token-use';
 import type { TokenKind } from '../tokens/token-kinds';
 import { EXCHANGE_TOKEN_USE } from './exchange-subject';
+import { isSelfRegisteredClientId } from './oauth-scopes.registry';
 import { isOwnResource, type ResourceBoundClient } from './resource-registry';
 
 type Claims = Record<string, unknown>;
@@ -82,14 +83,17 @@ function audiences(aud: unknown): string[] {
  * The caller rule: a caller is told a token is active only when the token
  * names it, as its resource server (`aud`) or as the client it was issued to
  * (`client_id`). A public client has no secret, so naming its id proves
- * nothing and it matches no token.
+ * nothing and it matches no token. A self-registered client (`dcr_*`, a
+ * metadata document) chose its own redirect URIs, so an origin of one makes
+ * it nobody's resource server: it is told about the tokens issued to it.
  */
 export function callerMatch(caller: IntrospectionCaller, claims: Claims): CallerMatch {
   return {
     proven: caller.isPublic !== true,
     audience:
       audienceIncludes(claims.aud, caller.clientId) ||
-      audiences(claims.aud).some((aud) => isOwnResource(caller, aud)),
+      (!isSelfRegisteredClientId(caller.clientId) &&
+        audiences(claims.aud).some((aud) => isOwnResource(caller, aud))),
     client: claims.client_id === caller.clientId,
   };
 }

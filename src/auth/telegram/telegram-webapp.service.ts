@@ -65,6 +65,7 @@ export class TelegramWebAppService {
       userId: user.id,
       clientId: body.client_id,
       scope,
+      resource: body.resource,
     });
     if (mustAsk) {
       throw new ForbiddenException({

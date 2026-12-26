@@ -49,6 +49,7 @@ const IDENTIFYING_NAMES = new Set([
   'pendingEmailTokenHash',
   'provider',
   'providerSubject',
+  'resourceUri',
   'slug',
   'sourceUrl',
   'token',

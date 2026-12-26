@@ -44,7 +44,7 @@ export const enAccount = {
   'account.email.resent': 'Verification email sent',
   'account.email.pending.title': 'Email change waiting for confirmation',
   'account.email.pending.body':
-    'We sent a confirmation link to {email}. Your address changes once you open it in a browser signed in to this account.',
+    'We sent a confirmation link to {email}. Your address changes once you open it.',
   'account.email.pending.cancel': 'Cancel change',
   'account.email.pending.cancelled': 'Email change cancelled',
   'account.email.sheet.title': 'Change email address',

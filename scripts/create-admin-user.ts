@@ -19,7 +19,8 @@ function generateDidKey(): string {
 }
 
 async function createAdminUser() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@example.com';
+  // Stored in lower case, like every address (src/common/email-identity.ts).
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@example.com').trim().toLowerCase();
   const adminPassword = process.env.ADMIN_PASSWORD;
   const adminName = process.env.ADMIN_NAME || 'Admin';
 
@@ -35,9 +36,9 @@ async function createAdminUser() {
   }
 
   // Check if admin already exists
-  const existing = await prisma.user.findUnique({ where: { email: adminEmail } });
+  const existing = await prisma.$queryRaw<unknown[]>`SELECT 1 FROM "users" WHERE lower("email") = ${adminEmail} LIMIT 1`;
 
-  if (existing) {
+  if (existing.length > 0) {
     console.log('✅ Admin user already exists');
     console.log(`Email: ${adminEmail}`);
     await prisma.$disconnect();

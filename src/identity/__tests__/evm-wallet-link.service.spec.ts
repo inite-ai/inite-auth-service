@@ -10,6 +10,17 @@ import { EvmSignatureService } from '../../common/evm-signature.service';
  * link must also prove the text was ours, for this account, and unused.
  */
 describe('EvmWalletLinkService', () => {
+  let rpc: string;
+  let node: () => Promise<number>;
+  /** The signature service with a stand-in for the node that reports its chain. */
+  class OnFakeNode extends EvmSignatureService {
+    constructor() {
+      super({ value: () => rpc } as never);
+    }
+    protected override askChainId(): Promise<number> {
+      return node();
+    }
+  }
   const owner = ethers.Wallet.createRandom();
   const other = ethers.Wallet.createRandom();
   let store: Map<string, string>;
@@ -51,11 +62,9 @@ describe('EvmWalletLinkService', () => {
         return { id: 'w1', ...row };
       }),
     } as unknown as IdentityService;
-    service = new EvmWalletLinkService(
-      redis,
-      identity,
-      new EvmSignatureService({ value: () => '' } as never),
-    );
+    rpc = '';
+    node = async () => 1;
+    service = new EvmWalletLinkService(redis, identity, new OnFakeNode());
   });
 
   const link = (
@@ -67,7 +76,6 @@ describe('EvmWalletLinkService', () => {
     service.link({
       userId,
       address: wallet.address,
-      chain: 'ethereum',
       message,
       signature,
     });
@@ -96,8 +104,45 @@ describe('EvmWalletLinkService', () => {
       expect.objectContaining({
         userId: 'alice',
         address: owner.address.toLowerCase(),
+        chain: 'eip155:1',
       }),
     ]);
+  });
+
+  it('names the chain of the configured RPC in the text and stores it with the wallet', async () => {
+    rpc = 'https://base.test';
+    node = async () => 8453;
+    const { message } = await service.issueMessage('alice', owner.address);
+    expect(message).toMatch(/\nChain ID: 8453\nNonce: [0-9a-f]{32}\nIssued At: \S+$/);
+
+    await link('alice', owner, message, await owner.signMessage(message));
+
+    expect(persisted).toEqual([expect.objectContaining({ chain: 'eip155:8453', message })]);
+  });
+
+  it('names chain 1 when the RPC fails, and the link still goes through', async () => {
+    rpc = 'https://down.test';
+    node = async () => {
+      throw new Error('connection refused');
+    };
+    const { message } = await service.issueMessage('alice', owner.address);
+    expect(message).toContain('\nChain ID: 1\nNonce: ');
+
+    await link('alice', owner, message, await owner.signMessage(message));
+
+    expect(persisted).toEqual([expect.objectContaining({ chain: 'eip155:1' })]);
+  });
+
+  it('refuses a message whose chain was rewritten after it was issued', async () => {
+    rpc = 'https://base.test';
+    node = async () => 8453;
+    const { message } = await service.issueMessage('alice', owner.address);
+    const changed = message.replace('Chain ID: 8453', 'Chain ID: 1');
+    expect(changed).not.toBe(message);
+    await expect(
+      link('alice', owner, changed, await owner.signMessage(changed)),
+    ).rejects.toThrow('not issued for this account');
+    expect(persisted).toEqual([]);
   });
 
   it('refuses a text the wallet signed somewhere else', async () => {

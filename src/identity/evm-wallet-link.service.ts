@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Wallet } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
 import { RedisService } from '../common/redis.service';
-import { EvmSignatureService } from '../common/evm-signature.service';
+import { EvmSignatureService, chainNamedIn } from '../common/evm-signature.service';
 import { IdentityService } from './identity.service';
 
 const CHALLENGE_TTL_SECONDS = 300;
@@ -12,7 +12,6 @@ const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 export interface LinkEvmWalletInput {
   userId: string;
   address: string;
-  chain: string;
   message: string;
   signature: string;
 }
@@ -28,6 +27,11 @@ export interface LinkEvmWalletInput {
  * remembered with the account and the address it was made for, and consumed
  * on the first attempt. The link is accepted only for that very text, signed
  * by that address, asked for by that account, within five minutes.
+ *
+ * The chain stored with the wallet is the one the text names (CAIP-2,
+ * `eip155:<id>`): the chain a contract wallet is asked on. A key signs the
+ * same on every chain, so the network a browser wallet happens to be switched
+ * to says nothing about the address and is not recorded.
  *
  * Same shape as the TON path (ton-wallet.service.ts) and the wallet sign-in
  * (auth/wallet/wallet-auth.service.ts).
@@ -53,7 +57,7 @@ export class EvmWalletLinkService {
     const message = this.identityService.generateSiweMessage(
       address,
       user.did,
-      nonce,
+      { nonce, chainId: await this.signatures.chainId() },
     );
     await this.redis.set(
       CHALLENGE_KEY(nonce),
@@ -97,7 +101,8 @@ export class EvmWalletLinkService {
     return this.identityService.persistWallet({
       userId: input.userId,
       address: input.address.toLowerCase(),
-      chain: input.chain,
+      // What the signed text named, not what the client says its wallet is on.
+      chain: chainNamedIn(input.message),
       message: input.message,
       signature: input.signature,
     });

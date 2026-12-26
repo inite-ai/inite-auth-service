@@ -48,7 +48,7 @@ function walletWorld(env: Record<string, string | undefined>, shared?: ReturnTyp
   };
   const identity = { createIdentity: jest.fn(async () => ({ id: `u${++seq}` })) };
   const config = { get: (_k: string, d?: string) => d };
-  const signatures = { signedBy: async () => true };
+  const signatures = { signedBy: async () => true, chainId: async () => 1 };
   const { policy, events } = shared ?? policyFor(env);
   const service = new WalletAuthService(
     prisma as never,

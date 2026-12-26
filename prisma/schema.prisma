@@ -130,6 +130,11 @@ model Membership {
   /// for this user within this tenant. Scoped per organization since each IdP
   /// owns its own id-space. Null for memberships not created via SCIM.
   externalId     String?  @map("externalId")
+  /// Set when this organisation opened the account itself, together with this
+  /// membership (SCIM, or its SAML connection). Null when the membership was
+  /// added to an account that already existed: the organisation's identity
+  /// provider does not sign such an account in by its address.
+  provisionedAt  DateTime? @map("provisionedAt")
   createdAt      DateTime @default(now()) @map("createdAt")
   updatedAt      DateTime @updatedAt @map("updatedAt")
 
@@ -545,6 +550,10 @@ model AuthorizationCode {
   /// (issue #363); null when there was none. Read by the operator rule
   /// (src/auth/operator-assurance.ts).
   passkeyAuthAt        DateTime? @map("passkeyAuthAt")
+  /// When the session behind this grant was authenticated: the ID token's
+  /// `auth_time` (OIDC Core §2), the same after every refresh. Null when it
+  /// is not known (rows from before migration 0050, sessions with no stamp).
+  authTime             DateTime? @map("authTime")
   codeChallenge        String?  @map("codeChallenge")
   codeChallengeMethod  String?  @map("codeChallengeMethod")
   /// RFC 8707 Resource Indicator. The protected resource the RP requested
@@ -593,6 +602,10 @@ model RefreshToken {
   /// (issue #363); null when there was none. Read by the operator rule
   /// (src/auth/operator-assurance.ts).
   passkeyAuthAt        DateTime? @map("passkeyAuthAt")
+  /// When the session behind this grant was authenticated: the ID token's
+  /// `auth_time` (OIDC Core §2), the same after every refresh. Null when it
+  /// is not known (rows from before migration 0050, sessions with no stamp).
+  authTime             DateTime? @map("authTime")
   /// RFC 9396 authorization_details carried forward across rotation so
   /// refresh-issued access tokens keep the same granted permissions.
   authorizationDetails Json?     @map("authorizationDetails")
@@ -686,6 +699,9 @@ model DeviceAuthorization {
   /// When the approving session's last passkey ceremony completed (issue
   /// #363); null when it had none.
   passkeyAuthAt  DateTime? @map("passkeyAuthAt")
+  /// When the approving session was authenticated: the `auth_time` of the
+  /// device's ID token. Null when not known.
+  authTime       DateTime? @map("authTime")
   expiresAt      DateTime  @map("expiresAt")
   /// Last poll timestamp — used to enforce the spec's `slow_down`
   /// response when a client polls below `interval`.

@@ -9,7 +9,9 @@ import { AuthorizeQuery, ResolvedAuthorizeParams } from './dto/oauth-requests';
 import { StepUpService } from './step-up.service';
 import { sessionAuthn } from '../auth/session/session-authn';
 import { ConsentService } from './consent.service';
-import { AccountChoice, accountChoiceFor } from './account-choice';
+import { AccountChoice, accountChoiceFor, promptAfterLogin } from './account-choice';
+import { AuthFreshnessService, type FreshnessRequest } from './auth-freshness.service';
+import { maxAgeSeconds } from './max-age';
 import { authorizationIssuer, buildClientRedirect } from './authorize-redirect';
 import { type LaneOrg } from './customer-lane';
 import { authorizeErrors } from './oauth-error.interceptor';
@@ -26,6 +28,7 @@ export class OAuthController {
     private readonly authorizeRequest: AuthorizeRequestResolver,
     private readonly stepUp: StepUpService,
     private readonly consent: ConsentService,
+    private readonly freshness: AuthFreshnessService,
   ) {
     this.logger.setContext('OAuthController');
   }
@@ -62,18 +65,21 @@ export class OAuthController {
     if (p.prompt === 'none') {
       return this.handleSilentSso(res, req, { params: p, grantedScope, userId });
     }
+    // OIDC prompt=login / max_age: what the request demands is kept by the
+    // server from this moment, session or none, so the request resumed after
+    // the sign-in is held to it on every path (auth-freshness.service.ts).
+    const fresh = await this.freshness.demand(freshnessOf(p), req.session?.authAt);
     if (!userId) {
       return this.redirectToLogin(res, req, { params: p });
     }
 
-    // A session, but maybe the wrong account for this request, or one too
-    // weak for it: back to the login screen with the question to put.
-    const interruption = await this.loginInterruption(p, req, userId);
+    // A session, but maybe the wrong account for this request, one too old
+    // or one too weak for it: back to the login screen with the question to put.
+    const interruption = await this.loginInterruption(p, req, { userId, fresh });
     if (interruption) {
       return this.redirectToLogin(res, req, { params: p, ...interruption });
     }
 
-    const amr: string[] = req.session?.amr ?? [];
     // Nothing to ask: INITE's own application, or scopes the person already
     // approved. Hand the code straight back instead of showing the screen.
     const mustAsk = await this.consent.isRequired({
@@ -85,7 +91,7 @@ export class OAuthController {
     });
     if (!mustAsk) {
       this.logger.oauth('Consent not needed — issuing code', { clientId: p.clientId, userId });
-      return this.issueCode(res, { params: p, grantedScope, userId, amr, passkeyAt: sessionAuthn(req.session).passkeyAt });
+      return this.issueCode(res, req, { params: p, grantedScope, userId });
     }
 
     this.logger.oauth('Redirecting to consent', { clientId: p.clientId, userId });
@@ -112,6 +118,16 @@ export class OAuthController {
       return this.redirectWithError(res, p, [
         'account_selection_required',
         'The signed-in account is not the one requested',
+      ]);
+    }
+
+    // OIDC Core §3.1.2.1 max_age: a session authenticated too long ago cannot
+    // be renewed without showing a screen. Read only: nothing is kept for a
+    // request that cannot be resumed.
+    if (!(await this.freshness.isFresh(freshnessOf(p), req.session?.authAt))) {
+      return this.redirectWithError(res, p, [
+        'login_required',
+        'The sign-in is older than the request allows',
       ]);
     }
 
@@ -145,15 +161,17 @@ export class OAuthController {
     }
 
     this.logger.oauth('Silent SSO success', { clientId: p.clientId, userId });
-    return this.issueCode(res, { params: p, grantedScope, userId, amr, passkeyAt: sessionAuthn(req.session).passkeyAt });
+    return this.issueCode(res, req, { params: p, grantedScope, userId });
   }
 
   /**
    * Why a request that has a session must still go through the login screen.
    *
-   * Account first: a session that is not the account this request is for (an
-   * invite sent to another address), or an RP that asked to re-authenticate
-   * or pick an account, gets "who are you" rather than an answer as whoever
+   * Freshness first: an RP that asked to re-authenticate (prompt=login) or
+   * for a recent sign-in (max_age) and a session that is not one gets the
+   * sign-in screen. Then the account: a session that is not the account this
+   * request is for (an invite sent to another address), or an RP that asked
+   * to pick an account, gets "who are you" rather than an answer as whoever
    * is signed in. Then step-up (RFC 9470 / OIDC acr_values): an assurance
    * level the session doesn't meet bounces back for a stronger factor; the
    * step_up hint stops the SPA from silently re-using the too-weak session.
@@ -161,8 +179,16 @@ export class OAuthController {
   private async loginInterruption(
     p: ResolvedAuthorizeParams,
     req: Request,
-    userId: string,
+    who: { userId: string; fresh: boolean },
   ): Promise<{ accountChoice: AccountChoice } | { stepUp: true } | null> {
+    const { userId } = who;
+    if (!who.fresh) {
+      this.logger.oauth('Sign-in required: session older than the request allows', {
+        clientId: p.clientId,
+        userId,
+      });
+      return { accountChoice: 'login' };
+    }
     const accountChoice = await this.accountChoice(p, userId);
     if (accountChoice) {
       this.logger.oauth('Account choice required', { clientId: p.clientId, userId, accountChoice });
@@ -187,7 +213,13 @@ export class OAuthController {
     const sessionEmail = p.loginHint
       ? ((await this.oauthService.findUserById(userId))?.email ?? null)
       : null;
-    return accountChoiceFor({ prompt: p.prompt, loginHint: p.loginHint, sessionEmail });
+    // prompt=login is answered by the freshness check: here the sign-in it
+    // asked for has happened, and asking again would never end.
+    return accountChoiceFor({
+      prompt: promptAfterLogin(p.prompt),
+      loginHint: p.loginHint,
+      sessionEmail,
+    });
   }
 
   /**
@@ -217,9 +249,11 @@ export class OAuthController {
   /** Mint a code for a request that needs no further interaction and send it back. */
   private async issueCode(
     res: Response,
-    ctx: { params: ResolvedAuthorizeParams; grantedScope: string; userId: string; amr: string[]; passkeyAt?: Date },
+    req: Request,
+    ctx: { params: ResolvedAuthorizeParams; grantedScope: string; userId: string },
   ) {
-    const { params: p, grantedScope, userId, amr } = ctx;
+    const { params: p, grantedScope, userId } = ctx;
+    const { amr, passkeyAt } = sessionAuthn(req.session);
     const code = await this.oauthService.createAuthorizationCode({
       userId,
       clientId: p.clientId,
@@ -232,7 +266,11 @@ export class OAuthController {
       // falling back to the requested value when we have no amr to derive it.
       acrValues: this.stepUp.achievedAcr(amr) ?? p.acrValues ?? undefined,
       amr,
-      passkeyAt: ctx.passkeyAt,
+      passkeyAt,
+      // The ID token's auth_time, and what the code valve compares with the
+      // request's max_age / prompt=login once more.
+      authAt: req.session?.authAt,
+      maxAge: maxAgeSeconds(p.maxAge),
       resource: p.resource,
       authorizationDetails: p.authorizationDetails,
       organization: p.organization,
@@ -268,4 +306,14 @@ export class OAuthController {
       }),
     );
   }
+}
+
+/** What a request says about how recent the sign-in must be (auth-freshness.service.ts). */
+function freshnessOf(p: ResolvedAuthorizeParams): FreshnessRequest {
+  return {
+    clientId: p.clientId,
+    codeChallenge: p.codeChallenge,
+    prompt: p.prompt,
+    maxAge: maxAgeSeconds(p.maxAge),
+  };
 }

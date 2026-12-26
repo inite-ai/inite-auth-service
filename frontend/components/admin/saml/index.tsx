@@ -10,10 +10,6 @@ import CreateSamlPanel from './create-panel'
 import { SamlConnection } from './types'
 import { failure } from '../failure'
 
-function apiBase(): string {
-  return (api.defaults.baseURL ?? '').replace(/\/$/, '')
-}
-
 function copy(value: string, label: string) {
   navigator.clipboard.writeText(value)
   toast.success(`${label} copied`)
@@ -103,8 +99,6 @@ export default function SamlSection({ accessToken }: { accessToken: string }) {
       ) : (
         <div className="space-y-2">
           {rows.map((c) => {
-            const metadataUrl = `${apiBase()}/auth/saml/${c.slug}/metadata`
-            const acsUrl = `${apiBase()}/auth/saml/${c.slug}/acs`
             return (
               <div
                 key={c.id}
@@ -121,8 +115,13 @@ export default function SamlSection({ accessToken }: { accessToken: string }) {
                     <span className="text-[11px] text-[var(--text-faint)]">tenant {c.companyId}</span>
                   </div>
                   <div className="mt-1.5 space-y-1">
-                    <UrlRow label="SP metadata" value={metadataUrl} />
-                    <UrlRow label="ACS URL" value={acsUrl} />
+                    {c.sp && (
+                      <>
+                        <UrlRow label="SP metadata" value={c.sp.metadataUrl} />
+                        <UrlRow label="Entity ID" value={c.sp.entityId} />
+                        <UrlRow label="ACS URL" value={c.sp.acsUrl} />
+                      </>
+                    )}
                     <div className="text-[11px] text-[var(--text-faint)] font-mono truncate">
                       IdP {c.idpEntityId}
                     </div>

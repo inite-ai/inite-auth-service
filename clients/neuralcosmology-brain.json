@@ -1,0 +1,17 @@
+{
+  "clientId": "neuralcosmology-brain",
+  "name": "Neural Cosmology (INITE Brain)",
+  "kind": "machine",
+  "repo": "inite-ai/neuralcosmology",
+  "companyId": "neuralcosmology",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_AUTH_CLIENT_SECRET"
+  }
+}

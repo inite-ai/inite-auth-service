@@ -1,0 +1,17 @@
+{
+  "clientId": "events-brain",
+  "name": "inite events (INITE Brain)",
+  "kind": "machine",
+  "repo": "inite-ai/initevents-landing",
+  "companyId": "events",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_AUTH_CLIENT_SECRET"
+  }
+}

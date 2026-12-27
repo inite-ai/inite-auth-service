@@ -144,7 +144,9 @@ Commit, CI green.**
 ## Architecture map
 
 - `src/main.ts` — bootstrap: helmet/CSP, CORS, sessions (Redis), URI
-  versioning, Swagger at `/docs` and `/openapi.json`. Port `PORT` (default 3002).
+  versioning, Swagger at `/docs` and `/openapi.json` (the public document:
+  no `@Access.operator` route, `src/access/public-openapi.ts`). Port `PORT`
+  (default 3002).
 - `src/app.module.ts` — wires modules; JWT signing is RS256 when
   `JWT_PRIVATE_KEY` is set, HS256 (`JWT_SECRET`) only outside production.
 - Request flow: Express middleware (`src/common/request-context.middleware.ts`)

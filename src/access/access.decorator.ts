@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ApiExtension } from '@nestjs/swagger';
 
 /**
  * Who may call a route, said on the route.
@@ -41,8 +42,14 @@ import 'reflect-metadata';
  *    admits an organisation's admin, kept to its tenant by the handler
  *    (`AdminGuard`). `machine` names the granular scope that opens the route
  *    to a marked machine operator (`@MachineScope`).
+ *
+ * The same declaration is what the OpenAPI document says about a route: each
+ * operation carries its kind as `x-inite-access`, and the document that is
+ * served leaves out the operator's routes (`public-openapi.ts`).
  */
 export const ACCESS_POLICY = 'inite:access-policy';
+/** The OpenAPI extension an operation carries its declared kind in. */
+export const ACCESS_EXTENSION = 'x-inite-access';
 
 export type PersonAudience = 'auth' | 'auth-resource' | 'any';
 export type OperatorScope = 'platform' | 'tenant';
@@ -66,6 +73,10 @@ function declare(policy: AccessPolicy): ClassDecorator & MethodDecorator {
       throw new Error('@Access is declared twice on the same route or controller');
     }
     Reflect.defineMetadata(ACCESS_POLICY, policy, subject);
+    // On a controller this marks every handler that has no kind of its own,
+    // which is the rule of `declaredAccess` below: the handler's own wins.
+    if (descriptor) ApiExtension(ACCESS_EXTENSION, policy.kind)(target, _key!, descriptor);
+    else ApiExtension(ACCESS_EXTENSION, policy.kind)(target as new () => unknown);
   };
 }
 

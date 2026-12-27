@@ -1,0 +1,17 @@
+{
+  "clientId": "digital-brain-evidence",
+  "name": "digital operational evidence",
+  "kind": "machine",
+  "repo": "inite-ai/content-generator",
+  "companyId": "digital",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_EVIDENCE_CLIENT_SECRET"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "clientId": "education-brain",
+  "name": "inite education (INITE Brain)",
+  "kind": "machine",
+  "repo": "inite-ai/initeeducation-landing",
+  "companyId": "education",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_AUTH_CLIENT_SECRET"
+  }
+}

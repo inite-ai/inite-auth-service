@@ -1,0 +1,17 @@
+{
+  "clientId": "nobodyquits-brain",
+  "name": "Nobody Quits (INITE Brain)",
+  "kind": "machine",
+  "repo": "inite-ai/nobodyquits",
+  "companyId": "nobodyquits",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_AUTH_CLIENT_SECRET"
+  }
+}

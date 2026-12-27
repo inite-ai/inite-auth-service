@@ -1,0 +1,17 @@
+{
+  "clientId": "fund-brain",
+  "name": "INITE Fund (INITE Brain)",
+  "kind": "machine",
+  "repo": "inite-ai/strateg",
+  "companyId": "fund",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_AUTH_CLIENT_SECRET"
+  }
+}

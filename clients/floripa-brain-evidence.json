@@ -1,0 +1,17 @@
+{
+  "clientId": "floripa-brain-evidence",
+  "name": "floripa operational evidence",
+  "kind": "machine",
+  "repo": "inite-ai/floripa-bot",
+  "companyId": "floripa",
+  "scopes": [
+    "brain:read",
+    "brain:write"
+  ],
+  "audiences": [
+    "https://brain.inite.ai"
+  ],
+  "secret": {
+    "name": "BRAIN_EVIDENCE_CLIENT_SECRET"
+  }
+}

@@ -13,7 +13,10 @@ const LOCALES: readonly PageLocale[] = ['en', 'ru', 'es', 'pt'];
 interface Words {
   title: string;
   /** By OAuth error code; `other` for the rest. */
-  reason: Record<'invalid_client' | 'invalid_request' | 'invalid_target' | 'invalid_scope' | 'other', string>;
+  reason: Record<
+    'invalid_client' | 'invalid_request' | 'invalid_target' | 'invalid_scope' | 'temporarily_unavailable' | 'other',
+    string
+  >;
   nothing: string;
   next: string;
   details: string;
@@ -27,6 +30,7 @@ const WORDS: Record<PageLocale, Words> = {
       invalid_request: 'The application that sent you here made a request INITE cannot accept.',
       invalid_target: 'The application did not say which service it wants access to, or named one INITE does not know.',
       invalid_scope: 'The application asked for access INITE cannot give it.',
+      temporarily_unavailable: 'INITE could not reach the application that sent you here to check it. This is usually temporary.',
       other: 'The application that sent you here made a request INITE cannot accept.',
     },
     nothing: 'You were not signed in to the application and nothing was shared with it.',
@@ -40,6 +44,7 @@ const WORDS: Record<PageLocale, Words> = {
       invalid_request: 'Приложение, которое вас сюда направило, прислало запрос, который INITE не может принять.',
       invalid_target: 'Приложение не указало, к какому сервису просит доступ, или назвало сервис, которого INITE не знает.',
       invalid_scope: 'Приложение запросило доступ, который INITE не может ему выдать.',
+      temporarily_unavailable: 'INITE не удалось связаться с приложением, которое вас сюда направило, чтобы его проверить. Обычно это временно.',
       other: 'Приложение, которое вас сюда направило, прислало запрос, который INITE не может принять.',
     },
     nothing: 'Вход в приложение не выполнен, и ему ничего не передано.',
@@ -53,6 +58,7 @@ const WORDS: Record<PageLocale, Words> = {
       invalid_request: 'La aplicación que te envió aquí hizo una solicitud que INITE no puede aceptar.',
       invalid_target: 'La aplicación no indicó a qué servicio quiere acceder, o nombró uno que INITE no conoce.',
       invalid_scope: 'La aplicación pidió un acceso que INITE no puede darle.',
+      temporarily_unavailable: 'INITE no pudo contactar con la aplicación que te envió aquí para comprobarla. Suele ser temporal.',
       other: 'La aplicación que te envió aquí hizo una solicitud que INITE no puede aceptar.',
     },
     nothing: 'No iniciaste sesión en la aplicación y no se compartió nada con ella.',
@@ -66,6 +72,7 @@ const WORDS: Record<PageLocale, Words> = {
       invalid_request: 'O aplicativo que enviou você para cá fez um pedido que o INITE não pode aceitar.',
       invalid_target: 'O aplicativo não disse a qual serviço quer acesso, ou indicou um que o INITE não conhece.',
       invalid_scope: 'O aplicativo pediu um acesso que o INITE não pode dar.',
+      temporarily_unavailable: 'O INITE não conseguiu contatar o aplicativo que enviou você para cá para verificá-lo. Costuma ser temporário.',
       other: 'O aplicativo que enviou você para cá fez um pedido que o INITE não pode aceitar.',
     },
     nothing: 'Você não entrou no aplicativo e nada foi compartilhado com ele.',

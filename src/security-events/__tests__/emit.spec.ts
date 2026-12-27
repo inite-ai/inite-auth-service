@@ -69,6 +69,7 @@ const ONE_OF_EACH: SecurityEvent[] = [
   { event: 'client.deleted', clientId: 'c1', details: leaky },
   { event: 'client.reaped', details: leaky },
   { event: 'client.metadata.refused', reason: 'host_not_allowed', details: leaky },
+  { event: 'client.metadata.stale_served', details: { ...leaky, host: 'app.example', pastSeconds: 60 } },
   {
     event: 'client.auth_method.downgrade_refused',
     details: { ...leaky, host: 'app.example', from: 'private_key_jwt', to: 'none' },

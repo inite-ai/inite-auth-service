@@ -245,7 +245,7 @@ describe('reading a client metadata document', () => {
         };
         const fetcher = new MetadataDocumentFetcher({ fetchOptions: local() });
         const first = await fetcher.fetch(url(), true).catch((e: MetadataDocumentError) => e);
-        expect(first).toEqual(reason('document_unreachable'));
+        expect(first).toEqual(reason('document_unavailable'));
         await expect(fetcher.fetch(url(), true)).rejects.toBe(first);
         await expect(fetcher.fetch(url(), false)).rejects.toBe(first);
         expect(seen).toHaveLength(1);
@@ -364,7 +364,7 @@ describe('reading a client metadata document', () => {
             proxyUrl: () => proxy,
           });
           const refused = await fetcher.fetch(url(), true).catch((e: MetadataDocumentError) => e);
-          expect(refused).toEqual(reason('document_unreachable'));
+          expect(refused).toEqual(reason('document_unavailable'));
           // The caller is not told about the relay.
           expect((refused as Error).message).toBe(
             'the client metadata document could not be fetched',
@@ -385,7 +385,7 @@ describe('reading a client metadata document', () => {
           fetchOptions: local(),
           proxyUrl: () => `http://127.0.0.1:${refusingPort}`,
         });
-        await expect(fetcher.fetch(url(), true)).rejects.toEqual(reason('document_unreachable'));
+        await expect(fetcher.fetch(url(), true)).rejects.toEqual(reason('document_unavailable'));
         expect(seen).toHaveLength(0);
       } finally {
         await close(refusing);

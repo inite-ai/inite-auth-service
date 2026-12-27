@@ -156,6 +156,13 @@ export type SecurityEvent =
   /** A client_id URL whose metadata document was not accepted: `reason`, and `details.host` only. */
   | (Common & { event: 'client.metadata.refused'; reason: string })
   /**
+   * The metadata document of a client_id URL could not be reached, and the
+   * one this server accepted last was used past its cache lifetime.
+   * `details.host` only, and `details.pastSeconds`, how far past. Written at
+   * most once every ten minutes per client while it lasts.
+   */
+  | (Common & { event: 'client.metadata.stale_served'; details: { host: string; pastSeconds: number } })
+  /**
    * A client that authenticates with its key (`private_key_jwt`) published a
    * metadata document that no longer declares it. The document was refused
    * and the stored client left as it was. `details.host` is the host of the
@@ -319,6 +326,7 @@ export const SECURITY_EVENTS: Record<SecurityEventName, EventMeta> = {
   'setting.changed': { outcome: 'success', class: 'change' },
   'client.updated': { outcome: 'success', class: 'change' },
   'client.metadata.refused': { outcome: 'refused', class: 'volume', sampled: FLOOD },
+  'client.metadata.stale_served': { outcome: 'success', class: 'change' },
   'client.auth_method.downgrade_refused': { outcome: 'refused', class: 'change' },
   'client.suspended': { outcome: 'success', class: 'change' },
   'client.resumed': { outcome: 'success', class: 'change' },

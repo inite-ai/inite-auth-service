@@ -253,15 +253,22 @@ my-app-one.example.com   my-app-two.example.com   my-app-three.example.com
 
 ### API reference (OpenAPI / Swagger)
 
-The full HTTP surface is documented as an OpenAPI 3 spec, generated from the
-running server:
+The HTTP surface an integrator codes against is documented as an OpenAPI 3
+spec, generated from the running server:
 
 - **Interactive docs (Swagger UI):** [`/docs`](http://localhost:3002/docs)
 - **Raw spec:** [`/openapi.json`](http://localhost:3002/openapi.json) — feed it
   to client codegen or contract tests.
 
-Outside production the spec is also written to `openapi.json` at the repo root on
-boot (gitignored) so tooling can pick it up without a running instance.
+Both serve the public document: sign-in, OAuth/OIDC, a person's own account,
+discovery, health, SCIM and the machine doors a product's backend calls. Each
+operation says who may call it in `x-inite-access`, taken from the route's
+`@Access` declaration. The operator's routes (`@Access.operator`, the admin API)
+are not in it (`src/access/public-openapi.ts`).
+
+Outside production the whole spec, operator routes included, is written to
+`openapi.json` at the repo root on boot (gitignored) so tooling can pick it up
+without a running instance.
 
 ### Key endpoints
 

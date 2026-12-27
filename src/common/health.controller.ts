@@ -2,6 +2,7 @@ import { metadataDocumentsEnabled } from '../oauth/client-metadata-policy';
 import { DPOP_SIGNING_ALGS } from '../oauth/dpop.service';
 import { Controller, Get, Header, Res, UseGuards, VERSION_NEUTRAL } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { JwksService } from './jwks.service';
 import { MetricsService } from './metrics.service';
@@ -27,6 +28,7 @@ export class HealthController {
    * and never through the reverse proxy (metrics-scrape.guard.ts). Found
    * public on the API host in the family security baseline (H11, 29.10.2026).
    */
+  @ApiExcludeEndpoint()
   @Access.machine(METRICS_SCOPE)
   @Get('metrics')
   @UseGuards(MetricsScrapeGuard)

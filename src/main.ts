@@ -26,6 +26,7 @@ import session from 'express-session';
 import { createClient } from 'redis';
 import { RedisStore } from 'connect-redis';
 import { AppModule } from './app.module';
+import { publicOpenApiDocument } from './access/public-openapi';
 import { OAuthOriginsService } from './oauth/oauth-origins.service';
 import { createLogger } from './common/logger.service';
 import { configureIdentifierHashKeyFromEnv } from './common/identifier-hash';
@@ -73,10 +74,12 @@ async function bootstrap() {
   // OpenAPI / Swagger.
   //
   // Documents the HTTP surface for integrators. Interactive UI at /docs, the
-  // raw spec at /openapi.json. We also emit the spec to disk on boot (outside
-  // production, where the container FS may be read-only) so it can be committed
-  // and consumed by client codegen / contract tests. @ApiTags/@ApiOperation are
-  // added to controllers incrementally; untagged routes land under "default".
+  // raw spec at /openapi.json. Both serve the public document: the routes an
+  // integrator codes against, without the operator's (access/public-openapi.ts
+  // reads each route's @Access declaration). The whole document is emitted to
+  // disk on boot (outside production, where the container FS may be read-only)
+  // for client codegen / contract tests. @ApiTags/@ApiOperation are added to
+  // controllers incrementally; untagged routes land under "default".
   const swaggerConfig = new DocumentBuilder()
     .setTitle('INITE Identity Provider')
     .setDescription(
@@ -96,7 +99,7 @@ async function bootstrap() {
     .addTag('health', 'Liveness, readiness, metrics and JWKS')
     .build();
   const openapiDocument = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, openapiDocument, {
+  SwaggerModule.setup('docs', app, publicOpenApiDocument(openapiDocument), {
     jsonDocumentUrl: 'openapi.json',
     swaggerOptions: { persistAuthorization: true },
   });

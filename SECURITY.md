@@ -566,7 +566,11 @@ How the document is fetched (`src/oauth/client-metadata-fetch.ts`,
   so the address that was checked is the one connected to (DNS rebinding):
   loopback, private, link-local and metadata ranges, CGNAT, unique-local
   IPv6 and the mapped forms of those are refused.
-- 16 KiB, 3 seconds, and the answer must say it is JSON (`Content-Type`).
+- 16 KiB, 3 seconds a try, and the answer must say it is JSON
+  (`Content-Type`). A try that got no answer at all (a timeout, a failed
+  connection) is made once more after a short pause, both tries inside 6.5
+  seconds. An answer is never asked for twice: not a 4xx, not a 5xx, not a
+  document that is refused.
 - Nothing of this server's is sent: no cookie, no credential, and a fixed
   `User-Agent` (`oauth-client-metadata-fetch/1.0`).
 - A URL is fetched at most once a minute, whatever it answered (the re-fetch
@@ -575,6 +579,17 @@ How the document is fetched (`src/oauth/client-metadata-fetch.ts`,
   fetch is kept, and never past the minute: what this server itself decides
   (its limits, its host lists, its rules on names and on authentication) is
   decided again on every request.
+- A document that cannot be reached is not a document that changed. When a
+  read past the cache lifetime gets no answer (a timeout, a failed
+  connection, a 5xx), the document this process accepted last stands in for
+  up to 24 hours more: it is held to the host lists and the rules on names
+  and authentication as they are now, nothing is written to the row, and
+  the `client.metadata.stale_served` security event names the host. Never
+  when the host answered: an accepted document replaces the old one, and a
+  refused one, or a 4xx, ends it. A `client_id` this process holds no
+  accepted document of is not served this way; its caller is answered 503
+  `temporarily_unavailable` (reason `document_unavailable`), not
+  `invalid_client`. What is held is in memory only, and a restart forgets it.
 - Reading the document of a client this server keeps no row for is bounded
   to 5 a minute per source address and 30 a minute overall (per process).
   New rows per day are bounded by `DCR_DAILY_CAP` (counted apart from
@@ -681,8 +696,8 @@ ever approved it, it is refused like any other unlisted host.
 
 Every refusal is a `client.metadata.refused` security event with its reason
 (`host_not_allowed`, `host_denied`, `documents_disabled`,
-`document_unreachable`, `document_invalid`, `name_reserved`, `rate_limited`,
-`daily_cap`) and `details.host`; they are counted by reason on `/metrics`
+`document_unreachable`, `document_unavailable`, `document_invalid`,
+`name_reserved`, `rate_limited`, `daily_cap`) and `details.host`; they are counted by reason on `/metrics`
 (`security_event_refusals_total`), and the events list filtered by this event shows
 which hosts are being asked for.
 

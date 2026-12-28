@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { OAuthClient, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -7,7 +8,10 @@ import { MetadataDocumentError } from './contracts/metadata-document.error';
 import { resemblesFirstParty } from './dcr-policy.service';
 import { hostRefusal, isAllowedHost, isDeniedHost, type MetadataDocumentMode } from './client-metadata-hosts';
 import { type FetchLimits, MetadataDocumentFetcher } from './client-metadata-fetch';
+import { KeptDocuments } from './client-metadata-kept';
 import { type DocumentRow, rowFromDocument } from './client-metadata-row';
+import { emitSecurityEvent } from '../security-events/emit';
+import { hostOfClientId } from './client-metadata-hosts';
 
 export { MetadataDocumentError };
 export { isMetadataDocumentClientId } from './client-id-url';
@@ -42,8 +46,6 @@ export { rowFromDocument, unstoredClient, type DocumentRow } from './client-meta
  * client-metadata-fetch.ts.
  */
 
-const MAX_CACHED = 1000;
-
 /** What the registry needs beyond the table: the switches. Read on every use. */
 export interface MetadataDocumentPolicy {
   /** CLIENT_ID_METADATA_DOCUMENT_MODE; `off` also when CLIENT_ID_METADATA_DOCUMENTS_ENABLED is false. */
@@ -62,6 +64,8 @@ export interface MetadataDocumentsOptions {
   /** safeFetch options; tests point the fetch at a local stand-in. */
   fetchOptions?: Partial<SafeFetchOptions>;
   limits?: FetchLimits;
+  /** The pause before the second try of a fetch and the time both tries share; tests shorten them. */
+  retry?: { pauseMs?: number; budgetMs?: number };
 }
 
 type StoredRow = Pick<OAuthClient, 'metadataDocument' | 'tokenEndpointAuthMethod' | 'suspendedAt'>;
@@ -82,8 +86,9 @@ const isUniqueViolation = (err: unknown): boolean =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
 export class ClientMetadataDocuments {
-  /** client_id URL -> what its document said, and until when that holds. */
-  private readonly fresh = new Map<string, { until: number; row: DocumentRow }>();
+  private readonly logger = new Logger(ClientMetadataDocuments.name);
+  /** What the documents read by this process said (client-metadata-kept.ts). */
+  private readonly kept = new KeptDocuments();
   private readonly fetcher: MetadataDocumentFetcher;
 
   constructor(
@@ -103,9 +108,15 @@ export class ClientMetadataDocuments {
    *
    * The mode and both host lists are read on every call, before the cache:
    * a change takes effect at once, also for a document read a minute ago.
-   * A fetch that fails past the document's lifetime refuses the client
-   * rather than serving a stale document. The URL is fetched at most once a
-   * minute (client-metadata-fetch.ts), so it is not read on every request.
+   * The URL is fetched at most once a minute (client-metadata-fetch.ts), so
+   * it is not read on every request.
+   *
+   * Past the document's lifetime it is read again. When that read gets no
+   * answer (a timeout, a failed connection, a 5xx: `document_unavailable`),
+   * the document this process accepted last stands in for up to 24 hours
+   * more (`serveStale`). Never when the host answered: a document that is
+   * accepted replaces the old one, and one that is refused, or a 4xx, ends
+   * it. Never for a client_id this process holds no accepted document of.
    */
   async resolve(clientId: string): Promise<DocumentRow | null> {
     const host = new URL(clientId).hostname;
@@ -119,8 +130,8 @@ export class ClientMetadataDocuments {
       throw new MetadataDocumentError('this client_id host is not accepted here', 'host_denied');
     }
     const read = mode === 'open' || isAllowedHost(host, this.policy.allowedHosts());
-    const cached = this.fresh.get(clientId);
-    if (read && cached && cached.until > Date.now()) return cached.row;
+    const current = read ? this.kept.current(clientId) : undefined;
+    if (current) return current;
     const existing = await this.prisma.oAuthClient.findUnique({ where: { clientId } });
     // A client registered another way under a URL-shaped id keeps its registration.
     if (existing && !refreshable(existing)) return null;
@@ -168,19 +179,55 @@ export class ClientMetadataDocuments {
   }
 
   private async read(clientId: string, stored: StoredRow | null): Promise<DocumentRow> {
+    try {
+      return await this.refresh(clientId, stored);
+    } catch (err) {
+      if (!(err instanceof MetadataDocumentError)) throw err;
+      if (err.reason === 'document_unavailable') {
+        const stale = await this.serveStale(clientId, stored);
+        if (stale) return stale;
+      } else if (err.reason !== 'rate_limited') {
+        // The host answered and the answer is not accepted: the older document ends here.
+        this.kept.drop(clientId);
+      }
+      throw err;
+    }
+  }
+
+  private async refresh(clientId: string, stored: StoredRow | null): Promise<DocumentRow> {
     const doc = await this.fetcher.fetch(clientId, !stored);
     const row = rowFromDocument(clientId, doc.body);
+    await this.assertAcceptable(row, stored);
+    if (stored) await this.prisma.oAuthClient.update({ where: { clientId }, data: columnsOf(row) });
+    this.kept.keep(clientId, row, doc.ttlMs);
+    return row;
+  }
+
+  /** What this server decides about a document that was read: decided on every read, also of a kept one. */
+  private async assertAcceptable(row: DocumentRow, stored: StoredRow | null): Promise<void> {
     this.assertKeysFetchable(row);
     if (stored) assertNoDowngrade(stored, row);
     await this.assertNameAllowed(row.name);
-    if (stored) await this.prisma.oAuthClient.update({ where: { clientId }, data: columnsOf(row) });
-    this.fresh.delete(clientId);
-    if (this.fresh.size >= MAX_CACHED) {
-      const oldest = this.fresh.keys().next().value;
-      if (oldest !== undefined) this.fresh.delete(oldest);
+  }
+
+  /**
+   * The document this process accepted last, when it is past its lifetime
+   * by no more than 24 hours; undefined when there is none. It is held to
+   * today's rules before it is served, nothing is written to the row, and
+   * serving it is a `client.metadata.stale_served` event (the host only),
+   * at most one every ten minutes per client.
+   */
+  private async serveStale(clientId: string, stored: StoredRow | null): Promise<DocumentRow | undefined> {
+    const stale = this.kept.stale(clientId);
+    if (!stale) return undefined;
+    await this.assertAcceptable(stale.row, stored);
+    if (stale.note) {
+      const host = hostOfClientId(clientId);
+      const pastSeconds = Math.round(stale.pastMs / 1000);
+      this.logger.warn(`client metadata document unavailable, the last accepted one is served: host=${host} past_lifetime_s=${pastSeconds}`);
+      emitSecurityEvent({ event: 'client.metadata.stale_served', details: { host, pastSeconds } });
     }
-    this.fresh.set(clientId, { until: Date.now() + doc.ttlMs, row });
-    return row;
+    return stale.row;
   }
 
   /**

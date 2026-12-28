@@ -78,6 +78,7 @@ const INTERNAL_REASONS = [
   'host_denied',
   'documents_disabled',
   'document_unreachable',
+  'document_unavailable',
   'document_invalid',
   'name_reserved',
   'auth_method_downgrade',

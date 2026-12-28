@@ -1,4 +1,5 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { refusal } from '../common/problem/refusal';
 import { emitSecurityEvent } from '../security-events/emit';
 import { MetadataDocumentError } from './contracts/metadata-document.error';
 import { hostOfClientId } from './client-metadata-hosts';
@@ -37,10 +38,28 @@ function noteDowngrade(clientId: string, methods: { from: string; to: string }):
 }
 
 /**
+ * The document could not be reached and nothing stands in for it: not a
+ * verdict on the client. 503 and `temporarily_unavailable` (RFC 6749
+ * §4.1.2.1), so a client tries again and does not take itself for unknown;
+ * where the route answers problem documents the code is `unavailable`.
+ */
+function unavailable(): ServiceUnavailableException {
+  const description = 'The client metadata document is temporarily unavailable; try again shortly';
+  const exception = new ServiceUnavailableException({
+    error: 'temporarily_unavailable',
+    error_description: description,
+  });
+  exception.message = description;
+  return refusal(exception, 'unavailable', 'document_unavailable');
+}
+
+/**
  * What a refused metadata document becomes for the caller: `invalid_client`
  * with the reason in words, and a `client.metadata.refused` security event
  * that names the host that was asked for. A refused downgrade of the
  * authentication method is `client.auth_method.downgrade_refused` instead.
+ * A document that could not be reached (`document_unavailable`) is the same
+ * event under that reason, and is answered 503, not `invalid_client`.
  * Any other error is itself.
  */
 export function metadataRefusal(clientId: string, err: unknown): unknown {
@@ -55,5 +74,6 @@ export function metadataRefusal(clientId: string, err: unknown): unknown {
       details: { host: hostOfClientId(clientId) },
     });
   }
+  if (err.reason === 'document_unavailable') return unavailable();
   return new UnauthorizedException(`Invalid client: ${err.message}`);
 }

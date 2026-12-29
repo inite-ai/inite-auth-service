@@ -1,0 +1,10 @@
+{
+  "clientId": "inite-floripa-billing",
+  "name": "Floripa.info Concierge",
+  "kind": "machine",
+  "repo": "inite-ai/floripa-bot",
+  "companyId": "floripa",
+  "scopes": ["billing:checkout"],
+  "audiences": ["https://billing.inite.ai/v1/services"],
+  "secret": {"name": "BILLING_AUTH_CLIENT_SECRET"}
+}

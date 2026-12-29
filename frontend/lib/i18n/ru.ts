@@ -21,6 +21,13 @@ import { ruProblem } from './problem/ru'
  *   keep the curly braces and the variable name exactly.
  */
 export const ru: Partial<Dict> = {
+  'landing.title': 'Единый вход в приложения',
+  'landing.summary': 'Пользователи могут войти по ключу доступа, ссылке из письма или паролю. Подключите приложение через OAuth 2.0 или OpenID Connect.',
+  'landing.account': 'Открыть профиль',
+  'landing.create': 'Создать аккаунт',
+  'landing.discovery': 'Настройки OIDC',
+  'landing.signIn': 'Войти',
+  'landing.docs': 'Инструкция по подключению',
   'common.signIn': 'Войти',
   'common.signOut': 'Выйти',
   'common.signUp': 'Зарегистрироваться',

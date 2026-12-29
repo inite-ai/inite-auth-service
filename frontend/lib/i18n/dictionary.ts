@@ -23,6 +23,13 @@ import { enProblem } from './problem/en'
  */
 
 export const en = {
+  'landing.title': 'One sign-in for your apps',
+  'landing.summary': 'Let people sign in with a passkey, email link or password. Connect your app using OAuth 2.0 or OpenID Connect.',
+  'landing.account': 'Open account',
+  'landing.create': 'Create account',
+  'landing.discovery': 'OIDC configuration',
+  'landing.signIn': 'Sign in',
+  'landing.docs': 'Integration guide',
   // Common controls
   'common.signIn': 'Sign in',
   'common.signOut': 'Sign out',

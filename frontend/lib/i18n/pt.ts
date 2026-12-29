@@ -24,6 +24,13 @@ import { ptProblem } from './problem/pt'
  *   keep the curly braces and the variable name exactly.
  */
 export const pt: Partial<Dict> = {
+  'landing.title': 'Um login para seus aplicativos',
+  'landing.summary': 'Permita o acesso com chave de acesso, link por e-mail ou senha. Conecte seu aplicativo via OAuth 2.0 ou OpenID Connect.',
+  'landing.account': 'Abrir conta',
+  'landing.create': 'Criar conta',
+  'landing.discovery': 'Configuração OIDC',
+  'landing.signIn': 'Entrar',
+  'landing.docs': 'Guia de integração',
   // Common controls
   'common.signIn': 'Entrar',
   'common.signOut': 'Sair',

@@ -71,7 +71,9 @@ export function useChallenge(scope: ChallengeScope, action: string): Challenge {
           language: locale,
           // The pages follow the system's colour scheme, and so does the widget.
           theme: 'auto',
-          size: 'flexible',
+          // Flexible has a 300px minimum. Reserve a little space for the
+          // browser controls on small phones without scaling the iframe.
+          size: box.clientWidth < 320 ? 'compact' : 'flexible',
           callback: (value: string) => {
             setToken(value)
             setPhase('solved')
